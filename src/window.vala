@@ -14,6 +14,9 @@ namespace Singularity.Apps.Reader {
         private ReaderSidebar sidebar;
         private SignatureStore signatures;
         private Label page_total;
+        private Label together_label;
+        private ReadTogether? together = null;
+        private ulong together_page_id = 0;
         private Label search_status;
         private Button save_button;
         private Button color_button;
@@ -534,7 +537,9 @@ namespace Singularity.Apps.Reader {
                 popup_menu (menu);
             });
             track (save_button);
-            track (add_bubble_icon ("singularity-share-symbolic", _("Share"), () => ((GLib.ActionGroup) this).activate_action ("share", null)));
+            Button? share_bubble = null;
+            share_bubble = add_bubble_icon ("singularity-share-symbolic", _("Share"), () => show_share_menu (share_bubble));
+            track (share_bubble);
             find_bubble = add_bubble_icon ("edit-find-symbolic", _("Find (Ctrl+F)"), () => open_find ());
             track (find_bubble);
 
@@ -570,9 +575,140 @@ namespace Singularity.Apps.Reader {
             page_total.add_controller (page_click);
             page_total.tooltip_text = _("Go to Page");
 
+            together_label = add_bubble_label ("", force_ssd);
+            together_label.tooltip_text = _("People Reading");
+            var together_click = new GestureClick ();
+            together_click.released.connect (() => show_people_menu ());
+            together_label.add_controller (together_click);
+            together_label.visible = false;
+
             search_status = new Label ("");
             set_doc_bubbles_visible (false);
             color_button.visible = false;
+        }
+
+        private void show_share_menu (Widget anchor) {
+            var menu = bubble_menu (anchor);
+            menu.add_item (_("Share…"), "singularity-share-symbolic", () => ((GLib.ActionGroup) this).activate_action ("share", null));
+            if (together != null) {
+                if (together.hosting) {
+                    menu.add_item (_("Invite More People…"), "system-users-symbolic", () => invite_together (anchor));
+                }
+                menu.add_item (_("Stop Reading Together"), "process-stop-symbolic", () => stop_together ());
+            } else {
+                menu.add_item (_("Read Together…"), "system-users-symbolic", () => start_together (anchor, false));
+                menu.add_item (_("Read Together to View…"), "system-users-symbolic", () => start_together (anchor, true));
+            }
+            popup_menu (menu);
+        }
+
+        private ReadTogether? together_pending = null;
+        private bool together_view_only = false;
+
+        private void start_together (Widget anchor, bool view_only) {
+            if (document == null) return;
+            var t = new ReadTogether (document.title (), true);
+            try {
+                t.host (document, document.file.get_basename ());
+            } catch (Error e) {
+                warning ("together: %s", e.message);
+                t.detach ();
+                return;
+            }
+            together_pending = t;
+            together_view_only = view_only;
+            invite_together (anchor);
+        }
+
+        private void invite_together (Widget anchor) {
+            var t = together ?? together_pending;
+            if (t == null) return;
+            Singularity.Collab.Client.pick (anchor, true, (person) => {
+                t.session.share_with.begin (person, together_view_only, (obj, res) => {
+                    try {
+                        t.session.share_with.end (res);
+                        if (together == null) {
+                            together_pending = null;
+                            attach_together (t);
+                        }
+                    } catch (Error e) {
+                        warning ("together: %s", e.message);
+                    }
+                });
+            });
+        }
+
+        public void attach_together (ReadTogether t) {
+            together = t;
+            if (document != null && !t.hosting) t.attach (document);
+            together_page_id = view.page_changed.connect ((p) => t.show_page (p));
+            t.show_page (view.current_page);
+            t.people_changed.connect (update_together_label);
+            t.ended.connect (() => {
+                if (together == t) drop_together ();
+            });
+            t.base_changed.connect (() => reload_shared_base.begin (t));
+            update_together_label ();
+        }
+
+        private async void reload_shared_base (ReadTogether t) {
+            try {
+                var file = yield t.fetch_base ();
+                uint8[] data;
+                FileUtils.get_data (file.get_path (), out data);
+                if (document == null || together != t) return;
+                document.replace_bytes (data);
+                t.attach (document);
+            } catch (Error e) {
+                warning ("together: %s", e.message);
+            }
+        }
+
+        private void drop_together () {
+            if (together_page_id != 0) view.disconnect (together_page_id);
+            together_page_id = 0;
+            together = null;
+            together_label.visible = false;
+        }
+
+        private void stop_together () {
+            if (together == null) return;
+            var t = together;
+            drop_together ();
+            t.stop.begin ();
+        }
+
+        private void update_together_label () {
+            if (together == null) {
+                together_label.visible = false;
+                return;
+            }
+            var names = together.session.people;
+            if (names.size == 0) {
+                together_label.label = together.hosting ? _("Waiting for People") : _("Reading Together");
+            } else if (names.size == 1) {
+                together_label.label = _("With %s").printf (names[0]);
+            } else {
+                together_label.label = _("With %s and %d More").printf (names[0], names.size - 1);
+            }
+            together_label.visible = document != null;
+        }
+
+        private void show_people_menu () {
+            if (together == null) return;
+            var menu = bubble_menu (together_label);
+            var pages = together.people_pages ();
+            foreach (string name in together.session.people) {
+                int page = pages.has_key (name) ? pages[name] : -1;
+                if (page < 0) {
+                    menu.add_item (name, "avatar-default-symbolic", () => { });
+                    continue;
+                }
+                menu.add_item (_("Go to %s, Page %d").printf (name, page + 1), "avatar-default-symbolic", () => view.go_to (page));
+            }
+            menu.add_separator ();
+            menu.add_item (_("Stop Reading Together"), "process-stop-symbolic", () => stop_together ());
+            popup_menu (menu);
         }
 
         private void anchor_to_bubble (Popover pop, Widget bubble) {
@@ -804,6 +940,7 @@ namespace Singularity.Apps.Reader {
         }
 
         private void show_welcome () {
+            stop_together ();
             set_tools_visible (false);
             if (document != null) recovery.discard (document.file);
             view.unload ();

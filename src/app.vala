@@ -51,6 +51,41 @@ namespace Singularity.Apps.Reader {
             ReaderIntents.install (this);
         }
 
+        private uint collab_bus_id = 0;
+
+        public override bool dbus_register (DBusConnection connection, string object_path) throws Error {
+            if (!base.dbus_register (connection, object_path)) return false;
+            collab_bus_id = connection.register_object ("/dev/sinty/reader/Collab", new PdfCollabBus (this));
+            return true;
+        }
+
+        public override void dbus_unregister (DBusConnection connection, string object_path) {
+            if (collab_bus_id != 0) connection.unregister_object (collab_bus_id);
+            collab_bus_id = 0;
+            base.dbus_unregister (connection, object_path);
+        }
+
+        public void join_together (string session, string title, string snapshot, string role, string from) {
+            var t = new ReadTogether (title, false);
+            t.join (session, snapshot, role, from);
+            hold ();
+            t.fetch_base.begin ((obj, res) => {
+                try {
+                    var file = t.fetch_base.end (res);
+                    var doc = new ReaderDocument (file, null);
+                    var window = get_active_window () as ReaderWindow;
+                    if (window == null || window.document != null) window = new ReaderWindow (this);
+                    window.show_document (doc);
+                    window.attach_together (t);
+                    window.present ();
+                } catch (Error e) {
+                    warning ("together: %s", e.message);
+                    t.stop.begin ();
+                }
+                release ();
+            });
+        }
+
         protected override void startup () {
             base.startup ();
             settings = new GLib.Settings ("dev.sinty.reader");

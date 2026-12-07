@@ -100,6 +100,8 @@ app_sources = core_sources + files(
   'src/app.vala',
   'src/cloud_actions.vala',
   'src/window.vala',
+  'src/together.vala',
+  'src/collab_bus.vala',
   'src/page_widget.vala',
   'src/document_view.vala',
   'src/render_worker.vala',
@@ -148,6 +150,10 @@ signature_test = executable('signature-test',
   dependencies: [gtk_dep, gee_dep, cairo_dep, m_dep, libsingularity_dep],
 )
 test('signature', signature_test)
+
+install_data('data/capabilities/dev.sinty.Collab.Pdf1.ini',
+  install_dir: get_option('datadir') / 'singularity' / 'capabilities'
+)
 
 install_data('data/dev.sinty.reader.desktop',
   install_dir: get_option('datadir') / 'applications'
