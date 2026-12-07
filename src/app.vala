@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity.Widgets;
 
 namespace Singularity.Apps.Reader {
@@ -220,7 +220,7 @@ namespace Singularity.Apps.Reader {
             add_action (tool_action);
             var quit_action = new SimpleAction ("quit", null);
             quit_action.activate.connect (() => {
-                var windows = new Gee.ArrayList<Gtk.Window> ();
+                var windows = new Gee.ArrayList<Sit.Window> ();
                 foreach (var w in get_windows ().copy ()) windows.add (w);
                 foreach (var w in windows) w.close ();
             });
@@ -281,7 +281,7 @@ namespace Singularity.Apps.Reader {
             else show_window ();
         }
 
-        private Gtk.Window show_window () {
+        private Sit.Window show_window () {
             var window = get_active_window ();
             if (window == null) window = new ReaderWindow (this);
             window.present ();
@@ -295,11 +295,11 @@ namespace Singularity.Apps.Reader {
         public async void restore_model (Variant model) throws Error {
         }
 
-        public string window_kind (Gtk.Window window) {
+        public string window_kind (Sit.Window window) {
             return (window is ReaderWindow) ? "reader" : "";
         }
 
-        public Variant save_window (Gtk.Window window) {
+        public Variant save_window (Sit.Window window) {
             return ((ReaderWindow) window).save_migration ();
         }
 
@@ -313,7 +313,7 @@ namespace Singularity.Apps.Reader {
             return all;
         }
 
-        public async Gtk.Window? rebuild_window (string kind, Variant data) throws Error {
+        public async Sit.Window? rebuild_window (string kind, Variant data) throws Error {
             if (kind != "reader") return null;
             ReaderWindow? window = null;
             foreach (var w in get_windows ()) {

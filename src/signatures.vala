@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity.Widgets;
 
 namespace Singularity.Apps.Reader {
@@ -237,7 +237,7 @@ namespace Singularity.Apps.Reader {
         private Button save_btn;
         public signal void created (string path);
 
-        public SignatureDialog (Gtk.Application app, SignatureStore store) {
+        public SignatureDialog (Sit.Application app, SignatureStore store) {
             base (app, true);
             this.store = store;
             set_title (_("New Signature"));
