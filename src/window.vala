@@ -726,16 +726,10 @@ namespace Singularity.Apps.Reader {
         }
 
         private ContextMenu bubble_menu (Widget bubble) {
-            var menu = new ContextMenu (popover_host);
-            anchor_to_bubble (menu, bubble);
-            return menu;
+            return bubble_context_menu (bubble);
         }
 
         private void popup_menu (ContextMenu menu) {
-            menu.closed.connect (() => Idle.add (() => {
-                menu.unparent ();
-                return Source.REMOVE;
-            }));
             menu.popup ();
         }
 
