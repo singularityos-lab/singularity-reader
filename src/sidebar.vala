@@ -139,7 +139,7 @@ namespace Singularity.Apps.Reader {
             annotations_empty = new StatusPage ();
             annotations_empty.icon_name = "text-x-generic";
             annotations_empty.title = _("No Notes");
-            annotations_empty.description = _("Highlights, notes and drawings you add appear here.");
+            annotations_empty.description = _("No annotations.");
             annotations_empty.vexpand = true;
             var annot_box = new Box (Orientation.VERTICAL, 0);
             annot_box.append (annotations_empty);

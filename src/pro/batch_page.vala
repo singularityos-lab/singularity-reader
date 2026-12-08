@@ -94,7 +94,7 @@ namespace Singularity.Apps.Reader {
                     if (info.get_name ().down ().has_suffix (".pdf")) files.add (input.get_child (info.get_name ()));
                 }
             } catch (Error err) {
-                ctx.error_dialog (_("The folder could not be read"), err.message);
+                ctx.error_dialog (_("Couldn't read the folder"), err.message);
                 return;
             }
             files.sort ((a, b) => strcmp (a.get_basename (), b.get_basename ()));

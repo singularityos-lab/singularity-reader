@@ -18,7 +18,7 @@ namespace Singularity.Apps.Reader {
         }
 
         public override void build () {
-            var mark = add_group (_("Mark for Redaction"), _("Redaction removes the text, images and drawings under the marked areas from the file, then checks the result. It cannot be undone after saving."));
+            var mark = add_group (_("Mark for Redaction"), _("Removes text, images and drawings under the marked areas and verifies the result. Irreversible after saving."));
             var draw = mode_row (_("Mark Areas"), _("Drag over what must disappear"), "edit-select-all-symbolic");
             draw.activated.connect (() => {
                 if (area_handler == 0) area_handler = ctx.view.area_picked.connect ((page, area, widget) => add_mark (page, area));

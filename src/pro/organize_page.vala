@@ -286,7 +286,7 @@ namespace Singularity.Apps.Reader {
                 ctx.write_file (file, sub.save (opts));
                 ctx.toast (_("Pages extracted"));
             } catch (Error err) {
-                ctx.error_dialog (_("The pages could not be extracted"), err.message);
+                ctx.error_dialog (_("Couldn't extract the pages"), err.message);
             }
         }
 
@@ -316,7 +316,7 @@ namespace Singularity.Apps.Reader {
                 }
                 ctx.toast (ngettext ("%d image extracted", "%d images extracted", count).printf (count));
             } catch (Error err) {
-                ctx.error_dialog (_("The images could not be extracted"), err.message);
+                ctx.error_dialog (_("Couldn't extract the images"), err.message);
             }
         }
 

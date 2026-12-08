@@ -114,7 +114,7 @@ namespace Singularity.Apps.Reader {
                 ctx.write_file (target, doc.save ());
                 ctx.open_result (target);
             } catch (Error e) {
-                ctx.error_dialog (_("The PDF could not be created"), e.message);
+                ctx.error_dialog (_("Couldn't create the PDF"), e.message);
             }
         }
 

@@ -47,7 +47,7 @@ namespace Singularity.Apps.Reader {
                         cr.scale (0.001, 0.001);
                         document.doc.get_page (i).render (cr);
                     }
-                    if (!document.doc.save (f.get_uri ())) throw new IOError.FAILED (_("The document could not be written."));
+                    if (!document.doc.save (f.get_uri ())) throw new IOError.FAILED (_("Couldn't write the document."));
                 } catch (Error e) {
                     window.add_toast (new Toast (e.message));
                 }

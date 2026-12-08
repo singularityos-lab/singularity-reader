@@ -80,7 +80,7 @@ namespace Singularity.Apps.Reader {
                 ctx.write_file (file, Singularity.Pdf.Linearizer.write (engine));
                 ctx.toast (_("Saved for fast web view"));
             } catch (Error e) {
-                ctx.error_dialog (_("The document could not be saved"), e.message);
+                ctx.error_dialog (_("Couldn't save the document"), e.message);
             }
         }
     }

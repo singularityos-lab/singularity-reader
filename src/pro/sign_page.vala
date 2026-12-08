@@ -78,7 +78,7 @@ namespace Singularity.Apps.Reader {
                         ctx.toast (_("Certificate trusted"));
                         refresh ();
                     } catch (Error e) {
-                        ctx.error_dialog (_("The certificate could not be added"), e.message);
+                        ctx.error_dialog (_("Couldn't add the certificate"), e.message);
                     }
                 });
             });
@@ -106,7 +106,7 @@ namespace Singularity.Apps.Reader {
                 ctx.document.replace_bytes (bytes);
                 ctx.toast (_("Signed. Save the document to keep the signature."));
             } catch (Error e) {
-                ctx.error_dialog (_("The document could not be signed"), e.message);
+                ctx.error_dialog (_("Couldn't sign the document"), e.message);
             }
         }
 
@@ -281,7 +281,7 @@ namespace Singularity.Apps.Reader {
                 ctx.write_file (file, e.save (opts));
                 Singularity.Share.files (ctx.window, { file });
             } catch (Error err) {
-                ctx.error_dialog (_("The copy could not be prepared"), err.message);
+                ctx.error_dialog (_("Couldn't prepare the copy"), err.message);
             }
         }
 
@@ -291,7 +291,7 @@ namespace Singularity.Apps.Reader {
             try {
                 ctx.write_file (file, Singularity.Pdf.Signing.revision (ctx.document.current_bytes (), end));
             } catch (Error e) {
-                ctx.error_dialog (_("The version could not be saved"), e.message);
+                ctx.error_dialog (_("Couldn't save the version"), e.message);
             }
         }
     }
