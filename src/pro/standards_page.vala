@@ -74,7 +74,7 @@ namespace Singularity.Apps.Reader {
                 ctx.document.replace_bytes (e.save (opts), "");
                 show (remaining, _("Converted: the document now meets %s.").printf (standard.current_value));
             } catch (Error err) {
-                ctx.error_dialog (_("The document could not be converted"), err.message);
+                ctx.error_dialog (_("Couldn't convert the document"), err.message);
             }
         }
 

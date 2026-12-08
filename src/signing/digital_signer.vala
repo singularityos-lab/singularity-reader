@@ -259,7 +259,7 @@ namespace Singularity.Apps.Reader {
                         break;
                     default:
                         st.status = SignatureState.ERROR;
-                        st.message = r.message ?? _("The signature cannot be checked");
+                        st.message = r.message ?? _("Can't check the signature");
                         break;
                 }
                 if (!range_ok && st.integrity_ok) {

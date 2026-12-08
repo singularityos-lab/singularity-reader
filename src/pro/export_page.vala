@@ -68,7 +68,7 @@ namespace Singularity.Apps.Reader {
                 Exporter.export (ctx.document.doc, format, file, first, last, dpi.value);
                 ctx.toast (_("Exported to %s").printf (file.get_basename ()));
             } catch (Error e) {
-                ctx.error_dialog (_("The document could not be exported"), e.message);
+                ctx.error_dialog (_("Couldn't export the document"), e.message);
             }
         }
     }
@@ -85,7 +85,7 @@ namespace Singularity.Apps.Reader {
                 ctx.write_file (target, Singularity.Pdf.Scans.from_images (paths).save ());
                 ctx.open_result (target);
             } catch (Error e) {
-                ctx.error_dialog (_("The PDF could not be created"), e.message);
+                ctx.error_dialog (_("Couldn't create the PDF"), e.message);
             }
         }
 
@@ -105,7 +105,7 @@ namespace Singularity.Apps.Reader {
                 var source = new Singularity.Print.TextBufferSource (buffer, base_name != null ? base_name : _("Text"));
                 yield Singularity.Print.run_source (ctx.window, source);
             } catch (Error e) {
-                ctx.error_dialog (_("The file could not be read"), e.message);
+                ctx.error_dialog (_("Couldn't read the file"), e.message);
             }
         }
 
@@ -117,7 +117,7 @@ namespace Singularity.Apps.Reader {
                 yield launcher.launch (ctx.window, null);
                 ctx.toast (_("In the app that opened, choose Print, then Save as PDF"));
             } catch (Error e) {
-                ctx.error_dialog (_("The document could not be opened"), e.message);
+                ctx.error_dialog (_("Couldn't open the document"), e.message);
             }
         }
     }

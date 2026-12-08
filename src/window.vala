@@ -419,7 +419,7 @@ namespace Singularity.Apps.Reader {
             recent_list.add_css_class ("reader-recent-list");
             recent_wrap.append (recent_title);
             recent_wrap.append (recent_list);
-            recent_empty = new Label (_("Documents you open appear here."));
+            recent_empty = new Label (_("No recent documents."));
             recent_empty.add_css_class ("dim-label");
             recent_empty.halign = Align.START;
             recent_wrap.append (recent_empty);
@@ -929,7 +929,7 @@ namespace Singularity.Apps.Reader {
         private void close_document () {
             if (document != null && document.modified) {
                 var dlg = new ConfirmDialog (app, _("Save Changes?"), "application-pdf",
-                    _("Your annotations to \"%s\" will be lost if you close without saving.").printf (document.title ()),
+                    _("Unsaved annotations to \"%s\" will be lost.").printf (document.title ()),
                     _("Save"), ConfirmDialog.ActionStyle.SUGGESTED);
                 dlg.transient_for = this;
                 dlg.set_secondary (_("Discard"), ConfirmDialog.ActionStyle.DESTRUCTIVE);
@@ -1400,7 +1400,7 @@ namespace Singularity.Apps.Reader {
                 CloudActions.sync_back (this, document.file);
                 return true;
             } catch (Error e) {
-                show_error (_("The document could not be saved"), e.message);
+                show_error (_("Couldn't save the document"), e.message);
                 return false;
             }
         }
@@ -1423,7 +1423,7 @@ namespace Singularity.Apps.Reader {
                 CloudActions.sync_back (this, target);
                 return true;
             } catch (Error e) {
-                if (!(e is Gtk.DialogError.DISMISSED)) show_error (_("The document could not be saved"), e.message);
+                if (!(e is Gtk.DialogError.DISMISSED)) show_error (_("Couldn't save the document"), e.message);
                 return false;
             }
         }
@@ -1459,7 +1459,7 @@ namespace Singularity.Apps.Reader {
         private bool on_close_request () {
             if (closing_confirmed || document == null || !document.modified) return false;
             var dlg = new ConfirmDialog (app, _("Save Changes?"), "application-pdf",
-                _("Your annotations to \"%s\" will be lost if you close without saving.").printf (document.title ()),
+                _("Unsaved annotations to \"%s\" will be lost.").printf (document.title ()),
                 _("Save"), ConfirmDialog.ActionStyle.SUGGESTED);
             dlg.transient_for = this;
             dlg.set_secondary (_("Discard"), ConfirmDialog.ActionStyle.DESTRUCTIVE);

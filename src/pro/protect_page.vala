@@ -132,7 +132,7 @@ namespace Singularity.Apps.Reader {
                 ctx.write_file (file, bytes);
                 ctx.toast (ngettext ("Encrypted for %d certificate", "Encrypted for %d certificates", recipients.size).printf (recipients.size));
             } catch (Error e) {
-                ctx.error_dialog (_("The document could not be encrypted"), e.message);
+                ctx.error_dialog (_("Couldn't encrypt the document"), e.message);
             }
         }
 
@@ -144,7 +144,7 @@ namespace Singularity.Apps.Reader {
                 ctx.toast (_("Protection removed"));
                 refresh ();
             } catch (Error e) {
-                ctx.error_dialog (_("The protection could not be removed"), e.message);
+                ctx.error_dialog (_("Couldn't remove the protection"), e.message);
             }
         }
 
@@ -162,7 +162,7 @@ namespace Singularity.Apps.Reader {
                     if (!engine.security.owner_access) throw new IOError.PERMISSION_DENIED (_("The password is not the permissions password"));
                     strip (engine);
                 } catch (Error e) {
-                    ctx.error_dialog (_("The protection could not be removed"), e.message);
+                    ctx.error_dialog (_("Couldn't remove the protection"), e.message);
                 }
             });
             dlg.present ();

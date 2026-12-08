@@ -70,7 +70,7 @@ namespace Singularity.Apps.Reader {
             try {
                 return document.open_engine ();
             } catch (Error e) {
-                error_dialog (_("The document could not be read"), e.message);
+                error_dialog (_("Couldn't read the document"), e.message);
                 return null;
             }
         }
@@ -196,7 +196,7 @@ namespace Singularity.Apps.Reader {
             FileUtils.set_data (tmp, data);
             if (FileUtils.rename (tmp, path) != 0) {
                 FileUtils.unlink (tmp);
-                throw new IOError.FAILED (_("The file could not be written"));
+                throw new IOError.FAILED (_("Couldn't write the file"));
             }
         }
 

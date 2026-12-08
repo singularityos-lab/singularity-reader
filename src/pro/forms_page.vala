@@ -249,7 +249,7 @@ namespace Singularity.Apps.Reader {
                 else FileUtils.set_contents (file.get_path (), Singularity.Pdf.Forms.export_csv (e));
                 ctx.toast (_("Form data exported"));
             } catch (Error err) {
-                ctx.error_dialog (_("The form data could not be exported"), err.message);
+                ctx.error_dialog (_("Couldn't export the form data"), err.message);
             }
         }
 

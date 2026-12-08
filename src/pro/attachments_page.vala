@@ -30,7 +30,7 @@ namespace Singularity.Apps.Reader {
             try {
                 FileUtils.get_data (file.get_path (), out data);
             } catch (Error e) {
-                ctx.error_dialog (_("The file could not be read"), e.message);
+                ctx.error_dialog (_("Couldn't read the file"), e.message);
                 return;
             }
             string name = file.get_basename () ?? "attachment";
@@ -115,7 +115,7 @@ namespace Singularity.Apps.Reader {
                     }
                 }
             } catch (Error err) {
-                ctx.error_dialog (_("The attachment could not be saved"), err.message);
+                ctx.error_dialog (_("Couldn't save the attachment"), err.message);
             }
         }
 
@@ -133,7 +133,7 @@ namespace Singularity.Apps.Reader {
                     return;
                 }
             } catch (Error err) {
-                ctx.error_dialog (_("The attachment could not be opened"), err.message);
+                ctx.error_dialog (_("Couldn't open the attachment"), err.message);
             }
         }
     }

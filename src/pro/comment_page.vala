@@ -232,7 +232,7 @@ namespace Singularity.Apps.Reader {
                 else FileUtils.set_data (file.get_path (), Singularity.Pdf.Annotations.export_fdf (e, name));
                 ctx.toast (_("Comments exported"));
             } catch (Error err) {
-                ctx.error_dialog (_("The comments could not be exported"), err.message);
+                ctx.error_dialog (_("Couldn't export the comments"), err.message);
             }
         }
 

@@ -373,7 +373,7 @@ namespace Singularity.Apps.Reader {
                     ask_password (file, target, password != null);
                 } else {
                     var dlg = new ConfirmDialog.message (this, _("Cannot Open Document"), "dialog-error",
-                        _("\"%s\" could not be opened: %s").printf (file.get_basename (), e.message), _("Close"));
+                        _("Can't open \"%s\": %s").printf (file.get_basename (), e.message), _("Close"));
                     dlg.transient_for = target;
                     dlg.present ();
                 }

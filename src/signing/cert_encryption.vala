@@ -17,7 +17,7 @@ namespace Singularity.Apps.Reader {
             var envelopes = new Gee.ArrayList<Bytes> ();
             foreach (var path in cert_paths) {
                 var env = SigningNative.envelope_encrypt (path, content);
-                if (env == null) throw new IOError.FAILED (_("The certificate %s could not be used").printf (Path.get_basename (path)));
+                if (env == null) throw new IOError.FAILED (_("Couldn't use the certificate %s").printf (Path.get_basename (path)));
                 envelopes.add (env);
             }
             var opts = new Singularity.Pdf.SaveOptions ();
