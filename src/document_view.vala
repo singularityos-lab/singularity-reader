@@ -50,7 +50,7 @@ namespace Singularity.Apps.Reader {
         private PageWidget[] pages = {};
         private Gee.LinkedList<PageWidget> pending = new Gee.LinkedList<PageWidget> ();
         private RenderWorker? worker = null;
-        private Gee.HashMap<string, Gdk.Texture> texture_cache = new Gee.HashMap<string, Gdk.Texture> ();
+        private Gee.HashMap<string, Sit.Texture> texture_cache = new Gee.HashMap<string, Sit.Texture> ();
         private Gee.LinkedList<string> cache_order = new Gee.LinkedList<string> ();
         private Gee.HashSet<string> in_flight = new Gee.HashSet<string> ();
         private uint render_source = 0;
@@ -185,7 +185,7 @@ namespace Singularity.Apps.Reader {
             wheel.propagation_phase = PropagationPhase.CAPTURE;
             wheel.scroll.connect ((dx, dy) => {
                 var state = wheel.get_current_event_state ();
-                if ((state & Gdk.ModifierType.CONTROL_MASK) == 0) return false;
+                if ((state & Sit.ModifierType.CONTROL_MASK) == 0) return false;
                 zoom_to (zoom * (dy < 0 ? 1.1 : 1 / 1.1));
                 return true;
             });
@@ -221,7 +221,7 @@ namespace Singularity.Apps.Reader {
             return "%d:%d".printf (page, (int) Math.round (z * 1000));
         }
 
-        private void remember_texture (string key, Gdk.Texture texture) {
+        private void remember_texture (string key, Sit.Texture texture) {
             if (!texture_cache.has_key (key)) cache_order.add (key);
             texture_cache[key] = texture;
             while (cache_order.size > 48) texture_cache.unset (cache_order.poll_head ());
@@ -233,7 +233,7 @@ namespace Singularity.Apps.Reader {
             double z = job.scale / factor;
             string key = cache_key (job.page, z);
             in_flight.remove (key);
-            var texture = new Gdk.MemoryTexture (job.width, job.height, Gdk.MemoryFormat.B8G8R8A8_PREMULTIPLIED, new Bytes (job.pixels), job.stride);
+            var texture = new Sit.MemoryTexture (job.width, job.height, Sit.MemoryFormat.B8G8R8A8_PREMULTIPLIED, new Bytes (job.pixels), job.stride);
             remember_texture (key, texture);
             if (job.page >= pages.length || document.is_touched (job.page)) return;
             if ((z - zoom).abs () > 0.0005) return;
@@ -521,7 +521,7 @@ namespace Singularity.Apps.Reader {
             document.render_page (pw.index, cr);
             surface.flush ();
             var bytes = new Bytes (surface.get_data ()[0 : surface.get_stride () * h]);
-            pw.texture = new Gdk.MemoryTexture (w, h, Gdk.MemoryFormat.B8G8R8A8_PREMULTIPLIED, bytes, surface.get_stride ());
+            pw.texture = new Sit.MemoryTexture (w, h, Sit.MemoryFormat.B8G8R8A8_PREMULTIPLIED, bytes, surface.get_stride ());
             pw.texture_zoom = zoom;
             pw.queue_draw ();
         }
@@ -589,7 +589,7 @@ namespace Singularity.Apps.Reader {
 
         private void attach_input (PageWidget pw) {
             var drag = new GestureDrag ();
-            drag.button = Gdk.BUTTON_PRIMARY;
+            drag.button = Sit.BUTTON_PRIMARY;
             drag.drag_begin.connect ((x, y) => {
                 if (from_popup (drag, pw)) {
                     drag.set_state (EventSequenceState.DENIED);
@@ -610,7 +610,7 @@ namespace Singularity.Apps.Reader {
             pw.add_controller (drag);
 
             var click = new GestureClick ();
-            click.button = Gdk.BUTTON_PRIMARY;
+            click.button = Sit.BUTTON_PRIMARY;
             click.pressed.connect ((n, x, y) => {
                 if (from_popup (click, pw)) {
                     click.set_state (EventSequenceState.DENIED);

@@ -43,7 +43,7 @@ namespace Singularity.Apps.Reader {
             return mime == "application/pdf" || mime == "application/x-pdf";
         }
 
-        public async Gdk.Paintable? load_icon (File file, int size) {
+        public async Sit.Paintable? load_icon (File file, int size) {
             string? path = file.get_path ();
             if (path == null) return null;
             int pixels = int.min (MAX_SIZE, int.max (32, size * 2));
@@ -56,7 +56,7 @@ namespace Singularity.Apps.Reader {
             }
             var job = new ThumbnailJob (file.get_uri (), path, pixels, mtime);
             try {
-                return yield Singularity.Async.run<Gdk.Texture?> ((c) => job.compute (), Singularity.Async.Qos.UTILITY);
+                return yield Singularity.Async.run<Sit.Texture?> ((c) => job.compute (), Singularity.Async.Qos.UTILITY);
             } catch (Error e) {
                 return null;
             }
@@ -72,10 +72,10 @@ namespace Singularity.Apps.Reader {
             Object (uri: uri, path: path, pixels: pixels, mtime: mtime);
         }
 
-        public Gdk.Texture? compute () {
+        public Sit.Texture? compute () {
             string cache = cache_path ();
             try {
-                if (FileUtils.test (cache, FileTest.EXISTS)) return Gdk.Texture.from_filename (cache);
+                if (FileUtils.test (cache, FileTest.EXISTS)) return Sit.Texture.from_filename (cache);
                 return render (cache);
             } catch (Error e) {
                 return null;
@@ -87,7 +87,7 @@ namespace Singularity.Apps.Reader {
             return Path.build_filename (Environment.get_user_cache_dir (), "singularity-reader", "thumbnails", name);
         }
 
-        private Gdk.Texture? render (string cache) throws Error {
+        private Sit.Texture? render (string cache) throws Error {
             uint8[] data;
             FileUtils.get_data (File.new_for_uri (uri).get_path (), out data);
             uint8[]? fixed_data = Singularity.Apps.Reader.HairlineFix.apply (data);
@@ -109,7 +109,7 @@ namespace Singularity.Apps.Reader {
             surface.flush ();
             DirUtils.create_with_parents (Path.get_dirname (cache), 0700);
             if (surface.write_to_png (cache) == Cairo.Status.SUCCESS)
-                return Gdk.Texture.from_filename (cache);
+                return Sit.Texture.from_filename (cache);
             return null;
         }
     }

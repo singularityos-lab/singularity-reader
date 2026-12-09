@@ -7,7 +7,7 @@ namespace Singularity.Apps.Reader {
         public signal void changed ();
 
         public static string directory () {
-            return Path.build_filename (Environment.get_user_data_dir (), "singularity-reader", "signatures");
+            return GLib.Path.build_filename (Environment.get_user_data_dir (), "singularity-reader", "signatures");
         }
 
         public Gee.List<string> list () {
@@ -16,7 +16,7 @@ namespace Singularity.Apps.Reader {
                 var dir = Dir.open (directory ());
                 string? name;
                 while ((name = dir.read_name ()) != null) {
-                    if (name.has_suffix (".png")) result.add (Path.build_filename (directory (), name));
+                    if (name.has_suffix (".png")) result.add (GLib.Path.build_filename (directory (), name));
                 }
             } catch (FileError e) {
             }
@@ -26,7 +26,7 @@ namespace Singularity.Apps.Reader {
 
         public string save (Cairo.ImageSurface surface) throws Error {
             DirUtils.create_with_parents (directory (), 0700);
-            string path = Path.build_filename (directory (), "signature-%s.png".printf (new DateTime.now_utc ().format ("%Y%m%d%H%M%S")));
+            string path = GLib.Path.build_filename (directory (), "signature-%s.png".printf (new DateTime.now_utc ().format ("%Y%m%d%H%M%S")));
             var status = surface.write_to_png (path);
             if (status != Cairo.Status.SUCCESS) throw new IOError.FAILED (status.to_string ());
             changed ();
@@ -69,9 +69,9 @@ namespace Singularity.Apps.Reader {
         }
 
         public static Cairo.ImageSurface? from_image (string path) {
-            Gdk.Texture texture;
+            Sit.Texture texture;
             try {
-                texture = Gdk.Texture.from_filename (path);
+                texture = Sit.Texture.from_filename (path);
             } catch (Error e) {
                 return null;
             }

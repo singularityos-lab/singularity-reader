@@ -24,7 +24,7 @@ namespace Singularity.Apps.Reader {
                 page.render_for_printing (cr);
                 surface.flush ();
                 var bytes = new Bytes (surface.get_data ()[0 : surface.get_stride () * ph]);
-                var texture = new Gdk.MemoryTexture (pw, ph, Gdk.MemoryFormat.B8G8R8A8_PREMULTIPLIED, bytes, surface.get_stride ());
+                var texture = new Sit.MemoryTexture (pw, ph, Sit.MemoryFormat.B8G8R8A8_PREMULTIPLIED, bytes, surface.get_stride ());
                 var text = yield recognizer.recognize_texture (texture, cancellable);
                 var list = new Gee.ArrayList<Singularity.Pdf.OcrWord> ();
                 foreach (var word in text.words) {

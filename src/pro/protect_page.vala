@@ -103,7 +103,7 @@ namespace Singularity.Apps.Reader {
             foreach (var w in recipient_rows) recipients_group.remove_row (w);
             recipient_rows.clear ();
             foreach (var path in recipients) {
-                var row = new ActionRow (Path.get_basename (path), null, "dialog-password-symbolic");
+                var row = new ActionRow (GLib.Path.get_basename (path), null, "dialog-password-symbolic");
                 var remove = new Button.from_icon_name ("user-trash-symbolic");
                 remove.add_css_class ("flat");
                 remove.valign = Align.CENTER;

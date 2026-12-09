@@ -124,9 +124,9 @@ namespace Singularity.Apps.Reader {
                 var e = ctx.document.open_engine ();
                 foreach (var x in Singularity.Pdf.Attachments.list (e)) {
                     if (x.name != info.name) continue;
-                    string dir = Path.build_filename (Environment.get_user_cache_dir (), "singularity-reader", "attachments");
+                    string dir = GLib.Path.build_filename (Environment.get_user_cache_dir (), "singularity-reader", "attachments");
                     DirUtils.create_with_parents (dir, 0700);
-                    string path = Path.build_filename (dir, Path.get_basename (x.name));
+                    string path = GLib.Path.build_filename (dir, GLib.Path.get_basename (x.name));
                     FileUtils.set_data (path, Singularity.Pdf.Attachments.data (e, x));
                     var launcher = new FileLauncher (File.new_for_path (path));
                     launcher.launch.begin (ctx.window, null);

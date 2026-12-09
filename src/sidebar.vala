@@ -38,7 +38,7 @@ namespace Singularity.Apps.Reader {
         private Stack stack;
         private ListView thumbs;
         private SingleSelection thumb_selection;
-        private Gee.HashMap<int, Gdk.Texture> thumb_cache = new Gee.HashMap<int, Gdk.Texture> ();
+        private Gee.HashMap<int, Sit.Texture> thumb_cache = new Gee.HashMap<int, Sit.Texture> ();
         private ListBox outline_list;
         private ListBox annotation_list;
         private StatusPage outline_empty;
@@ -177,7 +177,7 @@ namespace Singularity.Apps.Reader {
             view.edited.connect (queue_annotations);
         }
 
-        private Gdk.Texture? thumbnail (int index) {
+        private Sit.Texture? thumbnail (int index) {
             if (thumb_cache.has_key (index)) return thumb_cache[index];
             var doc = view.document;
             int factor = int.max (1, get_scale_factor ());
@@ -191,7 +191,7 @@ namespace Singularity.Apps.Reader {
             doc.render_page (index, cr);
             surface.flush ();
             var bytes = new Bytes (surface.get_data ()[0 : surface.get_stride () * h]);
-            var texture = new Gdk.MemoryTexture (w, h, Gdk.MemoryFormat.B8G8R8A8_PREMULTIPLIED, bytes, surface.get_stride ());
+            var texture = new Sit.MemoryTexture (w, h, Sit.MemoryFormat.B8G8R8A8_PREMULTIPLIED, bytes, surface.get_stride ());
             thumb_cache[index] = texture;
             return texture;
         }

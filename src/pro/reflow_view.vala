@@ -133,11 +133,11 @@ namespace Singularity.Apps.Reader {
         private string dir;
 
         public Recovery () {
-            dir = Path.build_filename (Environment.get_user_state_dir (), "singularity-reader", "recovery");
+            dir = GLib.Path.build_filename (Environment.get_user_state_dir (), "singularity-reader", "recovery");
         }
 
         private string path_for (File file) {
-            return Path.build_filename (dir, Checksum.compute_for_string (ChecksumType.SHA256, file.get_uri ()) + ".pdf");
+            return GLib.Path.build_filename (dir, Checksum.compute_for_string (ChecksumType.SHA256, file.get_uri ()) + ".pdf");
         }
 
         public void schedule (ReaderDocument doc) {

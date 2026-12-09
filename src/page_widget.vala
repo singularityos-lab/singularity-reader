@@ -19,7 +19,7 @@ namespace Singularity.Apps.Reader {
     public class PageWidget : Widget {
         public int index { get; private set; }
         public unowned DocumentView view;
-        public Gdk.Texture? texture = null;
+        public Sit.Texture? texture = null;
         public double texture_zoom = 0;
         public Cairo.Region? selection = null;
         public double selection_scale = 1;
@@ -60,8 +60,8 @@ namespace Singularity.Apps.Reader {
             queue_draw ();
         }
 
-        private Gdk.RGBA rgba (string hex, double alpha) {
-            var c = Gdk.RGBA ();
+        private Sit.RGBA rgba (string hex, double alpha) {
+            var c = Sit.RGBA ();
             if (!c.parse (hex)) c.parse ("#1c71d8");
             c.alpha = (float) alpha;
             return c;
@@ -70,13 +70,13 @@ namespace Singularity.Apps.Reader {
         public override void snapshot (Snapshot snapshot) {
             float w = get_width (), h = get_height ();
             var bounds = Graphene.Rect ().init (0, 0, w, h);
-            var white = Gdk.RGBA ();
+            var white = Sit.RGBA ();
             white.parse ("white");
             bool tinted = view.page_tint != null;
             if (tinted) snapshot.push_color_matrix ((Graphene.Matrix) view.page_tint, view.page_tint_offset);
             snapshot.append_color (white, bounds);
             if (texture != null) {
-                snapshot.append_scaled_texture (texture, Gsk.ScalingFilter.TRILINEAR, bounds);
+                snapshot.append_scaled_texture (texture, Sit.ScalingFilter.TRILINEAR, bounds);
             }
             if (tinted) snapshot.pop ();
             if (texture == null || texture_zoom != view.zoom) view.request_render (this);

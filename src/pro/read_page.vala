@@ -31,7 +31,7 @@ namespace Singularity.Apps.Reader {
             stop ();
             string? prog = program ();
             if (prog == null) throw new IOError.NOT_FOUND (_("No speech synthesizer is installed, for example speech-dispatcher or espeak-ng."));
-            string name = Path.get_basename (prog);
+            string name = GLib.Path.get_basename (prog);
             string[] argv;
             if (name == "spd-say") argv = { prog, "-w", "-e" };
             else if (name == "festival") argv = { prog, "--tts" };

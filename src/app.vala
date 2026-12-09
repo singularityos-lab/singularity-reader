@@ -8,7 +8,7 @@ namespace Singularity.Apps.Reader {
         private string path;
 
         public DocumentHistory () {
-            path = Path.build_filename (Environment.get_user_state_dir (), "singularity-reader", "history.ini");
+            path = GLib.Path.build_filename (Environment.get_user_state_dir (), "singularity-reader", "history.ini");
             try {
                 keyfile.load_from_file (path, KeyFileFlags.NONE);
             } catch (Error e) {
@@ -34,7 +34,7 @@ namespace Singularity.Apps.Reader {
                 }
             }
             try {
-                DirUtils.create_with_parents (Path.get_dirname (path), 0700);
+                DirUtils.create_with_parents (GLib.Path.get_dirname (path), 0700);
                 keyfile.save_to_file (path);
             } catch (Error e) {
             }
@@ -91,10 +91,10 @@ namespace Singularity.Apps.Reader {
             settings = new GLib.Settings ("dev.sinty.reader");
             signatures = new SignatureStore ();
             history = new DocumentHistory ();
-            IconTheme.get_for_display (Gdk.Display.get_default ()).add_resource_path ("/dev/sinty/reader/icons");
+            IconTheme.get_for_display (Sit.Display.get_default ()).add_resource_path ("/dev/sinty/reader/icons");
             var provider = new CssProvider ();
             provider.load_from_string (CSS);
-            StyleContext.add_provider_for_display (Gdk.Display.get_default (), provider, STYLE_PROVIDER_PRIORITY_USER + 1);
+            StyleContext.add_provider_for_display (Sit.Display.get_default (), provider, STYLE_PROVIDER_PRIORITY_USER + 1);
 
             var menu = new GLib.Menu ();
             var file_menu = new GLib.Menu ();

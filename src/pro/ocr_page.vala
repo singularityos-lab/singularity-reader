@@ -118,7 +118,7 @@ namespace Singularity.Apps.Reader {
             }
         }
 
-        private Gdk.Texture render_page (int index, double dpi, out double scale) {
+        private Sit.Texture render_page (int index, double dpi, out double scale) {
             var doc = ctx.document;
             scale = dpi / 72.0;
             int w = int.max (1, (int) (doc.width (index) * scale)), h = int.max (1, (int) (doc.height (index) * scale));
@@ -130,7 +130,7 @@ namespace Singularity.Apps.Reader {
             doc.page (index).render_for_printing (cr);
             surface.flush ();
             var bytes = new Bytes (surface.get_data ()[0 : surface.get_stride () * h]);
-            return new Gdk.MemoryTexture (w, h, Gdk.MemoryFormat.B8G8R8A8_PREMULTIPLIED, bytes, surface.get_stride ());
+            return new Sit.MemoryTexture (w, h, Sit.MemoryFormat.B8G8R8A8_PREMULTIPLIED, bytes, surface.get_stride ());
         }
 
         private async void recognize () {

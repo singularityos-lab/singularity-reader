@@ -66,14 +66,14 @@ namespace Singularity.Apps.Reader {
             label.add_css_class ("dim-label");
             box.append (label);
             var source = new DragSource ();
-            source.actions = Gdk.DragAction.MOVE;
+            source.actions = Sit.DragAction.MOVE;
             source.prepare.connect ((x, y) => {
                 drag_from = index;
-                return new Gdk.ContentProvider.for_value (index);
+                return new Sit.ContentProvider.for_value (index);
             });
             source.drag_begin.connect ((drag) => source.set_icon (picture.paintable, tw / 2, th / 2));
             box.add_controller (source);
-            var target = new DropTarget (typeof (int), Gdk.DragAction.MOVE);
+            var target = new DropTarget (typeof (int), Sit.DragAction.MOVE);
             target.drop.connect ((value, x, y) => {
                 int from = drag_from;
                 drag_from = -1;
@@ -85,7 +85,7 @@ namespace Singularity.Apps.Reader {
             return box;
         }
 
-        private Gdk.Texture? render (int index, int w, int h) {
+        private Sit.Texture? render (int index, int w, int h) {
             int factor = int.max (1, get_scale_factor ());
             int pw = w * factor, ph = h * factor;
             var surface = new Cairo.ImageSurface (Cairo.Format.ARGB32, pw, ph);
@@ -96,7 +96,7 @@ namespace Singularity.Apps.Reader {
             document.render_page (index, cr);
             surface.flush ();
             var bytes = new Bytes (surface.get_data ()[0 : surface.get_stride () * ph]);
-            return new Gdk.MemoryTexture (pw, ph, Gdk.MemoryFormat.B8G8R8A8_PREMULTIPLIED, bytes, surface.get_stride ());
+            return new Sit.MemoryTexture (pw, ph, Sit.MemoryFormat.B8G8R8A8_PREMULTIPLIED, bytes, surface.get_stride ());
         }
 
         public int[] selected () {

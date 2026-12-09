@@ -131,9 +131,9 @@ namespace Singularity.Apps.Reader {
             keys.key_pressed.connect (on_key);
             ((Widget) this).add_controller (keys);
 
-            var drop = new DropTarget (typeof (Gdk.FileList), Gdk.DragAction.COPY);
+            var drop = new DropTarget (typeof (Sit.FileList), Sit.DragAction.COPY);
             drop.drop.connect ((value, x, y) => {
-                var list = (Gdk.FileList) value.get_boxed ();
+                var list = (Sit.FileList) value.get_boxed ();
                 foreach (var file in list.get_files ()) {
                     app.open_file (file, this);
                     break;
@@ -390,7 +390,7 @@ namespace Singularity.Apps.Reader {
 
         private void show_popover (Popover pop, Widget widget, Poppler.Rectangle area) {
             double z = view.zoom;
-            var rect = Gdk.Rectangle ();
+            var rect = Sit.Rectangle ();
             rect.x = (int) (area.x1 * z);
             rect.y = (int) (area.y1 * z);
             rect.width = int.max (1, (int) ((area.x2 - area.x1) * z));
@@ -727,7 +727,7 @@ namespace Singularity.Apps.Reader {
             if (pop.get_parent () == null) pop.set_parent (popover_host);
             Graphene.Rect bounds;
             if (bubble.compute_bounds (popover_host, out bounds)) {
-                var rect = Gdk.Rectangle ();
+                var rect = Sit.Rectangle ();
                 rect.x = (int) bounds.origin.x;
                 rect.y = (int) bounds.origin.y;
                 rect.width = (int) bounds.size.width;
@@ -1008,13 +1008,13 @@ namespace Singularity.Apps.Reader {
             });
             box.append (palette);
             var custom = new ColorDialogButton (new ColorDialog ());
-            var rgba = Gdk.RGBA ();
+            var rgba = Sit.RGBA ();
             rgba.parse (app.settings.get_string (key));
             custom.rgba = rgba;
             custom.notify["rgba"].connect (() => {
-                var value = Value (typeof (Gdk.RGBA));
+                var value = Value (typeof (Sit.RGBA));
                 custom.get_property ("rgba", ref value);
-                Gdk.RGBA* c = (Gdk.RGBA*) value.get_boxed ();
+                Sit.RGBA* c = (Sit.RGBA*) value.get_boxed ();
                 if (c == null) return;
                 app.settings.set_string (key, "#%02x%02x%02x".printf ((int) (c.red * 255), (int) (c.green * 255), (int) (c.blue * 255)));
                 sync_color ();
@@ -1130,7 +1130,7 @@ namespace Singularity.Apps.Reader {
             pop.popup ();
         }
 
-        private Gdk.Texture? signature_thumbnail (string path, int max_w, int max_h) {
+        private Sit.Texture? signature_thumbnail (string path, int max_w, int max_h) {
             var source = SignatureStore.load (path);
             if (source == null) return null;
             int factor = int.max (1, get_scale_factor ());
@@ -1144,7 +1144,7 @@ namespace Singularity.Apps.Reader {
             cr.paint ();
             surface.flush ();
             var bytes = new Bytes (surface.get_data ()[0 : surface.get_stride () * h]);
-            return new Gdk.MemoryTexture (w, h, Gdk.MemoryFormat.B8G8R8A8_PREMULTIPLIED, bytes, surface.get_stride ());
+            return new Sit.MemoryTexture (w, h, Sit.MemoryFormat.B8G8R8A8_PREMULTIPLIED, bytes, surface.get_stride ());
         }
 
         private void on_selection_changed (bool has, int page, Poppler.Rectangle area) {
@@ -1213,30 +1213,30 @@ namespace Singularity.Apps.Reader {
             if (text != "") get_clipboard ().set_text (text);
         }
 
-        private bool on_key (uint keyval, uint code, Gdk.ModifierType state) {
+        private bool on_key (uint keyval, uint code, Sit.ModifierType state) {
             if (document == null) return false;
             if (get_focus () is Editable || get_focus () is TextView) return false;
-            bool ctrl = (state & Gdk.ModifierType.CONTROL_MASK) != 0;
+            bool ctrl = (state & Sit.ModifierType.CONTROL_MASK) != 0;
             switch (keyval) {
-                case Gdk.Key.Escape:
+                case Sit.Key.Escape:
                     view.clear_selection ();
                     view.deselect_annotation ();
                     set_tool (Tool.SELECT);
                     return true;
-                case Gdk.Key.Home:
+                case Sit.Key.Home:
                     if (ctrl) { view.go_to (0); return true; }
                     return false;
-                case Gdk.Key.End:
+                case Sit.Key.End:
                     if (ctrl) { view.go_to (document.n_pages - 1); return true; }
                     return false;
-                case Gdk.Key.Page_Down:
-                case Gdk.Key.n:
-                    if (keyval == Gdk.Key.n && ctrl) return false;
+                case Sit.Key.Page_Down:
+                case Sit.Key.n:
+                    if (keyval == Sit.Key.n && ctrl) return false;
                     view.go_to (view.current_page + 1);
                     return true;
-                case Gdk.Key.Page_Up:
-                case Gdk.Key.p:
-                    if (keyval == Gdk.Key.p && ctrl) return false;
+                case Sit.Key.Page_Up:
+                case Sit.Key.p:
+                    if (keyval == Sit.Key.p && ctrl) return false;
                     view.go_to (view.current_page - 1);
                     return true;
                 default:

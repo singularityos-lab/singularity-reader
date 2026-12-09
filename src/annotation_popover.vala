@@ -69,7 +69,7 @@ namespace Singularity.Apps.Reader {
             child = box;
             var keys = new EventControllerKey ();
             keys.key_pressed.connect ((keyval, code, state) => {
-                if ((keyval == Gdk.Key.Return || keyval == Gdk.Key.KP_Enter) && (state & Gdk.ModifierType.CONTROL_MASK) != 0) {
+                if ((keyval == Sit.Key.Return || keyval == Sit.Key.KP_Enter) && (state & Sit.ModifierType.CONTROL_MASK) != 0) {
                     ok.activate ();
                     return true;
                 }
