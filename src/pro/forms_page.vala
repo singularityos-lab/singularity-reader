@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity.Widgets;
 
 namespace Singularity.Apps.Reader {
@@ -91,7 +91,7 @@ namespace Singularity.Apps.Reader {
                 var row = rows[f.name];
                 var entry = row as EntryRow;
                 if (entry != null) {
-                    var root = entry.get_root () as Gtk.Window;
+                    var root = entry.get_root () as Sit.Window;
                     bool focused = root != null && root.get_focus () != null && root.get_focus ().is_ancestor (entry);
                     if (!focused && entry.text != f.value) entry.text = f.value;
                     entry.subtitle = f.value != "" && f.format_js != "" ? Singularity.Pdf.Forms.display_value (f, f.value) : "";

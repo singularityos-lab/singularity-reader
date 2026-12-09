@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity.Widgets;
 
 namespace Singularity.Apps.Reader {
@@ -861,7 +861,7 @@ namespace Singularity.Apps.Reader {
             box.margin_bottom = 8;
             box.margin_start = 10;
             box.margin_end = 10;
-            var entry = new Gtk.SearchEntry ();
+            var entry = new Sit.SearchEntry ();
             entry.width_chars = 24;
             entry.placeholder_text = _("Find in Document");
             entry.search_changed.connect (() => view.search (entry.text));
@@ -1423,7 +1423,7 @@ namespace Singularity.Apps.Reader {
                 CloudActions.sync_back (this, target);
                 return true;
             } catch (Error e) {
-                if (!(e is Gtk.DialogError.DISMISSED)) show_error (_("Couldn't save the document"), e.message);
+                if (!(e is Sit.DialogError.DISMISSED)) show_error (_("Couldn't save the document"), e.message);
                 return false;
             }
         }

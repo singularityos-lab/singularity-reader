@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity.Widgets;
 
 namespace Singularity.Apps.Reader {
@@ -23,7 +23,7 @@ namespace Singularity.Apps.Reader {
             base.dispose ();
         }
 
-        public override void snapshot (Gtk.Snapshot snapshot) {
+        public override void snapshot (Sit.Snapshot snapshot) {
             bool tinted = view.page_tint != null;
             if (tinted) snapshot.push_color_matrix ((Graphene.Matrix) view.page_tint, view.page_tint_offset);
             snapshot_child (picture, snapshot);

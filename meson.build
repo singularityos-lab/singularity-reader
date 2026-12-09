@@ -9,7 +9,7 @@ subdir('po')
 
 gnome = import('gnome')
 
-gtk_dep     = dependency('gtk4')
+gtk_dep     = dependency('sit-1')
 gee_dep     = dependency('gee-0.8')
 cairo_dep   = dependency('cairo')
 poppler_dep = dependency('poppler-glib', version: '>= 22.07.0')

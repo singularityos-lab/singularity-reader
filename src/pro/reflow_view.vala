@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity.Widgets;
 
 namespace Singularity.Apps.Reader {
@@ -187,7 +187,7 @@ namespace Singularity.Apps.Reader {
                 }
             } catch (Error e) {
             }
-            var app = (Gtk.Application) window.application;
+            var app = (Sit.Application) window.application;
             var dlg = new ConfirmDialog (app, _("Recover Unsaved Changes?"), "document-open-recent",
                 _("Reader closed before your last changes to \"%s\" were saved. Restore them?").printf (doc.title ()),
                 _("Restore"), ConfirmDialog.ActionStyle.SUGGESTED);
