@@ -1,0 +1,12 @@
+format foundation.package/v1
+name pdfthumbnails
+version 0.1.0
+language 1
+fcs strict
+native_library c
+native_name pdf_thumbnails
+target linux
+source src
+dependency sit 1.0.0 path ../../libsinty-own/sit/foundation/sit
+dependency sinty 0.1.62 path ../../libsinty-own/repo/sinty
+dependency sinty.pdfpreview 0.1.0 path ../../libsinty-own/repo/pdfpreview

@@ -5,7 +5,6 @@ import sinty.cells
 import sinty.fibers
 import sinty.i18n
 import sinty.pdfengine
-import sinty.platform
 import sinty.values
 import sit
 import sit.gio
@@ -89,8 +88,9 @@ struct AttachmentsPage implements cells.Handle<AttachmentsPage> {
         if !onPage {
             const name2 = strings.Copy(name)
             const data2 = data.Clone()
-            discard self.base.Ctx().Run(i18n.Tr("File attached"), NewEngineOp(fn(en pdfengine.Document) void capture($name2, $data2) {
+            discard self.base.Ctx().Run(i18n.Tr("File attached"), NewEngineOp(fn(en pdfengine.Document) Result<bool, values.Fault> capture($name2, $data2) {
                 pdfengine.AttachmentsAdd(en, name2, data2.Get(), "")
+                .Ok(true)
             }), pdfengine.NoSaveOptions())
             return
         }
@@ -108,11 +108,12 @@ struct AttachmentsPage implements cells.Handle<AttachmentsPage> {
             const name2 = strings.Copy(name3)
             const data2 = data3.Clone()
             const owner = owner2.Clone()
-            discard owner2.base.Ctx().Run(i18n.Tr("File attached"), NewEngineOp(fn(en pdfengine.Document) void capture(page, x, y, $name2, $data2, $owner) {
+            discard owner2.base.Ctx().Run(i18n.Tr("File attached"), NewEngineOp(fn(en pdfengine.Document) Result<bool, values.Fault> capture(page, x, y, $name2, $data2, $owner) {
                 var px = 0.0
                 var py = 0.0
                 PageMapPointToPdf(en, page, x, y, &px, &py)
                 discard pdfengine.AnnotationsFileAttachment(en, page, px, py, name2, data2.Get(), owner.base.Ctx().Author(), "")
+                .Ok(true)
             }), pdfengine.NoSaveOptions())
         }))
     }
@@ -151,10 +152,10 @@ struct AttachmentsPage implements cells.Handle<AttachmentsPage> {
         for a in list.Items() {
             var sub = gio.FormatSize(values.UlongOfI32(a.Size())) if a.Size() >= 0 else ""
             if a.Page() >= 0 {
-                sub += (", " if sub != "" else "") + i18n.Fill1(i18n.Tr("page %d"), format.I32(a.Page() + 1))
+                sub = sub + (", " if sub != "" else "") + i18n.Fill1(i18n.Tr("page %d"), format.I32(a.Page() + 1))
             }
             if a.Description() != "" && a.Description() != a.Name() {
-                sub += (", " if sub != "" else "") + a.Description()
+                sub = sub + (", " if sub != "" else "") + a.Description()
             }
             const exp = sinty.NewExpanderRow(a.Name(), sub, "mail-attachment-symbolic")
             const info = a.Clone()
@@ -188,13 +189,14 @@ struct AttachmentsPage implements cells.Handle<AttachmentsPage> {
             const name3 = strings.Copy(name)
             discard remove.OnActivated(fn() void capture($owner4, $name3) {
                 const name2 = strings.Copy(name3)
-                discard owner4.base.Ctx().Run(i18n.Tr("Attachment removed"), NewEngineOp(fn(en pdfengine.Document) void capture($name2) {
+                discard owner4.base.Ctx().Run(i18n.Tr("Attachment removed"), NewEngineOp(fn(en pdfengine.Document) Result<bool, values.Fault> capture($name2) {
                     for x in pdfengine.AttachmentsList(en).Items() {
                         if strings.Equal(x.Name(), name2) {
                             pdfengine.AttachmentsRemove(en, x)
                             break
                         }
                     }
+                    .Ok(true)
                 }), pdfengine.NoSaveOptions())
             })
             exp.AddRow(remove.AsWidget())
@@ -252,10 +254,10 @@ struct AttachmentsPage implements cells.Handle<AttachmentsPage> {
                     break
                 }
                 discard done
-                const launcher = sit.NewFileLauncher(.Some(platform.FileForPath(path)))
+                const launcher = sit.NewFileLauncherFor(path)
                 const owner = self.Clone()
                 fibers.Start(fn() void capture(launcher, $owner) {
-                    discard launcher.Launch(.Some(owner.base.Ctx().Window()), .None)
+                    discard launcher.Launch(.Some(owner.base.Ctx().Window().base().Window), .None)
                 })
                 return
             }
@@ -291,8 +293,8 @@ fn NewAttachmentsPage() AttachmentsPage {
     const made = freshAttachmentsPage()
     const title = i18n.Tr("Attachments")
     const icon = "mail-attachment-symbolic"
-    made.base().SetOrientation(sit.Orientation.Vertical)
-    made.base().SetSpacing(18)
+    made.base.base().SetOrientation(sit.Orientation.Vertical)
+    made.base.base().SetSpacing(18)
     made.base.SetTitle(strings.Copy(title))
     made.base.SetIcon(strings.Copy(icon))
     made.base.base().SetMarginTop(6)

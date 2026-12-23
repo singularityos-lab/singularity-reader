@@ -275,14 +275,13 @@ struct ProtectPage implements cells.Handle<ProtectPage> {
     }
 
     fn AskOwnerPassword(self) void {
-        const dlg = sinty.NewConfirmDialog(self.base.Ctx().App(), i18n.Tr("Permissions Password"), "dialog-password", i18n.Tr("Enter the password that protects the permissions of this document."), i18n.Tr("Remove"), sinty.ConfirmActionStyle.Suggested)
-        dlg.Dialog.Window.SetTransientFor(self.base.Ctx().Window())
+        const dlg = sinty.NewConfirmDialog(self.base.Ctx().Window().base().Window, i18n.Tr("Permissions Password"), "dialog-password", i18n.Tr("Enter the password that protects the permissions of this document."), i18n.Tr("Remove"), sinty.ConfirmActionStyle.Suggested)
         const entry = sit.NewPasswordEntry()
         entry.SetShowPeekIcon(true)
         dlg.CustomArea().Append(entry)
         const owner = self.Clone()
         discard dlg.OnResponse(fn(r sinty.ConfirmResponse) void capture($owner, entry) {
-            if !r.Same(sinty.ConfirmResponse.Primary) return
+            if r != sinty.ConfirmResponse.Primary return
             var failure Option<values.Fault> = .None
             while true {
                 const got = owner.base.Ctx().Document().CurrentBytes() else fault {
@@ -321,7 +320,7 @@ struct ProtectPage implements cells.Handle<ProtectPage> {
 
     fn Refresh(self) void {
         const e = self.base.Ctx().Engine()
-        if e.IsNull() || self.State().IsNull() return
+        if e.IsNull() || !cells.Read(self.cell, fn(data protectPageData) bool { data.stateValue.IsSome() }) return
         if e.Security().IsNull() {
             self.State().SetDescription(i18n.Tr("This document is not protected."))
             return
@@ -353,8 +352,8 @@ fn NewProtectPage() ProtectPage {
     const made = freshProtectPage()
     const title = i18n.Tr("Protect")
     const icon = "channel-secure-symbolic"
-    made.base().SetOrientation(sit.Orientation.Vertical)
-    made.base().SetSpacing(18)
+    made.base.base().SetOrientation(sit.Orientation.Vertical)
+    made.base.base().SetSpacing(18)
     made.base.SetTitle(strings.Copy(title))
     made.base.SetIcon(strings.Copy(icon))
     made.base.base().SetMarginTop(6)

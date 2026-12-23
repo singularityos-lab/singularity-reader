@@ -91,7 +91,7 @@ struct ComparePage implements cells.Handle<ComparePage> {
                 visualRegions = got2
             }
             self.Changes().Root.SetVisible(true)
-            self.Changes().SetDescription(i18n.Tr("The documents are identical.") if result.Identical() && visualRegions == 0 else i18n.Fill(i18n.Tr("%d words added, %d words removed, %d passages changed, %d pages added, %d pages removed, %d areas look different."), values.TextList([format.I32(result.InsertedWords()), format.I32(result.DeletedWords()), format.I32(result.Replaced()), format.I32(result.PagesAdded()), format.I32(result.PagesRemoved()), format.I32(visualRegions)])))
+            self.Changes().SetDescription(i18n.Tr("The documents are identical.") if result.Identical() && visualRegions == 0 else i18n.Fill(i18n.Tr("%d words added, %d words removed, %d passages changed, %d pages added, %d pages removed, %d areas look different."), values.PlainTexts(values.TextList([format.I32(result.InsertedWords()), format.I32(result.DeletedWords()), format.I32(result.Replaced()), format.I32(result.PagesAdded()), format.I32(result.PagesRemoved()), format.I32(visualRegions)]))))
             const group = self.Changes()
             var shown = 0
             for c in result.Changes().Items() {
@@ -237,8 +237,8 @@ fn NewComparePage() ComparePage {
     const made = freshComparePage()
     const title = i18n.Tr("Compare Files")
     const icon = "edit-copy-symbolic"
-    made.base().SetOrientation(sit.Orientation.Vertical)
-    made.base().SetSpacing(18)
+    made.base.base().SetOrientation(sit.Orientation.Vertical)
+    made.base.base().SetSpacing(18)
     made.base.SetTitle(strings.Copy(title))
     made.base.SetIcon(strings.Copy(icon))
     made.base.base().SetMarginTop(6)

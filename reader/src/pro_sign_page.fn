@@ -13,7 +13,7 @@ import std.text as strings
 import texts
 
 struct producerData {
-    run fn() values.Octets
+    run fn() Result<values.Octets, values.Fault>
 }
 
 struct Producer implements cells.Handle<Producer> {
@@ -27,14 +27,14 @@ struct Producer implements cells.Handle<Producer> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self) values.Octets { cells.Read(self.cell, fn(data producerData) values.Octets { runProducer(data.run) }) }
+    fn Call(self) Result<values.Octets, values.Fault> { cells.Read(self.cell, fn(data producerData) Result<values.Octets, values.Fault> { runProducer(data.run) }) }
 }
 
 fn NoProducer() Producer { Producer { cell = cells.NullCell<producerData>() } }
 
-fn NewProducer($run fn() values.Octets) Producer { Producer { cell = cells.NewCell<producerData>(producerData { run = run }) } }
+fn NewProducer($run fn() Result<values.Octets, values.Fault>) Producer { Producer { cell = cells.NewCell<producerData>(producerData { run = run }) } }
 
-fn runProducer(call fn() values.Octets) values.Octets { call() }
+fn runProducer(call fn() Result<values.Octets, values.Fault>) Result<values.Octets, values.Fault> { call() }
 
 struct signPageData {
     verify Option<sinty.PreferencesGroup>
@@ -171,17 +171,15 @@ struct SignPage implements cells.Handle<SignPage> {
         discard sign.OnClicked(fn() void capture($owner4) { discard owner4.StartSign() })
         const others = self.base.AddGroup(i18n.Tr("Ask Others to Sign"), .Some(i18n.Tr("Each person opens the file in a PDF reader that signs with certificates, signs their own field and sends it back; the signatures are checked above.")))
         const signers = NewHintEntryRow(i18n.Tr("Signers"), i18n.Tr("Names separated by commas"))
-        others.AddRow(signers.base().AsWidget())
+        others.AddRow(signers.AsWidget())
         const row2 = sinty.NewActionRow(i18n.Tr("Prepare and Send…"), i18n.Tr("Adds a signature field for each person, then shares the file"))
         row2.SetIconName("mail-send-symbolic")
         const send = row2
-        const signers3 = signers.Clone()
         const owner6 = self.Clone()
-        discard send.OnActivated(fn() void capture($signers3, $owner6) {
+        discard send.OnActivated(fn() void capture(signers, $owner6) {
             const owner5 = owner6.Clone()
-            const signers2 = signers3.Clone()
-            fibers.Start(fn() void capture($owner5, $signers2) {
-                owner5.RequestSignatures(signers2.base().Entry.GetText())
+            fibers.Start(fn() void capture($owner5, signers) {
+                owner5.RequestSignatures(signers.Entry.GetText())
             })
         })
         others.AddRow(send.AsWidget())
@@ -228,11 +226,11 @@ struct SignPage implements cells.Handle<SignPage> {
             }
             const owner9 = owner10.Clone()
             const url2 = strings.Copy(url)
-            owner10.ApplySigned(NewProducer(fn() values.Octets capture($owner9, $url2) {
-                const got = owner9.base.Ctx().Document().OpenEngine() else fault { panic(fault.Message) }
+            owner10.ApplySigned(NewProducer(fn() Result<values.Octets, values.Fault> capture($owner9, $url2) {
+                const got = owner9.base.Ctx().Document().OpenEngine() else fault { return .Err(fault) }
                 const engine = got.Clone()
-                const got2 = DigitalSignerTimestampDocumentOnline(engine, url2) else fault { panic(fault.Message) }
-                return got2.Clone()
+                const got2 = DigitalSignerTimestampDocumentOnline(engine, url2) else fault { return .Err(fault) }
+                return .Ok(got2.Clone())
             }))
         })
         trust.AddRow(stamp.AsWidget())
@@ -241,7 +239,10 @@ struct SignPage implements cells.Handle<SignPage> {
     fn ApplySigned(self, producer Producer) void {
         var failure Option<values.Fault> = .None
         while true {
-            const bytes = producer.Call()
+            const bytes = producer.Call() else fault {
+                failure = .Some(fault)
+                break
+            }
             const done = self.base.Ctx().Document().ReplaceBytes(bytes, .None) else fault {
                 failure = .Some(fault)
                 break
@@ -301,8 +302,8 @@ struct SignPage implements cells.Handle<SignPage> {
         const tokenUrl2 = tokenUrl.Clone()
         const pw2 = strings.Copy(pw)
         const url2 = strings.Copy(url)
-        self.ApplySigned(NewProducer(fn() values.Octets capture($owner, page, area, token, $tokenUrl2, $pw2, $url2) {
-            const got = owner.base.Ctx().Document().OpenEngine() else fault { panic(fault.Message) }
+        self.ApplySigned(NewProducer(fn() Result<values.Octets, values.Fault> capture($owner, page, area, token, $tokenUrl2, $pw2, $url2) {
+            const got = owner.base.Ctx().Document().OpenEngine() else fault { return .Err(fault) }
             const engine = got.Clone()
             const req = pdfengine.NewSignatureRequest()
             req.SetSigner(owner.base.Ctx().Author())
@@ -321,11 +322,11 @@ struct SignPage implements cells.Handle<SignPage> {
                 req.SetPage(owner.base.Ctx().CurrentPage())
             }
             if token {
-                const got2 = DigitalSignerSignPkcs11(engine, req, tokenUrl2.Get(), pw2, .Some(strings.Copy(url2)) if url2 != "" else .None) else fault { panic(fault.Message) }
-                return got2.Clone()
+                const got2 = DigitalSignerSignPkcs11(engine, req, tokenUrl2.Get(), pw2, .Some(strings.Copy(url2)) if url2 != "" else .None) else fault { return .Err(fault) }
+                return .Ok(got2.Clone())
             }
-            const got2 = DigitalSignerSignFilePkcs12(engine, req, cells.OrEmpty(owner.P12Path()), pw2, .Some(strings.Copy(url2)) if url2 != "" else .None) else fault { panic(fault.Message) }
-            return got2.Clone()
+            const got2 = DigitalSignerSignFilePkcs12(engine, req, cells.OrEmpty(owner.P12Path()), pw2, .Some(strings.Copy(url2)) if url2 != "" else .None) else fault { return .Err(fault) }
+            return .Ok(got2.Clone())
         }))
         self.Password().Entry.SetText("")
     }
@@ -580,8 +581,8 @@ fn NewSignPage() SignPage {
     const made = freshSignPage()
     const title = i18n.Tr("Digital Signature")
     const icon = "security-high-symbolic"
-    made.base().SetOrientation(sit.Orientation.Vertical)
-    made.base().SetSpacing(18)
+    made.base.base().SetOrientation(sit.Orientation.Vertical)
+    made.base.base().SetSpacing(18)
     made.base.SetTitle(strings.Copy(title))
     made.base.SetIcon(strings.Copy(icon))
     made.base.base().SetMarginTop(6)

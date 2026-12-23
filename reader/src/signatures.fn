@@ -73,10 +73,7 @@ struct SignatureStore implements cells.Handle<SignatureStore> {
     fn Save(self, surface drawing.Picture) Result<String, values.Fault> {
         discard values.MakeDirectories(SignatureStoreDirectory())
         const path = values.JoinPath([SignatureStoreDirectory(), "signature-" + platform.DateTimeNowUtc().Format("%Y%m%d%H%M%S") + ".png"])
-        const status = drawing.StatusOf(surface.WritePng(path))
-        if status != 0 {
-            return .Err(values.NewFault("GLib.IOError.FAILED", status.NickName()))
-        }
+        if !surface.WritePng(path) return .Err(values.NewFault("GLib.IOError.FAILED", "error while writing to output stream"))
         self.EmitChanged()
         return .Ok(path)
     }

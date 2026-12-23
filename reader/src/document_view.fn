@@ -716,7 +716,7 @@ struct DocumentView implements cells.Handle<DocumentView> {
         const z = job.Scale() / f64.From(factor)
         const key = self.CacheKey(job.Page(), z)
         discard self.InFlight().Remove(key)
-        const texture = sit.NewMemoryTexture(job.Width(), job.Height(), sit.MemoryFormat.B8G8R8A8_PREMULTIPLIED, job.Pixels().ToBytes(), job.Stride())
+        const texture = sit.NewMemoryTexture(job.Width(), job.Height(), sit.MemoryFormat.B8G8R8A8_PREMULTIPLIED, job.Pixels().ToBytes(), values.UlongOfI32(job.Stride()))
         self.RememberTexture(key, texture)
         if job.Page() >= self.Pages().Size() || self.Document().IsTouched(job.Page()) return
         if numeric.Abs(z - self.Zoom()) > 0.0005 return
@@ -1525,7 +1525,7 @@ struct DocumentView implements cells.Handle<DocumentView> {
     }
 
     fn HasSelection(self) bool {
-        return self.SelectionPage() >= 0 && !self.Pages().At(self.SelectionPage()).Selection().IsNone()
+        return self.SelectionPage() >= 0 && !self.Pages().At(self.SelectionPage()).Selection().IsNull()
     }
 
     fn SelectionText(self) String {
@@ -1782,7 +1782,7 @@ struct DocumentView implements cells.Handle<DocumentView> {
         const index = target.PageNum - 1
         if index < 0 || index >= self.Pages().Size() return
         var y = -1.0
-        if !target.ChangeTop.Same(0) {
+        if target.ChangeTop {
             y = self.Document().Height(index) - target.Top
         }
         self.GoTo(index, y)

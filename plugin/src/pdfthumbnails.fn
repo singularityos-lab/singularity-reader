@@ -1,0 +1,72 @@
+package pdfthumbnails
+
+import sinty
+import sinty.pdfpreview
+import sit
+import std.text
+
+struct pluginState {
+    context Option<sinty.FilesPluginContext>
+}
+
+@threadlocal
+var plugin pluginState = pluginState { context = .None }
+
+/// The plugin of Files that shows the first page of PDF documents as their icon.
+fn newPdfThumbnailsPlugin() sinty.FilesPlugin {
+    const provider = newPdfIconProvider()
+    const taken = provider.Clone()
+    sinty.NewFilesPlugin(
+        fn(context sinty.FilesPluginContext) void capture($provider) {
+            var given Option<sinty.FilesPluginContext> = .Some(context.Clone())
+            plugin.Edit(fn(&state pluginState) void capture(&given) { state.context = replace given with .None })
+            context.AddFileIconProvider(provider)
+        },
+        fn() void capture($taken) {
+            const held = plugin.Edit(fn(&state pluginState) Option<sinty.FilesPluginContext> {
+                const context = replace state.context with .None
+                context
+            })
+            const context = held else { return }
+            context.RemoveFileIconProvider(taken)
+        }
+    )
+}
+
+fn newPdfIconProvider() sinty.FileIconProvider {
+    sinty.NewFileIconProvider(
+        fn(path String, contentType String) bool { matchesPdf(path, contentType) },
+        fn(path String, size i32, done sinty.Callback<Option<sit.Texture>>) void { loadPdfIcon(path, size, done) }
+    )
+}
+
+fn matchesPdf(path String, contentType String) bool {
+    if contentType == "" || path == "" return false
+    match sinty.SafeSettings("dev.sinty.files") {
+        Some(settings): { if !settings.GetBoolean("show-previews") return false }
+        None: {}
+    }
+    pdfpreview.IsPdfType(contentType)
+}
+
+fn loadPdfIcon(path String, size i32, done sinty.Callback<Option<sit.Texture>>) void {
+    const file = text.Copy(path)
+    const answer = done.Clone()
+    const started = sinty.RunForResult<String>(
+        fn() String capture($file, size) { pdfpreview.PdfIconFile(file, size) },
+        fn($image String) void capture($answer) {
+            if image == "" {
+                answer.Call(.None)
+                return
+            }
+            match sit.NewTextureFromFilename(image) {
+                Ok(texture): answer.Call(.Some(texture))
+                Err(problem): {
+                    discard problem
+                    answer.Call(.None)
+                }
+            }
+        }
+    )
+    if !started { done.Call(.None) }
+}

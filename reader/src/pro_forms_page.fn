@@ -57,10 +57,11 @@ struct FillFormPage implements cells.Handle<FillFormPage> {
         const reset = row
         const owner = self.Clone()
         discard reset.OnActivated(fn() void capture($owner) {
-            discard owner.base.Ctx().Run(i18n.Tr("Form reset"), NewEngineOp(fn(e pdfengine.Document) void {
+            discard owner.base.Ctx().Run(i18n.Tr("Form reset"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> {
                 for f in pdfengine.FormsList(e).Items() {
                     pdfengine.FormsSetValue(e, f, f.DefaultValue())
                 }
+                .Ok(true)
             }), pdfengine.NoSaveOptions())
         })
         data.AddRow(reset.AsWidget())
@@ -122,9 +123,10 @@ struct FillFormPage implements cells.Handle<FillFormPage> {
         const flatten = row7
         const owner11 = self.Clone()
         discard flatten.OnActivated(fn() void capture($owner11) {
-            discard owner11.base.Ctx().Run(i18n.Tr("Flattened"), NewEngineOp(fn(e pdfengine.Document) void {
+            discard owner11.base.Ctx().Run(i18n.Tr("Flattened"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> {
                 pdfengine.FormsFlatten(e)
                 FillFormPageFlattenStamps(e)
+                .Ok(true)
             }), pdfengine.NoSaveOptions())
         })
         sign.AddRow(flatten.AsWidget())
@@ -156,7 +158,7 @@ struct FillFormPage implements cells.Handle<FillFormPage> {
     }
 
     fn Refresh(self) void {
-        if self.FieldsBox().IsNull() return
+        if cells.Read(self.cell, fn(data fillFormPageData) bool { data.fieldsBox.IsNone() }) return
         const e = self.base.Ctx().Engine()
         if e.IsNull() return
         const listed = pdfengine.FormsList(e)
@@ -180,8 +182,9 @@ struct FillFormPage implements cells.Handle<FillFormPage> {
                 const xfa = row
                 const owner = self.Clone()
                 discard xfa.OnActivated(fn() void capture($owner) {
-                    discard owner.base.Ctx().Run(i18n.Tr("XFA values applied"), NewEngineOp(fn(en pdfengine.Document) void {
+                    discard owner.base.Ctx().Run(i18n.Tr("XFA values applied"), NewEngineOp(fn(en pdfengine.Document) Result<bool, values.Fault> {
                         discard pdfengine.FormsApplyXfaToAcroform(en)
+                        .Ok(true)
                     }), pdfengine.NoSaveOptions())
                 })
                 g.AddRow(xfa.AsWidget())
@@ -332,11 +335,12 @@ struct FillFormPage implements cells.Handle<FillFormPage> {
     fn ApplyValue(self, name String, valueValue String) void {
         const name2 = strings.Copy(name)
         const valueValue2 = strings.Copy(valueValue)
-        discard self.base.Ctx().Run("", NewEngineOp(fn(e pdfengine.Document) void capture($name2, $valueValue2) {
+        discard self.base.Ctx().Run("", NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($name2, $valueValue2) {
             const f = pdfengine.FormsFind(e, name2)
-            if f.IsNull() return
+            if f.IsNull() return .Ok(true)
             pdfengine.FormsSetValue(e, f, valueValue2)
             discard pdfengine.FormsRecalculate(e)
+            .Ok(true)
         }), pdfengine.NoSaveOptions())
     }
 
@@ -389,9 +393,9 @@ struct FillFormPage implements cells.Handle<FillFormPage> {
         const count = values.NewIntVar(0)
         const file2 = file.Clone()
         const count2 = count.Clone()
-        discard self.base.Ctx().Run("", NewEngineOp(fn(e pdfengine.Document) void capture($file2, $count2) {
+        discard self.base.Ctx().Run("", NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($file2, $count2) {
             var data = values.NoOctets()
-            const got = values.ReadFile(cells.OrEmpty(file2.GetPath())) else fault { panic(fault.Message) }
+            const got = values.ReadFile(cells.OrEmpty(file2.GetPath())) else fault { return .Err(fault) }
             data = got.Clone()
             const lower = values.Down(cells.Or(file2.GetBasename(), ""))
             const text = values.NewOctets(data.Size() + 1)
@@ -400,13 +404,14 @@ struct FillFormPage implements cells.Handle<FillFormPage> {
                 count2.Set(pdfengine.FormsImportCsv(e, text.Text(), 0))
             } else {
                 if strings.EndsWith(lower, ".xfdf") || strings.EndsWith(lower, ".xml") {
-                    const got2 = pdfengine.AnnotationsImportXfdf(e, text.Text()) else fault { panic(fault.Message) }
+                    const got2 = pdfengine.AnnotationsImportXfdf(e, text.Text()) else fault { return .Err(fault) }
                     count2.Set(got2)
                 } else {
-                    const got2 = pdfengine.AnnotationsImportFdf(e, data) else fault { panic(fault.Message) }
+                    const got2 = pdfengine.AnnotationsImportFdf(e, data) else fault { return .Err(fault) }
                     count2.Set(got2)
                 }
             }
+            .Ok(true)
         }), pdfengine.NoSaveOptions())
         self.base.Ctx().Toast(i18n.Fill1(i18n.TrN("%d item imported", "%d items imported", count.Get()), format.I32(count.Get())))
     }
@@ -434,8 +439,8 @@ fn NewFillFormPage() FillFormPage {
     const made = freshFillFormPage()
     const title = i18n.Tr("Fill and Sign")
     const icon = "document-edit-symbolic"
-    made.base().SetOrientation(sit.Orientation.Vertical)
-    made.base().SetSpacing(18)
+    made.base.base().SetOrientation(sit.Orientation.Vertical)
+    made.base.base().SetSpacing(18)
     made.base.SetTitle(strings.Copy(title))
     made.base.SetIcon(strings.Copy(icon))
     made.base.base().SetMarginTop(6)
@@ -544,10 +549,11 @@ struct PrepareFormPage implements cells.Handle<PrepareFormPage> {
         discard self.CreateDetected().OnClicked(fn() void capture($owner3) {
             const list = owner3.Detected()
             const list2 = list.Clone()
-            discard owner3.base.Ctx().Run(i18n.Fill1(i18n.TrN("%d field created", "%d fields created", list.Size()), format.I32(list.Size())), NewEngineOp(fn(e pdfengine.Document) void capture($list2) {
+            discard owner3.base.Ctx().Run(i18n.Fill1(i18n.TrN("%d field created", "%d fields created", list.Size()), format.I32(list.Size())), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($list2) {
                 for d in list2.Items() {
                     discard pdfengine.FormsCreateField(e, d.Page(), d.Type(), d.Name() if d.Name() != "" else "Field", d.Rect(), cells.Texts(), "", 0)
                 }
+                .Ok(true)
             }), pdfengine.NoSaveOptions())
             owner3.SetDetected(cells.Handles<pdfengine.DetectedField>())
             owner3.CreateDetected().SetVisible(false)
@@ -588,7 +594,7 @@ struct PrepareFormPage implements cells.Handle<PrepareFormPage> {
         const owner = self.Clone()
         self.SetAreaHandler(self.base.Ctx().View().OnAreaPicked(fn(page i32, area poppler.Rectangle, widget sit.WidgetRef) void capture($owner) {
             const typeValue = owner.Pending()
-            discard owner.base.Ctx().Run(i18n.Tr("Field added"), NewEngineOp(fn(e pdfengine.Document) void capture(page, area, typeValue) {
+            discard owner.base.Ctx().Run(i18n.Tr("Field added"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture(page, area, typeValue) {
                 const r = PageMapToPdf(e, page, area)
                 const baseName = "Group" if typeValue == pdfengine.FieldType.Radio else ("Check" if typeValue == pdfengine.FieldType.Checkbox else "Field")
                 var opts = cells.Texts()
@@ -596,6 +602,7 @@ struct PrepareFormPage implements cells.Handle<PrepareFormPage> {
                     opts = cells.TextsOf([i18n.Tr("Option 1"), i18n.Tr("Option 2"), i18n.Tr("Option 3")])
                 }
                 discard pdfengine.FormsCreateField(e, page, typeValue, baseName, r, opts, "", 0)
+                .Ok(true)
             }), pdfengine.NoSaveOptions())
         }))
     }
@@ -701,7 +708,7 @@ struct PrepareFormPage implements cells.Handle<PrepareFormPage> {
             const tooltip = tip.Entry.GetText()
             const req = required.GetActive()
             const ro = readonly.GetActive()
-            const ml = values.Must(multi2.Get()).GetActive() if !multi2.Get().IsNone() else .None
+            const ml Option<bool> = .Some(values.Must(multi2.Get()).GetActive()) if !multi2.Get().IsNone() else .None
             const mlLen = values.IntOfF64(values.Must(maxlen2.Get()).Spin.GetValue()) if !maxlen2.Get().IsNone() else -1
             const opts = values.NewVar<cells.List<String>>(cells.NullList<String>(), fn(value cells.List<String>) cells.List<String> { value.Clone() })
             if !options2.Get().IsNone() {
@@ -723,10 +730,10 @@ struct PrepareFormPage implements cells.Handle<PrepareFormPage> {
             const fmt2 = strings.Copy(fmt)
             const calc2 = calc3.Clone()
             const formula2 = strings.Copy(formula)
-            discard owner.base.Ctx().Run(i18n.Tr("Field updated"), NewEngineOp(fn(e pdfengine.Document) void capture($name2, $newName2, $tooltip2, req, ro, ml, mlLen, $opts2, $formatValue2, $fmt2, $calc2, $formula2) {
+            discard owner.base.Ctx().Run(i18n.Tr("Field updated"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($name2, $newName2, $tooltip2, req, ro, ml, mlLen, $opts2, $formatValue2, $fmt2, $calc2, $formula2) {
                 const fi = pdfengine.FormsFind(e, name2)
-                if fi.IsNull() return
-                pdfengine.FormsSetProperties(e, fi, .Some(strings.Copy(newName2)) if !strings.Equal(newName2, fi.Partial()) else .None, .Some(strings.Copy(tooltip2)), req, ro, ml, mlLen, opts2.Get())
+                if fi.IsNull() return .Ok(true)
+                pdfengine.FormsSetProperties(e, fi, .Some(strings.Copy(newName2)) if !strings.Equal(newName2, fi.Partial()) else .None, .Some(strings.Copy(tooltip2)), .Some(req), .Some(ro), ml, mlLen, opts2.Get())
                 if !formatValue2.Get().IsNone() {
                     pdfengine.FormsSetScript(e, fi, "F", PrepareFormPageFormatJs(fmt2))
                 }
@@ -738,6 +745,7 @@ struct PrepareFormPage implements cells.Handle<PrepareFormPage> {
                     pdfengine.FormsGenerateAppearance(e, refreshed)
                 }
                 discard pdfengine.FormsRecalculate(e)
+                .Ok(true)
             }), pdfengine.NoSaveOptions())
         })
         exp.AddRow(apply.AsWidget())
@@ -748,11 +756,12 @@ struct PrepareFormPage implements cells.Handle<PrepareFormPage> {
         const name5 = strings.Copy(name)
         discard del.OnActivated(fn() void capture($owner2, $name5) {
             const name4 = strings.Copy(name5)
-            discard owner2.base.Ctx().Run(i18n.Tr("Field deleted"), NewEngineOp(fn(e pdfengine.Document) void capture($name4) {
+            discard owner2.base.Ctx().Run(i18n.Tr("Field deleted"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($name4) {
                 const fi = pdfengine.FormsFind(e, name4)
                 if !fi.IsNull() {
                     pdfengine.FormsRemoveField(e, fi)
                 }
+                .Ok(true)
             }), pdfengine.NoSaveOptions())
         })
         exp.AddRow(del.AsWidget())
@@ -784,8 +793,8 @@ fn NewPrepareFormPage() PrepareFormPage {
     const made = freshPrepareFormPage()
     const title = i18n.Tr("Prepare Form")
     const icon = "insert-text-symbolic"
-    made.base().SetOrientation(sit.Orientation.Vertical)
-    made.base().SetSpacing(18)
+    made.base.base().SetOrientation(sit.Orientation.Vertical)
+    made.base.base().SetSpacing(18)
     made.base.SetTitle(strings.Copy(title))
     made.base.SetIcon(strings.Copy(icon))
     made.base.base().SetMarginTop(6)

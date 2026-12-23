@@ -13,7 +13,7 @@ import sit
 import std.text as strings
 
 struct engineOpData {
-    run fn(pdfengine.Document) void
+    run fn(pdfengine.Document) Result<bool, values.Fault>
 }
 
 struct EngineOp implements cells.Handle<EngineOp> {
@@ -27,14 +27,14 @@ struct EngineOp implements cells.Handle<EngineOp> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, engine pdfengine.Document) void { self.cell.With(fn(data engineOpData) void capture(engine) { runEngineOp(data.run, engine) }) }
+    fn Call(self, engine pdfengine.Document) Result<bool, values.Fault> { cells.Read(self.cell, fn(data engineOpData) Result<bool, values.Fault> capture(engine) { runEngineOp(data.run, engine) }) }
 }
 
 fn NoEngineOp() EngineOp { EngineOp { cell = cells.NullCell<engineOpData>() } }
 
-fn NewEngineOp($run fn(pdfengine.Document) void) EngineOp { EngineOp { cell = cells.NewCell<engineOpData>(engineOpData { run = run }) } }
+fn NewEngineOp($run fn(pdfengine.Document) Result<bool, values.Fault>) EngineOp { EngineOp { cell = cells.NewCell<engineOpData>(engineOpData { run = run }) } }
 
-fn runEngineOp(call fn(pdfengine.Document) void, engine pdfengine.Document) void { call(engine) }
+fn runEngineOp(call fn(pdfengine.Document) Result<bool, values.Fault>, engine pdfengine.Document) Result<bool, values.Fault> { call(engine) }
 
 struct pageMapData {
     made bool
@@ -72,7 +72,7 @@ fn NewPageMap() PageMap {
 }
 
 fn PageMapToPdf(engine pdfengine.Document, page i32, viewValue poppler.Rectangle) pdfengine.Rect {
-    const r = pdfengine.RectEmpty()
+    var r = pdfengine.RectEmpty()
     var x = 0.0
     var y = 0.0
     PageMapPointToPdf(engine, page, viewValue.X1, viewValue.Y1, &x, &y)
@@ -214,7 +214,11 @@ struct ProContext implements cells.Handle<ProContext> {
         if engine.IsNull() return false
         var failure Option<values.Fault> = .None
         while true {
-            op.Call(engine)
+            const ran = op.Call(engine) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard ran
             const done = self.Document().Apply(engine, options) else fault {
                 failure = .Some(fault)
                 break
@@ -261,14 +265,14 @@ struct ProContext implements cells.Handle<ProContext> {
             if !folder.IsNull() && folder.QueryExists() { dialog.SetInitialFolder(cells.OrEmpty(folder.GetPath())) }
         }
         offerFilter(dialog, mime, pattern)
-        appcore.ChooseSave(.Some(self.Window().base().Window), dialog) else { platform.NoFile() }
+        chosenFile(appcore.ChooseSave(.Some(self.Window().base().Window), dialog))
     }
 
     fn ChooseOpen(self, title String, mime Option<String>, pattern Option<String>) platform.File {
         const dialog = sit.NewFileDialog()
         dialog.SetTitle(title)
         offerFilter(dialog, mime, pattern)
-        appcore.ChooseOpen(.Some(self.Window().base().Window), dialog) else { platform.NoFile() }
+        chosenFile(appcore.ChooseOpen(.Some(self.Window().base().Window), dialog))
     }
 
     fn ChooseMany(self, title String, mimes cells.List<String>) cells.List<platform.File> {
@@ -279,13 +283,16 @@ struct ProContext implements cells.Handle<ProContext> {
             for m in mimes.Items() { filter.AddMimeType(m) }
             dialog.SetFilters([filter])
         }
-        appcore.ChooseSeveral(.Some(self.Window().base().Window), dialog) else { cells.Handles<platform.File>() }
+        match appcore.ChooseSeveral(.Some(self.Window().base().Window), dialog) {
+            Ok(files): files
+            Err(_): cells.NewList<platform.File>(fn(value platform.File) platform.File { value.Clone() }, fn(left platform.File, right platform.File) bool { left.Equal(right) })
+        }
     }
 
     fn ChooseFolder(self, title String) platform.File {
         const dialog = sit.NewFileDialog()
         dialog.SetTitle(title)
-        appcore.ChooseFolder(.Some(self.Window().base().Window), dialog) else { platform.NoFile() }
+        chosenFile(appcore.ChooseFolder(.Some(self.Window().base().Window), dialog))
     }
 
     fn WriteFile(self, target platform.File, data values.Octets) Result<bool, values.Fault> {
@@ -362,6 +369,13 @@ fn NewProContext(window ReaderWindow, app ReaderApp, viewValue DocumentView) Pro
     made
 }
 
+fn chosenFile($answer Result<platform.File, values.Fault>) platform.File {
+    match answer {
+        Ok(file): file
+        Err(_): platform.NoFile()
+    }
+}
+
 fn offerFilter(dialog sit.FileDialog, mime Option<String>, pattern Option<String>) void {
     if mime.IsNone() && pattern.IsNone() return
     const filter = sit.NewFileFilter()
@@ -381,6 +395,12 @@ fn NewHintEntryRow(title String, hint String) sinty.EntryRow {
     const row = sinty.NewEntryRow(title, "")
     row.Entry.SetPlaceholderText(hint)
     row
+}
+
+fn sameWidget(left sit.Widget, right sit.Widget) bool {
+    const first = left.Id()
+    const second = right.Id()
+    first.Slot == second.Slot && first.Generation == second.Generation
 }
 
 struct modeChoice {
@@ -1051,7 +1071,7 @@ struct ToolPage implements cells.Handle<ToolPage> {
     fn SetActiveMode(self, active Option<sinty.ActionRow>) void {
         for choice in self.modeRows().Items() {
             const on = match active {
-                Some(row): row.Row.Id() == choice.row.Row.Id()
+                Some(row): sameWidget(row.Row, choice.row.Row)
                 None: false
             }
             choice.check.SetVisible(on)
@@ -1150,7 +1170,7 @@ fn toolPageFields() toolPageData {
 
     toolPageData {
         ctx = NoProContext()
-        modeRows = cells.NewList<modeChoice>(fn(value modeChoice) modeChoice { value }, fn(left modeChoice, right modeChoice) bool { left.row.Row.Id() == right.row.Row.Id() })
+        modeRows = cells.NewList<modeChoice>(fn(value modeChoice) modeChoice { value }, fn(left modeChoice, right modeChoice) bool { sameWidget(left.row.Row, right.row.Row) })
         title = ""
         icon = ""
         footer = .None

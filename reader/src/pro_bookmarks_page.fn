@@ -110,12 +110,13 @@ struct BookmarksPage implements cells.Handle<BookmarksPage> {
             owner5.SetAreaHandler(owner5.base.Ctx().View().OnAreaPicked(fn(page i32, area poppler.Rectangle, widget sit.WidgetRef) void capture($owner4) {
                 const target = cells.Strip(owner4.LinkTarget().Entry.GetText())
                 const target2 = strings.Copy(target)
-                discard owner4.base.Ctx().Run(i18n.Tr("Link added"), NewEngineOp(fn(e pdfengine.Document) void capture($target2, page, area) {
+                discard owner4.base.Ctx().Run(i18n.Tr("Link added"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($target2, page, area) {
                     var uri Option<String> = .None
                     var file Option<String> = .None
                     var tp = 0
                     BookmarksPageParseTarget(target2, e.PageCount(), &uri, &tp, &file)
                     discard pdfengine.AnnotationsLink(e, page, PageMapToPdf(e, page, area), uri, tp, -1.0, file)
+                    .Ok(true)
                 }), pdfengine.NoSaveOptions())
             }))
         })
@@ -162,8 +163,9 @@ struct BookmarksPage implements cells.Handle<BookmarksPage> {
     fn Save(self) void {
         const copy = self.Items()
         const copy2 = copy.Clone()
-        discard self.base.Ctx().Run(i18n.Tr("Bookmarks saved"), NewEngineOp(fn(e pdfengine.Document) void capture($copy2) {
+        discard self.base.Ctx().Run(i18n.Tr("Bookmarks saved"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($copy2) {
             pdfengine.OutlineWrite(e, copy2)
+            .Ok(true)
         }), pdfengine.NoSaveOptions())
     }
 
@@ -222,12 +224,13 @@ struct BookmarksPage implements cells.Handle<BookmarksPage> {
             discard editValue.OnEntryActivated(fn() void capture(editValue2, $owner, num) {
                 const t = cells.Strip(editValue2.Entry.GetText())
                 const t2 = strings.Copy(t)
-                discard owner.base.Ctx().Run(i18n.Tr("Link updated"), NewEngineOp(fn(en pdfengine.Document) void capture($t2, num) {
+                discard owner.base.Ctx().Run(i18n.Tr("Link updated"), NewEngineOp(fn(en pdfengine.Document) Result<bool, values.Fault> capture($t2, num) {
                     var u Option<String> = .None
                     var f Option<String> = .None
                     var tp = 0
                     BookmarksPageParseTarget(t2, en.PageCount(), &u, &tp, &f)
                     pdfengine.AnnotationsSetLinkTarget(en, en.Resolve(pdfengine.ObjReference(num, 0)), u, tp, -1.0, f)
+                    .Ok(true)
                 }), pdfengine.NoSaveOptions())
             })
             exp.AddRow(editValue.AsWidget())
@@ -236,8 +239,9 @@ struct BookmarksPage implements cells.Handle<BookmarksPage> {
             const del = row
             const owner2 = self.Clone()
             discard del.OnActivated(fn() void capture($owner2, lp, num) {
-                discard owner2.base.Ctx().Run(i18n.Tr("Link removed"), NewEngineOp(fn(en pdfengine.Document) void capture(lp, num) {
+                discard owner2.base.Ctx().Run(i18n.Tr("Link removed"), NewEngineOp(fn(en pdfengine.Document) Result<bool, values.Fault> capture(lp, num) {
                     pdfengine.AnnotationsRemove(en, lp, pdfengine.ObjReference(num, 0))
+                    .Ok(true)
                 }), pdfengine.NoSaveOptions())
             })
             exp.AddRow(del.AsWidget())
@@ -357,8 +361,8 @@ fn NewBookmarksPage() BookmarksPage {
     const made = freshBookmarksPage()
     const title = i18n.Tr("Bookmarks and Links")
     const icon = "user-bookmarks-symbolic"
-    made.base().SetOrientation(sit.Orientation.Vertical)
-    made.base().SetSpacing(18)
+    made.base.base().SetOrientation(sit.Orientation.Vertical)
+    made.base.base().SetSpacing(18)
     made.base.SetTitle(strings.Copy(title))
     made.base.SetIcon(strings.Copy(icon))
     made.base.base().SetMarginTop(6)

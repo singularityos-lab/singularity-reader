@@ -5,7 +5,6 @@ import sinty.cells
 import sinty.drawing
 import sinty.fibers
 import sinty.i18n
-import sinty.jsondoc
 import sinty.numeric
 import sinty.pdfengine
 import sinty.poppler
@@ -121,13 +120,13 @@ struct PageGrid implements cells.Handle<PageGrid> {
         const owner = self.Clone()
         discard source.OnPrepare(fn(x f64, y f64) Option<sit.ContentProvider> capture($owner, index) {
             owner.SetDragFrom(index)
-            return .Some(sit.NewContentProviderForValue(index))
+            return .Some(sit.NewContentProviderForValue(sit.ContentValueOfObject("gint", values.UlongOfI32(index))))
         })
         discard source.OnDragBegin(fn(drag sit.Drag) void capture(source, picture, tw, th) {
             source.SetIcon(picture.GetPaintable(), tw / 2, th / 2)
         })
         box.AddController(source)
-        const target = sit.NewDropTarget(jsondoc.ValueKind.Int, sit.DragActionMove())
+        const target = sit.NewDropTarget("gint", sit.DragActionMove())
         const owner2 = self.Clone()
         discard target.OnDrop(fn(valueValue sit.ContentValue, x f64, y f64) bool capture($owner2, index) {
             const from = owner2.DragFrom()
@@ -155,15 +154,7 @@ struct PageGrid implements cells.Handle<PageGrid> {
 
     fn Selected(self) cells.List<i32> {
         var result = cells.Ints()
-        const found = self.Flow().GetSelectedChildren()
-        const each = cells.NewList<sit.FlowBoxChild>(fn(value sit.FlowBoxChild) sit.FlowBoxChild { value })
-        for at in range(0, found.Len()) {
-            const taken = found.At(at, fn(value sit.FlowBoxChild) sit.FlowBoxChild { value }) else { break }
-            each.Add(taken)
-        }
-        for child in each.Items() {
-            result.Add(child.GetIndex())
-        }
+        for child in self.Flow().GetSelectedChildren() { result.Add(child.GetIndex()) }
         const sorted = result.Copy()
         for i in range(0, sorted.Size(), 1) {
             for j in range(i + 1, sorted.Size(), 1) {
@@ -311,8 +302,9 @@ struct OrganizePage implements cells.Handle<OrganizePage> {
             const t = owner.Targets()
             owner.SetKeepSelection(t.Copy())
             const t2 = t.Clone()
-            discard owner.base.Ctx().Run(i18n.Tr("Pages rotated"), NewEngineOp(fn(e pdfengine.Document) void capture($t2) {
+            discard owner.base.Ctx().Run(i18n.Tr("Pages rotated"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($t2) {
                 pdfengine.PagesRotate(e, t2, 270)
+                .Ok(true)
             }), pdfengine.NoSaveOptions())
         }))
         const owner2 = self.Clone()
@@ -320,18 +312,20 @@ struct OrganizePage implements cells.Handle<OrganizePage> {
             const t = owner2.Targets()
             owner2.SetKeepSelection(t.Copy())
             const t2 = t.Clone()
-            discard owner2.base.Ctx().Run(i18n.Tr("Pages rotated"), NewEngineOp(fn(e pdfengine.Document) void capture($t2) {
+            discard owner2.base.Ctx().Run(i18n.Tr("Pages rotated"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($t2) {
                 pdfengine.PagesRotate(e, t2, 90)
+                .Ok(true)
             }), pdfengine.NoSaveOptions())
         }))
         const owner3 = self.Clone()
         self.AddAction(pages, i18n.Tr("Duplicate"), "edit-copy-symbolic", NewOrganizePageHandler(fn() void capture($owner3) {
             const t = owner3.Targets()
             const t2 = t.Clone()
-            discard owner3.base.Ctx().Run(i18n.Tr("Page duplicated"), NewEngineOp(fn(e pdfengine.Document) void capture($t2) {
+            discard owner3.base.Ctx().Run(i18n.Tr("Page duplicated"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($t2) {
                 for i in range(t2.Size() - 1, 0 - 1, -1) {
                     pdfengine.PagesDuplicate(e, t2.At(i))
                 }
+                .Ok(true)
             }), pdfengine.NoSaveOptions())
         }))
         const owner4 = self.Clone()
@@ -342,8 +336,9 @@ struct OrganizePage implements cells.Handle<OrganizePage> {
                 return
             }
             const t2 = t.Clone()
-            discard owner4.base.Ctx().Run(i18n.Fill1(i18n.TrN("%d page deleted", "%d pages deleted", t.Size()), format.I32(t.Size())), NewEngineOp(fn(e pdfengine.Document) void capture($t2) {
+            discard owner4.base.Ctx().Run(i18n.Fill1(i18n.TrN("%d page deleted", "%d pages deleted", t.Size()), format.I32(t.Size())), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($t2) {
                 pdfengine.PagesDelete(e, t2)
+                .Ok(true)
             }), pdfengine.NoSaveOptions())
         }))
         const owner6 = self.Clone()
@@ -367,8 +362,9 @@ struct OrganizePage implements cells.Handle<OrganizePage> {
             const after = t.At(t.Size() - 1)
             const w = owner9.base.Ctx().Document().Width(after)
             const h = owner9.base.Ctx().Document().Height(after)
-            discard owner9.base.Ctx().Run(i18n.Tr("Blank page inserted"), NewEngineOp(fn(e pdfengine.Document) void capture(after, w, h) {
+            discard owner9.base.Ctx().Run(i18n.Tr("Blank page inserted"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture(after, w, h) {
                 discard pdfengine.PagesInsertBlank(e, after + 1, w, h)
+                .Ok(true)
             }), pdfengine.NoSaveOptions())
         }))
         const owner11 = self.Clone()
@@ -419,8 +415,9 @@ struct OrganizePage implements cells.Handle<OrganizePage> {
             const t = owner20.Targets()
             const m = margin.Spin.GetValue()
             const t2 = t.Clone()
-            discard owner20.base.Ctx().Run(i18n.Tr("Pages cropped"), NewEngineOp(fn(e pdfengine.Document) void capture($t2, m) {
+            discard owner20.base.Ctx().Run(i18n.Tr("Pages cropped"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($t2, m) {
                 pdfengine.PagesCrop(e, t2, m, m, m, m)
+                .Ok(true)
             }), pdfengine.NoSaveOptions())
         }))
         const owner22 = self.Clone()
@@ -433,9 +430,10 @@ struct OrganizePage implements cells.Handle<OrganizePage> {
             handler.Set(owner22.base.Ctx().View().OnAreaPicked(fn(page i32, area poppler.Rectangle, widget sit.WidgetRef) void capture($owner21, $handler2) {
                 owner21.base.Ctx().View().DisconnectHandler(handler2.Get())
                 owner21.base.Ctx().View().SetTool(Tool.Select)
-                discard owner21.base.Ctx().Run(i18n.Tr("Page cropped"), NewEngineOp(fn(e pdfengine.Document) void capture(page, area) {
+                discard owner21.base.Ctx().Run(i18n.Tr("Page cropped"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture(page, area) {
                     const r = PageMapToPdf(e, page, area)
                     pdfengine.PagesSetBox(e, page, "CropBox", r)
+                    .Ok(true)
                 }), pdfengine.NoSaveOptions())
             }))
         }))
@@ -469,8 +467,9 @@ struct OrganizePage implements cells.Handle<OrganizePage> {
             const t2 = t.Clone()
             const w2 = w.Clone()
             const h2 = h.Clone()
-            discard owner23.base.Ctx().Run(i18n.Tr("Pages resized"), NewEngineOp(fn(e pdfengine.Document) void capture($t2, $w2, $h2, fit) {
+            discard owner23.base.Ctx().Run(i18n.Tr("Pages resized"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($t2, $w2, $h2, fit) {
                 pdfengine.PagesResize(e, t2, w2.Get(), h2.Get(), fit)
+                .Ok(true)
             }), pdfengine.NoSaveOptions())
         }))
         self.UpdateSelection()
@@ -478,8 +477,9 @@ struct OrganizePage implements cells.Handle<OrganizePage> {
         discard self.base.Ctx().Window().PageGrid().OnSelectionChanged(fn() void capture($owner24) { discard owner24.UpdateSelection() })
         const owner25 = self.Clone()
         discard self.base.Ctx().Window().PageGrid().OnMoved(fn(from i32, to i32) void capture($owner25) {
-            discard owner25.base.Ctx().Run("", NewEngineOp(fn(e pdfengine.Document) void capture(from, to) {
+            discard owner25.base.Ctx().Run("", NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture(from, to) {
                 pdfengine.PagesMove(e, from, to)
+                .Ok(true)
             }), pdfengine.NoSaveOptions())
             owner25.SetKeepSelection(cells.IntsOf([to]))
         })
@@ -621,10 +621,11 @@ struct OrganizePage implements cells.Handle<OrganizePage> {
         const file = self.base.Ctx().ChooseOpen(i18n.Tr("Insert Pages from File"), .Some("application/pdf"), .None)
         if file.IsNull() return
         const file2 = file.Clone()
-        discard self.base.Ctx().Run(i18n.Tr("Pages inserted"), NewEngineOp(fn(e pdfengine.Document) void capture($file2, at) {
-            const got = pdfengine.DocumentOpenFile(cells.OrEmpty(file2.GetPath()), "") else fault { panic(fault.Message) }
+        discard self.base.Ctx().Run(i18n.Tr("Pages inserted"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($file2, at) {
+            const got = pdfengine.DocumentOpenFile(cells.OrEmpty(file2.GetPath()), "") else fault { return .Err(fault) }
             const src = got.Clone()
             discard pdfengine.PagesInsertFrom(e, src, pdfengine.PagesRange(0, src.PageCount()), at)
+            .Ok(true)
         }), pdfengine.NoSaveOptions())
     }
 
@@ -761,10 +762,10 @@ fn NewOrganizePage() OrganizePage {
     made.base().SetSpacing(18)
     made.base.SetTitle(strings.Copy(title))
     made.base.SetIcon(strings.Copy(icon))
-    made.base.base().SetMarginTop(6)
-    made.base.base().SetMarginBottom(24)
-    made.base.base().SetMarginStart(14)
-    made.base.base().SetMarginEnd(14)
+    made.base().SetMarginTop(6)
+    made.base().SetMarginBottom(24)
+    made.base().SetMarginStart(14)
+    made.base().SetMarginEnd(14)
     made.base.SetFooter(sit.NewBox(sit.Orientation.Horizontal, 8))
     made.base.Footer().SetHalign(sit.Align.End)
     made

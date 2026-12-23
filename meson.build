@@ -216,6 +216,30 @@ else
     endif
   endforeach
 
+  foundation_thumbnails = get_option('foundation_thumbnails')
+  if foundation_thumbnails == ''
+    thumbnails_bundle = custom_target('pdf-thumbnails-bundle',
+      output: 'pdf-thumbnails-bundle',
+      command: [find_program('foundationc'), 'build-library', meson.current_source_dir() / 'plugin',
+                '--backend', 'llvm', '--kind', 'shared', '-o', '@OUTPUT@'],
+      build_always_stale: true
+    )
+    custom_target('pdf-thumbnails-module',
+      input: thumbnails_bundle,
+      output: 'libpdf-thumbnails.so',
+      command: ['cp', '@INPUT@' / 'lib' / 'libpdf_thumbnails.so', '@OUTPUT@'],
+      build_by_default: true,
+      install: true,
+      install_dir: get_option('libdir') / 'singularity' / 'plugins' / 'pdf-thumbnails'
+    )
+  else
+    install_data(foundation_thumbnails,
+      rename: 'libpdf-thumbnails.so',
+      install_mode: 'rwxr-xr-x',
+      install_dir: get_option('libdir') / 'singularity' / 'plugins' / 'pdf-thumbnails'
+    )
+  endif
+
   install_data(
     'data/icons/symbolic/reader-highlighter-symbolic.svg',
     'data/icons/symbolic/reader-note-symbolic.svg',

@@ -199,9 +199,9 @@ fn GeometryColor(hex String) poppler.Color {
         valueValue = 0xf5c211
     }
     var c = poppler.Color { Red = 0 Green = 0 Blue = 0 }
-    c.Red = values.UshortOfU64(values.MulU64((valueValue >> 16) & 0xff, 257))
-    c.Green = values.UshortOfU64(values.MulU64((valueValue >> 8) & 0xff, 257))
-    c.Blue = values.UshortOfU64(values.MulU64(valueValue & 0xff, 257))
+    c.Red = values.IntOfU64(values.MulU64((valueValue >> 16) & 0xff, 257))
+    c.Green = values.IntOfU64(values.MulU64((valueValue >> 8) & 0xff, 257))
+    c.Blue = values.IntOfU64(values.MulU64(valueValue & 0xff, 257))
     return c
 }
 

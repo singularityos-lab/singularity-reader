@@ -477,11 +477,12 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
             }
             const name2 = strings.Copy(name)
             const next2 = next.Clone()
-            discard self.Pro().Run("", NewEngineOp(fn(e pdfengine.Document) void capture($name2, $next2) {
+            discard self.Pro().Run("", NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($name2, $next2) {
                 const f = pdfengine.FormsFind(e, name2)
-                if f.IsNull() return
+                if f.IsNull() return .Ok(true)
                 pdfengine.FormsSetValue(e, f, next2.Get())
                 discard pdfengine.FormsRecalculate(e)
+                .Ok(true)
             }), pdfengine.NoSaveOptions())
             return
         }
@@ -517,11 +518,12 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
                     pop.Popdown()
                     const name2 = strings.Copy(name3)
                     const valueValue2 = strings.Copy(valueValue3)
-                    discard owner.Pro().Run("", NewEngineOp(fn(e pdfengine.Document) void capture($name2, $valueValue2) {
+                    discard owner.Pro().Run("", NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($name2, $valueValue2) {
                         const f = pdfengine.FormsFind(e, name2)
-                        if f.IsNull() return
+                        if f.IsNull() return .Ok(true)
                         pdfengine.FormsSetValue(e, f, valueValue2)
                         discard pdfengine.FormsRecalculate(e)
+                        .Ok(true)
                     }), pdfengine.NoSaveOptions())
                 })
                 box.Append(b)
@@ -571,11 +573,12 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
                 pop.Popdown()
                 const name2 = strings.Copy(name3)
                 const valueValue2 = strings.Copy(valueValue)
-                discard owner.Pro().Run("", NewEngineOp(fn(e pdfengine.Document) void capture($name2, $valueValue2) {
+                discard owner.Pro().Run("", NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($name2, $valueValue2) {
                     const f = pdfengine.FormsFind(e, name2)
-                    if f.IsNull() return
+                    if f.IsNull() return .Ok(true)
                     pdfengine.FormsSetValue(e, f, valueValue2)
                     discard pdfengine.FormsRecalculate(e)
+                    .Ok(true)
                 }), pdfengine.NoSaveOptions())
             })
             if !entry.Get().IsNone() {

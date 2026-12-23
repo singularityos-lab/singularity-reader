@@ -125,7 +125,7 @@ struct OcrPage implements cells.Handle<OcrPage> {
             const opts2 = opts.Clone()
             const maxAngle2 = maxAngle.Clone()
             const count2 = count.Clone()
-            discard owner3.base.Ctx().Run("", NewEngineOp(fn(e pdfengine.Document) void capture(current, page, $opts2, $maxAngle2, $count2) {
+            discard owner3.base.Ctx().Run("", NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture(current, page, $opts2, $maxAngle2, $count2) {
                 var p = 0
                 while p < e.PageCount() {
                     if current && p != page {
@@ -136,12 +136,13 @@ struct OcrPage implements cells.Handle<OcrPage> {
                         p += 1
                         continue
                     }
-                    const got = pdfengine.ScansCleanPage(e, p, opts2) else fault { panic(fault.Message) }
+                    const got = pdfengine.ScansCleanPage(e, p, opts2) else fault { return .Err(fault) }
                     const a = got
                     maxAngle2.Set(numeric.Max(maxAngle2.Get(), numeric.Abs(a)))
                     count2.Set(count2.Get() + 1)
                     p += 1
                 }
+                .Ok(true)
             }), pdfengine.NoSaveOptions())
             owner3.base.Ctx().Toast(i18n.Tr("No scanned pages found") if count.Get() == 0 else i18n.Fill1(i18n.TrN("%d page improved", "%d pages improved", count.Get()), format.I32(count.Get())) + (", " + i18n.Fill1(i18n.Tr("straightened up to %.1f degrees"), values.Fixed(maxAngle.Get(), 1)) if maxAngle.Get() > 0.0 else ""))
         })
@@ -163,14 +164,13 @@ struct OcrPage implements cells.Handle<OcrPage> {
         const fromScanner = row4
         const owner6 = self.Clone()
         discard fromScanner.OnActivated(fn() void capture($owner6) {
-            var info Option<gio.AppInfo> = .None
-            const installed = gio.AppInfoGetAll()
-            for at in range(0, installed.Len()) { installed.With(at, fn(candidate gio.AppInfo) void capture(&info) { if cells.IsText(candidate.GetId(), "dev.sinty.scanner.desktop") { info = .Some(candidate.Clone()) } }) }
             var failure Option<values.Fault> = .None
-            match info {
+            match gio.NewDesktopAppInfo("dev.sinty.scanner.desktop") {
                 Some(scanner): {
-                    const launched = scanner.Launch() else { false }
-                    if !launched { failure = .Some(values.NewFault("GLib.IOError.FAILED", i18n.Tr("Scanner could not be opened"))) }
+                    match scanner.Launch(collections.NewVec<String>()) {
+                        Ok: {}
+                        Err(problem): { failure = .Some(values.NewFault("GLib.IOError.FAILED", problem.Message)) }
+                    }
                 }
                 None: { failure = .Some(values.NewFault("GLib.IOError.NOT_FOUND", i18n.Tr("Scanner is not installed"))) }
             }
@@ -269,7 +269,7 @@ struct OcrPage implements cells.Handle<OcrPage> {
                 }
                 const text = got.Clone()
                 const words = cells.Handles<pdfengine.OcrWord>()
-                for at in range(0, text.Words.Len()) {
+                for at in range(0, text.Words.Len(), 1) {
                     const w = collections.At(text.Words, at)
                     if cells.Strip(w.Text) == "" continue
                     const viewValue = GeometryRect(w.X / scale, w.Y / scale, (w.X + w.Width) / scale, (w.Y + w.Height) / scale)
@@ -283,11 +283,12 @@ struct OcrPage implements cells.Handle<OcrPage> {
             if !failure.IsNone() break
             if results.Size() > 0 {
                 const results2 = results.Clone()
-                discard self.base.Ctx().Run("", NewEngineOp(fn(e pdfengine.Document) void capture($results2) {
+                discard self.base.Ctx().Run("", NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($results2) {
                     for key in results2.Keys().Items() {
                         const entry = results2.At(key)
                         discard pdfengine.ScansAddTextLayer(e, key, entry)
                     }
+                    .Ok(true)
                 }), pdfengine.NoSaveOptions())
             }
             self.base.Ctx().Toast(i18n.Fill1(i18n.TrN("%d word recognized", "%d words recognized", wordsTotal), format.I32(wordsTotal)))
@@ -330,8 +331,8 @@ fn NewOcrPage() OcrPage {
     const made = freshOcrPage()
     const title = i18n.Tr("Recognize Text")
     const icon = "edit-find-replace-symbolic"
-    made.base().SetOrientation(sit.Orientation.Vertical)
-    made.base().SetSpacing(18)
+    made.base.base().SetOrientation(sit.Orientation.Vertical)
+    made.base.base().SetSpacing(18)
     made.base.SetTitle(strings.Copy(title))
     made.base.SetIcon(strings.Copy(icon))
     made.base.base().SetMarginTop(6)

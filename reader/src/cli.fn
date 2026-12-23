@@ -146,7 +146,7 @@ struct Cli implements cells.Handle<Cli> {
             values.Print("Pages: " + format.I32(d.PageCount()) + "\nVersion: " + d.Version() + "\n")
             const info = d.InfoIfPresent()
             if !info.IsNull() {
-                for k in info.Dict().Keys().Items() {
+                for k in info.Keys().Items() {
                     values.Print(k + ": " + d.Lookup(info, k).TextValue() + "\n")
                 }
             }
@@ -167,8 +167,8 @@ struct Cli implements cells.Handle<Cli> {
             const d = got.Clone()
             var p = 0
             while p < d.PageCount() {
-                const it = pdfengine.NewInterpreter(d)
-                it.RunPage(p)
+                const it = pdfengine.NewInterpreter()
+                it.RunPage(d, p)
                 values.Print(it.PageText() + ("\n" + cells.CharText(12)))
                 p += 1
             }
@@ -437,7 +437,7 @@ struct Cli implements cells.Handle<Cli> {
             const d = got.Clone()
             const list = DigitalSignerVerify(d, false)
             for s in list.Items() {
-                values.Print(s.Field() + "\t" + values.Replaced(s.Status().NickName(), "SINGULARITY_APPS_READER_SIGNATURE_STATE_", "") + "\t" + s.Signer() + "\n")
+                values.Print(s.Field() + "\t" + s.Status().Name() + "\t" + s.Signer() + "\n")
             }
             if list.Size() == 0 {
                 values.Print("not signed\n")
@@ -449,7 +449,7 @@ struct Cli implements cells.Handle<Cli> {
             const got2 = self.Open(1) else fault { return .Err(fault) }
             const r = pdfengine.CompareDocuments(got, got2)
             for c in r.Changes().Items() {
-                values.Print(values.Replaced(c.Kind().NickName(), "SINGULARITY_PDF_CHANGE_KIND_", "") + "\tpage " + format.I32(numeric.MaxInt(c.PageA(), c.PageB()) + 1) + "\t" + c.OldText() + "\t" + c.NewText() + "\n")
+                values.Print(changeName(c.Kind()) + "\tpage " + format.I32(numeric.MaxInt(c.PageA(), c.PageB()) + 1) + "\t" + c.OldText() + "\t" + c.NewText() + "\n")
             }
             values.Print(format.I32(r.InsertedWords()) + " added, " + format.I32(r.DeletedWords()) + " removed, " + format.I32(r.Replaced()) + " changed\n")
             return .Ok(0 if r.Identical() else 3)
@@ -541,7 +541,16 @@ fn CliUsage() String { "Usage: singularity-pdf COMMAND [options] FILE...\n\nComm
 
 /// Runs the command line tool and returns its exit code.
 fn CliMain(args [String]) i32 {
-    values.UseLocale()
     i18n.SetLocale("singularity-reader", i18n.ProgramLocaleDirectory())
     NewCli().Run(cells.TextsOf(args))
+}
+
+fn changeName(kind pdfengine.ChangeKind) String {
+    match kind {
+        Inserted: "INSERTED"
+        Deleted: "DELETED"
+        Replaced: "REPLACED"
+        PageAdded: "PAGE_ADDED"
+        PageRemoved: "PAGE_REMOVED"
+    }
 }

@@ -147,8 +147,8 @@ fn NewExportPage() ExportPage {
     const made = freshExportPage()
     const title = i18n.Tr("Export and Create")
     const icon = "document-send-symbolic"
-    made.base().SetOrientation(sit.Orientation.Vertical)
-    made.base().SetSpacing(18)
+    made.base.base().SetOrientation(sit.Orientation.Vertical)
+    made.base.base().SetSpacing(18)
     made.base.SetTitle(strings.Copy(title))
     made.base.SetIcon(strings.Copy(icon))
     made.base.base().SetMarginTop(6)
@@ -273,10 +273,10 @@ fn CreatePdfFromText(ctx ProContext) void {
 fn CreatePdfFromOther(ctx ProContext) void {
     const file = ctx.ChooseOpen(i18n.Tr("Choose a Document"), .None, .None)
     if file.IsNull() return
-    const launcher = sit.NewFileLauncher(.Some(file.Clone()))
+    const launcher = sit.NewFileLauncherFor(cells.OrEmpty(file.GetPath()))
     var failure Option<values.Fault> = .None
     while true {
-        discard launcher.Launch(.Some(ctx.Window()), .None)
+        discard launcher.Launch(.Some(ctx.Window().base().Window), .None)
         ctx.Toast(i18n.Tr("In the app that opened, choose Print, then Save as PDF"))
         break
     }

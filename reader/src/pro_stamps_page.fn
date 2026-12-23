@@ -47,7 +47,7 @@ struct PageMarksPage implements cells.Handle<PageMarksPage> {
         const size = sinty.NewSpinRow(i18n.Tr("Text Size"), "", 5.0, 36.0, 0.5, 9.0)
         hf.AddRow(size.AsWidget())
         const range = NewHintEntryRow(i18n.Tr("Pages"), i18n.Tr("For example 2-5, empty for all"))
-        hf.AddRow(range.base().AsWidget())
+        hf.AddRow(range.AsWidget())
         const start = sinty.NewSpinRow(i18n.Tr("First Page Number"), "", 0.0, 100000.0, 1.0, 1.0)
         hf.AddRow(start.AsWidget())
         const row = sinty.NewActionRow(i18n.Tr("Remove Headers and Footers"), "")
@@ -55,9 +55,10 @@ struct PageMarksPage implements cells.Handle<PageMarksPage> {
         const removeHf = row
         const owner = self.Clone()
         discard removeHf.OnActivated(fn() void capture($owner) {
-            discard owner.base.Ctx().Run(i18n.Tr("Removed"), NewEngineOp(fn(e pdfengine.Document) void {
+            discard owner.base.Ctx().Run(i18n.Tr("Removed"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> {
                 discard pdfengine.StampsRemovePagination(e, "Header")
                 discard pdfengine.StampsRemovePagination(e, "Footer")
+                .Ok(true)
             }), pdfengine.NoSaveOptions())
         })
         hf.AddRow(removeHf.AsWidget())
@@ -99,8 +100,9 @@ struct PageMarksPage implements cells.Handle<PageMarksPage> {
                 h.SetLastPage(pages.At(pages.Size() - 1))
             }
             const h2 = h.Clone()
-            discard owner2.base.Ctx().Run(i18n.Tr("Header and footer added"), NewEngineOp(fn(e pdfengine.Document) void capture($h2) {
+            discard owner2.base.Ctx().Run(i18n.Tr("Header and footer added"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($h2) {
                 discard pdfengine.StampsApplyHeaderFooter(e, h2)
+                .Ok(true)
             }), pdfengine.NoSaveOptions())
         })
         const wm = self.base.AddGroup(i18n.Tr("Watermark"), .None)
@@ -135,7 +137,7 @@ struct PageMarksPage implements cells.Handle<PageMarksPage> {
         items3.Add(opacity.AsWidget())
         items3.Add(rotation.AsWidget())
         items3.Add(behind.AsWidget())
-        items3.Add(wrange.base().AsWidget())
+        items3.Add(wrange.AsWidget())
         for r3 in items3.Items() {
             wm.AddRow(r3)
         }
@@ -144,8 +146,9 @@ struct PageMarksPage implements cells.Handle<PageMarksPage> {
         const removeWm = row3
         const owner5 = self.Clone()
         discard removeWm.OnActivated(fn() void capture($owner5) {
-            discard owner5.base.Ctx().Run(i18n.Tr("Removed"), NewEngineOp(fn(e pdfengine.Document) void {
+            discard owner5.base.Ctx().Run(i18n.Tr("Removed"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> {
                 discard pdfengine.StampsRemovePagination(e, "Watermark")
+                .Ok(true)
             }), pdfengine.NoSaveOptions())
         })
         wm.AddRow(removeWm.AsWidget())
@@ -169,8 +172,9 @@ struct PageMarksPage implements cells.Handle<PageMarksPage> {
                 w.SetLastPage(pages.At(pages.Size() - 1))
             }
             const w2 = w.Clone()
-            discard owner6.base.Ctx().Run(i18n.Tr("Watermark added"), NewEngineOp(fn(e pdfengine.Document) void capture($w2) {
-                const got = pdfengine.StampsApplyWatermark(e, w2) else fault { panic(fault.Message) }
+            discard owner6.base.Ctx().Run(i18n.Tr("Watermark added"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($w2) {
+                const got = pdfengine.StampsApplyWatermark(e, w2) else fault { return .Err(fault) }
+                .Ok(true)
             }), pdfengine.NoSaveOptions())
         })
     }
@@ -195,8 +199,8 @@ fn NewPageMarksPage() PageMarksPage {
     const made = freshPageMarksPage()
     const title = i18n.Tr("Headers and Watermarks")
     const icon = "text-x-generic-symbolic"
-    made.base().SetOrientation(sit.Orientation.Vertical)
-    made.base().SetSpacing(18)
+    made.base.base().SetOrientation(sit.Orientation.Vertical)
+    made.base.base().SetSpacing(18)
     made.base.SetTitle(strings.Copy(title))
     made.base.SetIcon(strings.Copy(icon))
     made.base.base().SetMarginTop(6)

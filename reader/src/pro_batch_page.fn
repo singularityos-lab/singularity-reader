@@ -406,8 +406,8 @@ fn NewBatchPage() BatchPage {
     const made = freshBatchPage()
     const title = i18n.Tr("Batch Actions")
     const icon = "system-run-symbolic"
-    made.base().SetOrientation(sit.Orientation.Vertical)
-    made.base().SetSpacing(18)
+    made.base.base().SetOrientation(sit.Orientation.Vertical)
+    made.base.base().SetSpacing(18)
     made.base.SetTitle(strings.Copy(title))
     made.base.SetIcon(strings.Copy(icon))
     made.base.base().SetMarginTop(6)

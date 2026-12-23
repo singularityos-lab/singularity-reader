@@ -85,8 +85,9 @@ struct StandardsPage implements cells.Handle<StandardsPage> {
                 title.Set(self.base.Ctx().Document().Title())
             }
             const title2 = title.Clone()
-            discard self.base.Ctx().Run(i18n.Tr("Tags added"), NewEngineOp(fn(en pdfengine.Document) void capture($title2) {
+            discard self.base.Ctx().Run(i18n.Tr("Tags added"), NewEngineOp(fn(en pdfengine.Document) Result<bool, values.Fault> capture($title2) {
                 discard pdfengine.TagsAutoTag(en, StandardsPageDefaultLanguage(), title2.Get())
+                .Ok(true)
             }), pdfengine.NoSaveOptions())
             const after = self.base.Ctx().Engine()
             if !after.IsNull() {
@@ -186,8 +187,8 @@ fn NewStandardsPage() StandardsPage {
     const made = freshStandardsPage()
     const title = i18n.Tr("Standards and Preflight")
     const icon = "emblem-ok-symbolic"
-    made.base().SetOrientation(sit.Orientation.Vertical)
-    made.base().SetSpacing(18)
+    made.base.base().SetOrientation(sit.Orientation.Vertical)
+    made.base.base().SetSpacing(18)
     made.base.SetTitle(strings.Copy(title))
     made.base.SetIcon(strings.Copy(icon))
     made.base.base().SetMarginTop(6)
@@ -283,8 +284,9 @@ struct AccessibilityPage implements cells.Handle<AccessibilityPage> {
             const title = cells.Strip(owner.TitleRow().Entry.GetText())
             const lang2 = strings.Copy(lang)
             const title2 = strings.Copy(title)
-            discard owner.base.Ctx().Run(i18n.Tr("Tags added"), NewEngineOp(fn(e pdfengine.Document) void capture($lang2, $title2) {
+            discard owner.base.Ctx().Run(i18n.Tr("Tags added"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($lang2, $title2) {
                 discard pdfengine.TagsAutoTag(e, lang2, title2)
+                .Ok(true)
             }), pdfengine.NoSaveOptions())
         })
         docGroup.AddRow(tag.AsWidget())
@@ -404,13 +406,14 @@ struct AccessibilityPage implements cells.Handle<AccessibilityPage> {
 
     fn ApplyTo(self, num i32, op NodeOp) void {
         const op2 = op.Clone()
-        discard self.base.Ctx().Run(i18n.Tr("Tag updated"), NewEngineOp(fn(e pdfengine.Document) void capture(num, $op2) {
+        discard self.base.Ctx().Run(i18n.Tr("Tag updated"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture(num, $op2) {
             for n in pdfengine.TagsRead(e).Items() {
                 if n.Reference().Num() == num {
                     op2.Call(e, n)
-                    return
+                    return .Ok(true)
                 }
             }
+            .Ok(true)
         }), pdfengine.NoSaveOptions())
     }
 
@@ -430,7 +433,7 @@ struct AccessibilityPage implements cells.Handle<AccessibilityPage> {
         orderNums.Set(a, orderNums.At(b))
         orderNums.Set(b, tmp)
         const orderNums2 = orderNums.Clone()
-        discard self.base.Ctx().Run(i18n.Tr("Reading order changed"), NewEngineOp(fn(e pdfengine.Document) void capture($orderNums2) {
+        discard self.base.Ctx().Run(i18n.Tr("Reading order changed"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($orderNums2) {
             const all = pdfengine.TagsRead(e)
             const ordered = cells.Handles<pdfengine.TagNode>()
             for num in orderNums2.Items() {
@@ -441,6 +444,7 @@ struct AccessibilityPage implements cells.Handle<AccessibilityPage> {
                 }
             }
             pdfengine.TagsReorder(e, ordered)
+            .Ok(true)
         }), pdfengine.NoSaveOptions())
     }
 }
@@ -467,8 +471,8 @@ fn NewAccessibilityPage() AccessibilityPage {
     const made = freshAccessibilityPage()
     const title = i18n.Tr("Accessibility")
     const icon = "preferences-desktop-accessibility-symbolic"
-    made.base().SetOrientation(sit.Orientation.Vertical)
-    made.base().SetSpacing(18)
+    made.base.base().SetOrientation(sit.Orientation.Vertical)
+    made.base.base().SetSpacing(18)
     made.base.SetTitle(strings.Copy(title))
     made.base.SetIcon(strings.Copy(icon))
     made.base.base().SetMarginTop(6)

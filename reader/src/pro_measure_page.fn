@@ -209,7 +209,7 @@ struct MeasurePage implements cells.Handle<MeasurePage> {
         const text2 = text.Clone()
         const ratio2 = strings.Copy(ratio)
         const unit2 = strings.Copy(unit)
-        discard self.base.Ctx().Run(i18n.Tr("Measurement added"), NewEngineOp(fn(en pdfengine.Document) void capture(k, page, $pts2, $owner, $text2, $ratio2, $unit2, f) {
+        discard self.base.Ctx().Run(i18n.Tr("Measurement added"), NewEngineOp(fn(en pdfengine.Document) Result<bool, values.Fault> capture(k, page, $pts2, $owner, $text2, $ratio2, $unit2, f) {
             const shape = pdfengine.ShapeKind.Polygon if k == Kind.Area else (pdfengine.ShapeKind.Polyline if k == Kind.Perimeter else pdfengine.ShapeKind.Line)
             const r = pdfengine.AnnotationsShape(en, page, shape, pts2.Get(), cells.RealsOf([0.1, 0.45, 0.85]), cells.NullList<f64>(), 1.0, 1.0, owner.base.Ctx().Author(), cells.OrEmpty(text2.Get()))
             const a = en.Resolve(r)
@@ -237,6 +237,7 @@ struct MeasurePage implements cells.Handle<MeasurePage> {
             if k == Kind.Distance {
                 a.Set("Cap", pdfengine.ObjBoolean(true))
             }
+            .Ok(true)
         }), pdfengine.NoSaveOptions())
     }
 
@@ -280,8 +281,8 @@ fn NewMeasurePage() MeasurePage {
     const made = freshMeasurePage()
     const title = i18n.Tr("Measure")
     const icon = "applications-engineering-symbolic"
-    made.base().SetOrientation(sit.Orientation.Vertical)
-    made.base().SetSpacing(18)
+    made.base.base().SetOrientation(sit.Orientation.Vertical)
+    made.base.base().SetSpacing(18)
     made.base.SetTitle(strings.Copy(title))
     made.base.SetIcon(strings.Copy(icon))
     made.base.base().SetMarginTop(6)

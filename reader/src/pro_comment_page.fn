@@ -250,7 +250,7 @@ struct CommentPage implements cells.Handle<CommentPage> {
             self.SetPolyHandler(self.base.Ctx().View().OnPolylineDone(fn(page i32, pts cells.List<f64>, widget sit.WidgetRef) void capture($owner2) {
                 const pts2 = pts.Clone()
                 const owner = owner2.Clone()
-                discard owner2.base.Ctx().Run(i18n.Tr("Shape added"), NewEngineOp(fn(e pdfengine.Document) void capture($pts2, page, $owner) {
+                discard owner2.base.Ctx().Run(i18n.Tr("Shape added"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($pts2, page, $owner) {
                     var pdf = cells.Reals()
                     var i = 0
                     while i + 1 < pts2.Size() {
@@ -262,6 +262,7 @@ struct CommentPage implements cells.Handle<CommentPage> {
                         i += 2
                     }
                     discard pdfengine.AnnotationsShape(e, page, owner.Shape(), pdf, owner.Color(), owner.Color() if owner.FillRow().GetActive() else cells.NullList<f64>(), owner.WidthRow().Spin.GetValue(), 1.0, owner.base.Ctx().Author(), "")
+                    .Ok(true)
                 }), pdfengine.NoSaveOptions())
             }))
         } else {
@@ -277,14 +278,15 @@ struct CommentPage implements cells.Handle<CommentPage> {
             const label = self.StampLabel()
             const label2 = strings.Copy(label)
             const owner = self.Clone()
-            discard self.base.Ctx().Run(i18n.Tr("Stamp added"), NewEngineOp(fn(e pdfengine.Document) void capture(page, area, $label2, $owner) {
+            discard self.base.Ctx().Run(i18n.Tr("Stamp added"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture(page, area, $label2, $owner) {
                 const r = PageMapToPdf(e, page, area)
                 discard pdfengine.AnnotationsStamp(e, page, r, label2, cells.RealsOf([0.75, 0.1, 0.1]), owner.base.Ctx().Author())
+                .Ok(true)
             }), pdfengine.NoSaveOptions())
             return
         }
         const owner = self.Clone()
-        discard self.base.Ctx().Run(i18n.Tr("Shape added"), NewEngineOp(fn(e pdfengine.Document) void capture($owner, page, area) {
+        discard self.base.Ctx().Run(i18n.Tr("Shape added"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($owner, page, area) {
             var x1 = 0.0
             var y1 = 0.0
             var x2 = 0.0
@@ -294,6 +296,7 @@ struct CommentPage implements cells.Handle<CommentPage> {
             PageMapPointToPdf(e, page, area.X2, area.Y2, &x2, &y2)
             const pts = cells.RealsOf([x1, y1, x2, y2]) if line else cells.RealsOf([numeric.Min(x1, x2), numeric.Min(y1, y2), numeric.Max(x1, x2), numeric.Max(y1, y2)])
             discard pdfengine.AnnotationsShape(e, page, owner.Shape(), pts, owner.Color(), owner.Color() if owner.FillRow().GetActive() && !line else cells.NullList<f64>(), owner.WidthRow().Spin.GetValue(), 1.0, owner.base.Ctx().Author(), "")
+            .Ok(true)
         }), pdfengine.NoSaveOptions())
     }
 
@@ -392,8 +395,9 @@ struct CommentPage implements cells.Handle<CommentPage> {
             if text == "" return
             const text2 = strings.Copy(text)
             const owner2 = owner3.Clone()
-            discard owner3.base.Ctx().Run(i18n.Tr("Reply added"), NewEngineOp(fn(en pdfengine.Document) void capture(page, num, $text2, $owner2) {
+            discard owner3.base.Ctx().Run(i18n.Tr("Reply added"), NewEngineOp(fn(en pdfengine.Document) Result<bool, values.Fault> capture(page, num, $text2, $owner2) {
                 discard pdfengine.AnnotationsReply(en, page, pdfengine.ObjReference(num, 0), text2, owner2.base.Ctx().Author())
+                .Ok(true)
             }), pdfengine.NoSaveOptions())
         })
         group.AddRow(reply.AsWidget())
@@ -403,8 +407,9 @@ struct CommentPage implements cells.Handle<CommentPage> {
             const v = "None" if strings.Equal(valueValue, i18n.Tr("None")) else strings.Copy(valueValue)
             const v2 = strings.Copy(v)
             const owner4 = owner5.Clone()
-            discard owner5.base.Ctx().Run(i18n.Tr("Status changed"), NewEngineOp(fn(en pdfengine.Document) void capture(page, num, $v2, $owner4) {
+            discard owner5.base.Ctx().Run(i18n.Tr("Status changed"), NewEngineOp(fn(en pdfengine.Document) Result<bool, values.Fault> capture(page, num, $v2, $owner4) {
                 discard pdfengine.AnnotationsSetState(en, page, pdfengine.ObjReference(num, 0), v2, owner4.base.Ctx().Author())
+                .Ok(true)
             }), pdfengine.NoSaveOptions())
         })
         group.AddRow(status.AsWidget())
@@ -413,8 +418,9 @@ struct CommentPage implements cells.Handle<CommentPage> {
         const delete = row3
         const owner6 = self.Clone()
         discard delete.OnActivated(fn() void capture($owner6, page, num) {
-            discard owner6.base.Ctx().Run(i18n.Tr("Comment deleted"), NewEngineOp(fn(en pdfengine.Document) void capture(page, num) {
+            discard owner6.base.Ctx().Run(i18n.Tr("Comment deleted"), NewEngineOp(fn(en pdfengine.Document) Result<bool, values.Fault> capture(page, num) {
                 pdfengine.AnnotationsRemove(en, page, pdfengine.ObjReference(num, 0))
+                .Ok(true)
             }), pdfengine.NoSaveOptions())
         })
         group.AddRow(delete.AsWidget())
@@ -462,20 +468,21 @@ struct CommentPage implements cells.Handle<CommentPage> {
         const count = values.NewIntVar(0)
         const file2 = file.Clone()
         const count2 = count.Clone()
-        discard self.base.Ctx().Run("", NewEngineOp(fn(e pdfengine.Document) void capture($file2, $count2) {
+        discard self.base.Ctx().Run("", NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($file2, $count2) {
             var data = values.NoOctets()
-            const got = values.ReadFile(cells.OrEmpty(file2.GetPath())) else fault { panic(fault.Message) }
+            const got = values.ReadFile(cells.OrEmpty(file2.GetPath())) else fault { return .Err(fault) }
             data = got.Clone()
             const name = values.Down(cells.OrEmpty(file2.GetBasename()))
             if strings.EndsWith(name, ".xfdf") {
                 const text = values.NewOctets(data.Size() + 1)
                 text.Write(0, data, 0, data.Size())
-                const got2 = pdfengine.AnnotationsImportXfdf(e, text.Text()) else fault { panic(fault.Message) }
+                const got2 = pdfengine.AnnotationsImportXfdf(e, text.Text()) else fault { return .Err(fault) }
                 count2.Set(got2)
             } else {
-                const got2 = pdfengine.AnnotationsImportFdf(e, data) else fault { panic(fault.Message) }
+                const got2 = pdfengine.AnnotationsImportFdf(e, data) else fault { return .Err(fault) }
                 count2.Set(got2)
             }
+            .Ok(true)
         }), pdfengine.NoSaveOptions())
         self.base.Ctx().Toast(i18n.Fill1(i18n.TrN("%d comment imported", "%d comments imported", count.Get()), format.I32(count.Get())))
     }
@@ -511,8 +518,8 @@ fn NewCommentPage() CommentPage {
     const made = freshCommentPage()
     const title = i18n.Tr("Comment")
     const icon = "reader-note-symbolic"
-    made.base().SetOrientation(sit.Orientation.Vertical)
-    made.base().SetSpacing(18)
+    made.base.base().SetOrientation(sit.Orientation.Vertical)
+    made.base.base().SetSpacing(18)
     made.base.SetTitle(strings.Copy(title))
     made.base.SetIcon(strings.Copy(icon))
     made.base.base().SetMarginTop(6)

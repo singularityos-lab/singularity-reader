@@ -9,7 +9,7 @@ Reader for the [Singularity Desktop Environment](https://github.com/singularityo
 ## Requirements
 
 - [Meson](https://mesonbuild.com/) ≥ 1.0
-- [Foundation](https://github.com/mirkobrombin/foundation-lang) 1.7
+- [Foundation](https://github.com/mirkobrombin/foundation-lang) SDK
 - poppler-glib, gnutls
 - [SIT](https://github.com/singularityos-lab/sit) and [libsinty](https://github.com/singularityos-lab/libsinty)
 

@@ -115,7 +115,7 @@ struct OptimizePage implements cells.Handle<OptimizePage> {
                 }
                 discard done
                 outcome.Root.SetVisible(true)
-                owner3.Result().SetLabel(i18n.Fill(i18n.Tr("%s before, %s after. %d images resampled, %d duplicates merged, %d streams compressed."), values.TextList([gio.FormatSize(values.UlongOfI64(before)), gio.FormatSize(values.UlongOfI32(bytes.Size())), format.I32(report.ImagesResampled()), format.I32(report.DuplicatesMerged()), format.I32(report.StreamsCompressed())])))
+                owner3.Result().SetLabel(i18n.Fill(i18n.Tr("%s before, %s after. %d images resampled, %d duplicates merged, %d streams compressed."), values.PlainTexts(values.TextList([gio.FormatSize(values.UlongOfI64(before)), gio.FormatSize(values.UlongOfI32(bytes.Size())), format.I32(report.ImagesResampled()), format.I32(report.DuplicatesMerged()), format.I32(report.StreamsCompressed())]))))
                 owner3.base.Ctx().Toast(i18n.Tr("Document optimized"))
                 break
             }
@@ -178,8 +178,8 @@ fn NewOptimizePage() OptimizePage {
     const made = freshOptimizePage()
     const title = i18n.Tr("Optimize")
     const icon = "package-x-generic-symbolic"
-    made.base().SetOrientation(sit.Orientation.Vertical)
-    made.base().SetSpacing(18)
+    made.base.base().SetOrientation(sit.Orientation.Vertical)
+    made.base.base().SetSpacing(18)
     made.base.SetTitle(strings.Copy(title))
     made.base.SetIcon(strings.Copy(icon))
     made.base.base().SetMarginTop(6)

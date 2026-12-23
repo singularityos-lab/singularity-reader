@@ -380,13 +380,14 @@ struct ReadPage implements cells.Handle<ReadPage> {
         const count = values.NewIntVar(0)
         const file2 = file.Clone()
         const count2 = count.Clone()
-        discard self.base.Ctx().Run("", NewEngineOp(fn(e pdfengine.Document) void capture($file2, $count2) {
-            const got = pdfengine.DocumentOpenFile(cells.OrEmpty(file2.GetPath()), "") else fault { panic(fault.Message) }
+        discard self.base.Ctx().Run("", NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($file2, $count2) {
+            const got = pdfengine.DocumentOpenFile(cells.OrEmpty(file2.GetPath()), "") else fault { return .Err(fault) }
             const other = got.Clone()
             const otherName = file2.GetBasename()
             const xfdf = pdfengine.AnnotationsExportXfdf(other, cells.OrEmpty(cells.CopyOption(otherName) if !otherName.IsNone() else .Some("")))
-            const got2 = pdfengine.AnnotationsImportXfdf(e, xfdf) else fault { panic(fault.Message) }
+            const got2 = pdfengine.AnnotationsImportXfdf(e, xfdf) else fault { return .Err(fault) }
             count2.Set(got2)
+            .Ok(true)
         }), pdfengine.NoSaveOptions())
         self.base.Ctx().Toast(i18n.Fill1(i18n.TrN("%d comment merged", "%d comments merged", count.Get()), format.I32(count.Get())))
     }
@@ -416,8 +417,8 @@ fn NewReadPage() ReadPage {
     const made = freshReadPage()
     const title = i18n.Tr("Read and Review")
     const icon = "audio-speakers-symbolic"
-    made.base().SetOrientation(sit.Orientation.Vertical)
-    made.base().SetSpacing(18)
+    made.base.base().SetOrientation(sit.Orientation.Vertical)
+    made.base.base().SetSpacing(18)
     made.base.SetTitle(strings.Copy(title))
     made.base.SetIcon(strings.Copy(icon))
     made.base.base().SetMarginTop(6)

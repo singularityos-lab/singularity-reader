@@ -187,8 +187,9 @@ struct EditPage implements cells.Handle<EditPage> {
             if info.IsNull() return
             const owner9 = owner10.Clone()
             const info2 = info.Clone()
-            discard owner10.base.Ctx().Run(i18n.Tr("Image deleted"), NewEngineOp(fn(e pdfengine.Document) void capture(page, $owner9, $info2) {
+            discard owner10.base.Ctx().Run(i18n.Tr("Image deleted"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture(page, $owner9, $info2) {
                 discard pdfengine.EditorDeleteImage(e, page, owner9.FindImage(e, page, info2))
+                .Ok(true)
             }), pdfengine.NoSaveOptions())
             owner10.ClearImage()
         })
@@ -291,8 +292,9 @@ struct EditPage implements cells.Handle<EditPage> {
                     const text2 = strings.Copy(text)
                     const family2 = strings.Copy(family3)
                     const color2 = color.Clone()
-                    discard owner.base.Ctx().Run(i18n.Tr("Text added"), NewEngineOp(fn(en pdfengine.Document) void capture($r2, page, $px2, $py2, size, $text2, $family2, $color2) {
+                    discard owner.base.Ctx().Run(i18n.Tr("Text added"), NewEngineOp(fn(en pdfengine.Document) Result<bool, values.Fault> capture($r2, page, $px2, $py2, size, $text2, $family2, $color2) {
                         r2.Set(pdfengine.EditorAddText(en, page, px2.Get(), py2.Get() - size, text2, family2, size, color2, 0.0))
+                        .Ok(true)
                     }), pdfengine.NoSaveOptions())
                     if !r.Get().IsNull() && r.Get().FontFamily() != "" {
                         owner.base.Ctx().Toast(i18n.Fill1(i18n.Tr("Font used: %s"), r.Get().FontFamily()))
@@ -333,16 +335,17 @@ struct EditPage implements cells.Handle<EditPage> {
             self.base.Ctx().View().SetTool(Tool.Select)
             self.DisconnectAll()
             const path2 = cells.CopyOption(path)
-            discard self.base.Ctx().Run(i18n.Tr("Image added"), NewEngineOp(fn(e pdfengine.Document) void capture($path2, page, area) {
+            discard self.base.Ctx().Run(i18n.Tr("Image added"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($path2, page, area) {
                 var w = 0
                 var h = 0
-                const got = pdfengine.ImagesFromFile(e, cells.OrEmpty(path2), &w, &h) else fault { panic(fault.Message) }
+                const got = pdfengine.ImagesFromFile(e, cells.OrEmpty(path2), &w, &h) else fault { return .Err(fault) }
                 const img = got.Clone()
                 const r = PageMapToPdf(e, page, area)
                 const s = numeric.Min(r.Width() / numeric.Max(1.0, f64.From(w)), r.Height() / numeric.Max(1.0, f64.From(h)))
                 const dw = f64.From(w) * s
                 const dh = f64.From(h) * s
                 discard pdfengine.EditorAddImage(e, page, img, pdfengine.RectOf(r.X1, r.Y2 - dh, r.X1 + dw, r.Y2))
+                .Ok(true)
             }), pdfengine.NoSaveOptions())
             return
         }
@@ -351,9 +354,10 @@ struct EditPage implements cells.Handle<EditPage> {
         if info.IsNull() || srcPage != page return
         const owner = self.Clone()
         const info2 = info.Clone()
-        discard self.base.Ctx().Run(i18n.Tr("Image moved"), NewEngineOp(fn(e pdfengine.Document) void capture(page, area, $owner, $info2) {
+        discard self.base.Ctx().Run(i18n.Tr("Image moved"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture(page, area, $owner, $info2) {
             const r = PageMapToPdf(e, page, area)
             discard pdfengine.EditorMoveImage(e, page, owner.FindImage(e, page, info2), r)
+            .Ok(true)
         }), pdfengine.NoSaveOptions())
         self.ClearImage()
         self.ApplyMode(Mode.Image)
@@ -400,8 +404,9 @@ struct EditPage implements cells.Handle<EditPage> {
         discard delete.OnClicked(fn() void capture(pop, $owner, page, $block3) {
             pop.Popdown()
             const block2 = block3.Clone()
-            discard owner.base.Ctx().Run(i18n.Tr("Text deleted"), NewEngineOp(fn(e pdfengine.Document) void capture(page, $block2) {
+            discard owner.base.Ctx().Run(i18n.Tr("Text deleted"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture(page, $block2) {
                 pdfengine.EditorDeleteBlock(e, page, block2)
+                .Ok(true)
             }), pdfengine.NoSaveOptions())
         })
         const block5 = block.Clone()
@@ -416,11 +421,12 @@ struct EditPage implements cells.Handle<EditPage> {
             const block4 = block5.Clone()
             const text2 = strings.Copy(text)
             const family2 = cells.CopyOption(family)
-            discard owner2.base.Ctx().Run(i18n.Tr("Text updated"), NewEngineOp(fn(e pdfengine.Document) void capture($r2, page, $block4, $text2, $family2, sz) {
+            discard owner2.base.Ctx().Run(i18n.Tr("Text updated"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($r2, page, $block4, $text2, $family2, sz) {
                 r2.Set(pdfengine.EditorReplaceBlock(e, page, block4, text2, family2, sz))
                 if r2.Get().Message() != "" {
                     return .Err(values.NewFault("GLib.IOError.FAILED", r2.Get().Message()))
                 }
+                .Ok(true)
             }), pdfengine.NoSaveOptions())
             if !r.Get().IsNull() && r.Get().Substituted() && family.IsNone() {
                 owner2.base.Ctx().Toast(i18n.Fill1(i18n.Tr("The original font lacked some characters, so %s was used."), r.Get().FontFamily()))
@@ -451,12 +457,13 @@ struct EditPage implements cells.Handle<EditPage> {
         const file2 = file.Clone()
         const owner = self.Clone()
         const info2 = info.Clone()
-        discard self.base.Ctx().Run(i18n.Tr("Image replaced"), NewEngineOp(fn(e pdfengine.Document) void capture($file2, page, $owner, $info2) {
+        discard self.base.Ctx().Run(i18n.Tr("Image replaced"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($file2, page, $owner, $info2) {
             var w = 0
             var h = 0
-            const got = pdfengine.ImagesFromFile(e, cells.OrEmpty(file2.GetPath()), &w, &h) else fault { panic(fault.Message) }
+            const got = pdfengine.ImagesFromFile(e, cells.OrEmpty(file2.GetPath()), &w, &h) else fault { return .Err(fault) }
             const img = got.Clone()
             discard pdfengine.EditorReplaceImage(e, page, owner.FindImage(e, page, info2), img)
+            .Ok(true)
         }), pdfengine.NoSaveOptions())
         self.ClearImage()
     }
@@ -509,8 +516,8 @@ fn NewEditPage() EditPage {
     const made = freshEditPage()
     const title = i18n.Tr("Edit PDF")
     const icon = "document-edit-symbolic"
-    made.base().SetOrientation(sit.Orientation.Vertical)
-    made.base().SetSpacing(18)
+    made.base.base().SetOrientation(sit.Orientation.Vertical)
+    made.base.base().SetSpacing(18)
     made.base.SetTitle(strings.Copy(title))
     made.base.SetIcon(strings.Copy(icon))
     made.base.base().SetMarginTop(6)

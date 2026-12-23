@@ -1,12 +1,12 @@
 package reader
 
+import sit.gio
 import sinty.cells
 import sinty.collections
 import sinty.drawing
 import sinty.i18n
 import sinty.numeric
 import sinty.pdfengine
-import sinty.platform
 import sinty.poppler
 import sinty.streams
 import sinty.textrecognition
@@ -86,7 +86,7 @@ fn OperationsOcr(data values.Octets, password String, skipText bool, cancellable
         const got3 = recognizeTexture(recognizer, texture, cancellable) else fault { return .Err(fault) }
         const text = got3.Clone()
         const list = cells.Handles<pdfengine.OcrWord>()
-        for at in range(0, text.Words.Len()) {
+        for at in range(0, text.Words.Len(), 1) {
             const word = collections.At(text.Words, at)
             if cells.Strip(word.Text) == "" continue
             const viewValue = GeometryRect(word.X / scale, word.Y / scale, (word.X + word.Width) / scale, (word.Y + word.Height) / scale)
@@ -187,11 +187,16 @@ fn OperationsLinearize(data values.Octets, password String) Result<values.Octets
     return .Ok(got2.Clone())
 }
 
+/// Compiles the pattern of a search in the pages.
+fn searchPattern(pattern String, options u32) Result<gio.Regex, values.Fault> {
+    const made = gio.NewRegex(pattern, options, 0) else problem { return .Err(values.NewFault("GLib.RegexError.COMPILE", problem.Message)) }
+    .Ok(made)
+}
+
 fn OperationsRedactPattern(data values.Octets, password String, pattern String, &count i32) Result<values.Octets, values.Fault> {
     const got = pdfengine.DocumentOpenBytes(data, password) else fault { return .Err(fault) }
     const engine = got.Clone()
-    const got2 = platform.NewRegex(pattern, 0) else fault { return .Err(fault) }
-    const re = got2.Clone()
+    const re = searchPattern(pattern, 0) else fault { return .Err(fault) }
     count = 0
     var p = 0
     while p < engine.PageCount() {

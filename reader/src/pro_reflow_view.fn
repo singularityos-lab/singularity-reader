@@ -109,7 +109,7 @@ struct ReflowView implements cells.Handle<ReflowView> {
         buffer.SetText("", -1)
         var end = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
         const tag = buffer.CreateTag("")
-        tag.SetNumberProperty("weight", sit.FontWeight.Bold)
+        tag.SetNumberProperty("weight", 700.0)
         tag.SetNumberProperty("scale", 1.3)
         const heading = tag
         const tag2 = buffer.CreateTag("")
@@ -380,15 +380,13 @@ struct Recovery implements cells.Handle<Recovery> {
             }
             break
         }
-        const app = values.Must(window.base().Window.GetApplication())
-        const dlg = sinty.NewConfirmDialog(app, i18n.Tr("Recover Unsaved Changes?"), "document-open-recent", i18n.Fill1(i18n.Tr("Reader closed before your last changes to \"%s\" were saved. Restore them?"), doc.Title()), i18n.Tr("Restore"), sinty.ConfirmActionStyle.Suggested)
-        dlg.Dialog.Window.SetTransientFor(window.Clone())
+        const dlg = sinty.NewConfirmDialog(window.base().Window, i18n.Tr("Recover Unsaved Changes?"), "document-open-recent", i18n.Fill1(i18n.Tr("Reader closed before your last changes to \"%s\" were saved. Restore them?"), doc.Title()), i18n.Tr("Restore"), sinty.ConfirmActionStyle.Suggested)
         dlg.SetSecondary(i18n.Tr("Discard"), sinty.ConfirmActionStyle.Destructive)
         const path2 = strings.Copy(path)
         const doc2 = doc.Clone()
         const owner = self.Clone()
         discard dlg.OnResponse(fn(r sinty.ConfirmResponse) void capture($path2, $doc2, $owner) {
-            if r.Same(sinty.ConfirmResponse.Primary) {
+            if r == sinty.ConfirmResponse.Primary {
                 var failure2 Option<values.Fault> = .None
                 while true {
                     var data = values.NoOctets()
@@ -411,7 +409,7 @@ struct Recovery implements cells.Handle<Recovery> {
                     None: {}
                 }
             } else {
-                if r.Same(sinty.ConfirmResponse.Secondary) {
+                if r == sinty.ConfirmResponse.Secondary {
                     owner.Discard(doc2.File())
                 }
             }

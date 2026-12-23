@@ -157,7 +157,7 @@ struct ReaderApp implements cells.Handle<ReaderApp> {
         sinty.ApplicationWindows(self.base().Native).Each(fn(index i32, window sit.Window) void capture(all) {
             discard index
             const reader = ReaderWindowOf(.Some(window))
-            if !reader.IsNull() { all.Add(reader) }
+            if !reader.IsNull() { all.Add($reader) }
         })
         all
     }
@@ -183,10 +183,9 @@ struct ReaderApp implements cells.Handle<ReaderApp> {
         const t3 = t.Clone()
         const owner = self.Clone()
         fibers.Start(fn() void capture($t3, $owner) {
-            const outcome = t3.FetchBase()
             var failure Option<values.Fault> = .None
             while true {
-                const got = outcome else fault {
+                const got = t3.FetchBase() else fault {
                     failure = .Some(fault)
                     break
                 }
@@ -392,12 +391,16 @@ struct ReaderApp implements cells.Handle<ReaderApp> {
     }
 
     /// Rebuilds a window that came from another device.
-    fn RebuildWindow(self, data appcore.Variant) sit.Window {
+    fn RebuildWindow(self, data appcore.Variant) Option<sit.Window> {
         var window = NoReaderWindow()
         for open in self.Windows().Items() { if open.Document().IsNull() { window = open.Clone() } }
         if window.IsNull() { window = NewReaderWindow(self) }
-        window.RestoreMigration(data)
-        window.base().Window
+        const restored = window.RestoreMigration(data) else fault {
+            values.Warn(fault.Message)
+            return .None
+        }
+        discard restored
+        .Some(window.base().Window)
     }
 
     fn ChooseFile(self, parent ReaderWindow) void {
@@ -640,7 +643,10 @@ struct ReaderState implements sinty.AppState<ReaderState> {
 
     fn Shutdown(&self) void { self.collab = .None }
 
-    fn SaveModel(&self) sinty.Variant { sinty.NewVariantBuilder("a{sv}").End() }
+    fn SaveModel(&self) sinty.Variant {
+        var empty = sinty.NewVariantBuilder("a{sv}")
+        empty.End()
+    }
 
     fn RestoreModel(&self, model sinty.Variant) Result<void, sinty.MigrationError> {
         discard model
@@ -654,14 +660,14 @@ struct ReaderState implements sinty.AppState<ReaderState> {
     fn MigrationFiles(&self) texts.List {
         var all = texts.NewList()
         for window in self.app.Windows().Items() {
-            for file in window.MigrationFiles().Items() { all.Append(file) }
+            for file in window.MigrationFiles().Items() { all.Append(strings.Copy(file)) }
         }
         all
     }
 
     fn RebuildWindow(&self, kind String, data sinty.Variant) Option<sit.Window> {
         if kind != "reader" return .None
-        .Some(self.app.RebuildWindow(appcore.VariantFromSinty(data)))
+        self.app.RebuildWindow(appcore.VariantFromSinty(data))
     }
 }
 

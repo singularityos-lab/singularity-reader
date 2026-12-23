@@ -254,8 +254,7 @@ fn NewAnnotationPopover(document ReaderDocument, viewValue DocumentView, page i3
         }
     }
     if typeValue != poppler.AnnotType.Stamp {
-        const color = annot.Color()
-        const palette = NewPalette(GeometryHex(color) if !color.IsNull() else "")
+        const palette = NewPalette(annotHex(annot))
         const document2 = document.Clone()
         const annot3 = annot.Clone()
         discard palette.OnPicked(fn(hex String) void capture($document2, page, $annot3) {
@@ -334,4 +333,9 @@ fn NewAnnotationPopover(document ReaderDocument, viewValue DocumentView, page i3
         }
     })
     made
+}
+
+fn annotHex(annot poppler.Annot) String {
+    const color = annot.Color() else { return "" }
+    GeometryHex(color)
 }

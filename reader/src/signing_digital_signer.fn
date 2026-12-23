@@ -29,6 +29,17 @@ methods SignatureState {
             Error: 4
         }
     }
+
+    /// The name the command line tool prints.
+    fn Name(self) String {
+        match self {
+            ValidTrusted: "VALID_TRUSTED"
+            ValidUntrusted: "VALID_UNTRUSTED"
+            Invalid: "INVALID"
+            ModifiedAfter: "MODIFIED_AFTER"
+            Error: "ERROR"
+        }
+    }
 }
 
 /// Returns the value with a number, or the first one.

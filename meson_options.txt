@@ -4,5 +4,7 @@ option('foundation_binary', type: 'string', value: '',
   description: 'Install this Foundation build of Reader')
 option('foundation_pdf', type: 'string', value: '',
   description: 'Install this Foundation build of the command line tool')
+option('foundation_thumbnails', type: 'string', value: '',
+  description: 'Install this Foundation build of the PDF icons of Files')
 option('legacy_vala', type: 'boolean', value: false,
   description: 'Build the legacy Vala implementation for comparison')
