@@ -1,0 +1,71 @@
+package reader
+
+import sinty.cells
+import sinty.drawing
+import sinty.values
+
+fn WriteSample(darkBackground bool) String {
+    const surface = drawing.NewPicture(400, 160)
+    const cr = surface.Canvas()
+    if darkBackground {
+        cr.SetSourceRgb(0.12, 0.12, 0.14)
+    } else {
+        cr.SetSourceRgb(0.97, 0.96, 0.93)
+    }
+    cr.Paint()
+    if darkBackground {
+        cr.SetSourceRgb(0.92, 0.92, 0.95)
+    } else {
+        cr.SetSourceRgb(0.1, 0.1, 0.3)
+    }
+    cr.SetLineWidth(8.0)
+    cr.MoveTo(40.0, 120.0)
+    cr.CurveTo(120.0, 10.0, 200.0, 150.0, 360.0, 40.0)
+    cr.Stroke()
+    const path = values.JoinPath([values.TemporaryDirectory(), "sig-" + cells.Substring(values.NewUuid(), 0, 6) + ".png"])
+    discard drawing.StatusOf(surface.WritePng(path))
+    return path
+}
+
+fn Check(darkBackground bool) void {
+    const path = WriteSample(darkBackground)
+    const result = SignatureStoreFromImage(path)
+    discard values.RemoveFile(path)
+    values.Assert(!result.IsNull())
+    const data = unported("tests_signature_test:24", "call Cairo.ImageSurface.get_data on Cairo.ImageSurface?")
+    const stride = unported("tests_signature_test:25", "call Cairo.ImageSurface.get_stride on Cairo.ImageSurface?")
+    var ink = 0
+    var clear = 0
+    var colored = 0
+    var y = 0
+    while y < result.Height() {
+        var x = 0
+        while x < result.Width() {
+            const o = y * stride + x * 4
+            if i32.From(data.At(o + 3)) == 255 {
+                ink += 1
+                if i32.From(data.At(o)) != 0 || i32.From(data.At(o + 1)) != 0 || i32.From(data.At(o + 2)) != 0 {
+                    colored += 1
+                }
+            } else {
+                if i32.From(data.At(o + 3)) == 0 {
+                    clear += 1
+                }
+            }
+            x += 1
+        }
+        y += 1
+    }
+    values.Assert(ink > 500)
+    values.Assert(clear > ink)
+    values.Assert(colored == 0)
+    values.Assert(result.Width() < 400 && result.Height() < 160)
+}
+
+fn Main(args cells.List<String>) i32 {
+    var args2 = args.Clone()
+    unported("tests_signature_test:45", "function GLib.Test.init")
+    unported("tests_signature_test:46", "function GLib.Test.add_func")
+    unported("tests_signature_test:47", "function GLib.Test.add_func")
+    return unported("tests_signature_test:48", "function GLib.Test.run")
+}

@@ -1,0 +1,539 @@
+package reader
+
+import sinty.cells
+import sinty.drawing
+import sinty.numeric
+import sinty.pdfengine
+import sinty.platform
+import sinty.poppler
+import sinty.values
+import sit
+import std.text as strings
+
+struct readerDocumentData {
+    engineBytes values.Octets
+    pages cells.List<poppler.Page>
+    widths cells.List<f64>
+    heights cells.List<f64>
+    rotations cells.List<i32>
+    texts cells.Map<i32, String>
+    touched cells.Set<i32>
+    displayDoc poppler.Document
+    displayReady bool
+    doc poppler.Document
+    file platform.File
+    nPages i32
+    modified bool
+    password Option<String>
+    pageChangedEvent cells.Signal<i32>
+    reloadedEvent cells.Signal<bool>
+    savedEvent cells.Signal<bool>
+    noticeEvent cells.Signal<String>
+}
+
+struct ReaderDocument implements cells.Handle<ReaderDocument> {
+    cell cells.Cell<readerDocumentData>
+
+    fn Clone(self) ReaderDocument { ReaderDocument { cell = self.cell.Clone() } }
+
+    fn Same(self, other ReaderDocument) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn EngineBytes(self) values.Octets { cells.Read(self.cell, fn(data readerDocumentData) values.Octets { data.engineBytes.Clone() }) }
+
+    fn SetEngineBytes(self, value values.Octets) void { self.cell.Edit(fn(&data readerDocumentData) void capture(value) { data.engineBytes = value.Clone() }) }
+
+    fn Pages(self) cells.List<poppler.Page> { cells.Read(self.cell, fn(data readerDocumentData) cells.List<poppler.Page> { data.pages.Clone() }) }
+
+    fn SetPages(self, value cells.List<poppler.Page>) void { self.cell.Edit(fn(&data readerDocumentData) void capture(value) { data.pages = value.Clone() }) }
+
+    fn Widths(self) cells.List<f64> { cells.Read(self.cell, fn(data readerDocumentData) cells.List<f64> { data.widths.Clone() }) }
+
+    fn SetWidths(self, value cells.List<f64>) void { self.cell.Edit(fn(&data readerDocumentData) void capture(value) { data.widths = value.Clone() }) }
+
+    fn Heights(self) cells.List<f64> { cells.Read(self.cell, fn(data readerDocumentData) cells.List<f64> { data.heights.Clone() }) }
+
+    fn SetHeights(self, value cells.List<f64>) void { self.cell.Edit(fn(&data readerDocumentData) void capture(value) { data.heights = value.Clone() }) }
+
+    fn Rotations(self) cells.List<i32> { cells.Read(self.cell, fn(data readerDocumentData) cells.List<i32> { data.rotations.Clone() }) }
+
+    fn SetRotations(self, value cells.List<i32>) void { self.cell.Edit(fn(&data readerDocumentData) void capture(value) { data.rotations = value.Clone() }) }
+
+    fn Texts(self) cells.Map<i32, String> { cells.Read(self.cell, fn(data readerDocumentData) cells.Map<i32, String> { data.texts.Clone() }) }
+
+    fn SetTexts(self, value cells.Map<i32, String>) void { self.cell.Edit(fn(&data readerDocumentData) void capture(value) { data.texts = value.Clone() }) }
+
+    fn Touched(self) cells.Set<i32> { cells.Read(self.cell, fn(data readerDocumentData) cells.Set<i32> { data.touched.Clone() }) }
+
+    fn SetTouched(self, value cells.Set<i32>) void { self.cell.Edit(fn(&data readerDocumentData) void capture(value) { data.touched = value.Clone() }) }
+
+    fn DisplayDoc(self) poppler.Document { cells.Read(self.cell, fn(data readerDocumentData) poppler.Document { data.displayDoc.Clone() }) }
+
+    fn SetDisplayDoc(self, value poppler.Document) void { self.cell.Edit(fn(&data readerDocumentData) void capture(value) { data.displayDoc = value.Clone() }) }
+
+    fn DisplayReady(self) bool { cells.Read(self.cell, fn(data readerDocumentData) bool { data.displayReady }) }
+
+    fn SetDisplayReady(self, value bool) void { self.cell.Edit(fn(&data readerDocumentData) void capture(value) { data.displayReady = value }) }
+
+    fn Doc(self) poppler.Document { cells.Read(self.cell, fn(data readerDocumentData) poppler.Document { data.doc.Clone() }) }
+
+    fn SetDoc(self, value poppler.Document) void { self.cell.Edit(fn(&data readerDocumentData) void capture(value) { data.doc = value.Clone() }) }
+
+    fn File(self) platform.File { cells.Read(self.cell, fn(data readerDocumentData) platform.File { data.file.Clone() }) }
+
+    fn SetFile(self, value platform.File) void { self.cell.Edit(fn(&data readerDocumentData) void capture(value) { data.file = value.Clone() }) }
+
+    fn NPages(self) i32 { cells.Read(self.cell, fn(data readerDocumentData) i32 { data.nPages }) }
+
+    fn SetNPages(self, value i32) void { self.cell.Edit(fn(&data readerDocumentData) void capture(value) { data.nPages = value }) }
+
+    fn Modified(self) bool { cells.Read(self.cell, fn(data readerDocumentData) bool { data.modified }) }
+
+    fn SetModified(self, value bool) void {
+        if self.Modified() == value return
+        self.cell.Edit(fn(&data readerDocumentData) void capture(value) { data.modified = value })
+        self.EmitNotice("modified")
+    }
+
+    fn Password(self) Option<String> { cells.Read(self.cell, fn(data readerDocumentData) Option<String> { cells.CopyOption(data.password) }) }
+
+    fn SetPassword(self, value Option<String>) void { self.cell.Edit(fn(&data readerDocumentData) void capture(value) { data.password = cells.CopyOption(value) }) }
+
+    fn OnPageChanged(self, $handler fn(i32) void) u64 { cells.Read(self.cell, fn(data readerDocumentData) cells.Signal<i32> { data.pageChangedEvent.Clone() }).Connect($handler) }
+
+    fn EmitPageChanged(self, index i32) void { cells.Read(self.cell, fn(data readerDocumentData) cells.Signal<i32> { data.pageChangedEvent.Clone() }).Emit(index) }
+
+    fn ForgetPageChanged(self, id u64) void { cells.Read(self.cell, fn(data readerDocumentData) cells.Signal<i32> { data.pageChangedEvent.Clone() }).Disconnect(id) }
+
+    fn OnReloaded(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data readerDocumentData) cells.Signal<bool> { data.reloadedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitReloaded(self) void { cells.Read(self.cell, fn(data readerDocumentData) cells.Signal<bool> { data.reloadedEvent.Clone() }).Emit(true) }
+
+    fn ForgetReloaded(self, id u64) void { cells.Read(self.cell, fn(data readerDocumentData) cells.Signal<bool> { data.reloadedEvent.Clone() }).Disconnect(id) }
+
+    fn OnSaved(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data readerDocumentData) cells.Signal<bool> { data.savedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitSaved(self) void { cells.Read(self.cell, fn(data readerDocumentData) cells.Signal<bool> { data.savedEvent.Clone() }).Emit(true) }
+
+    fn ForgetSaved(self, id u64) void { cells.Read(self.cell, fn(data readerDocumentData) cells.Signal<bool> { data.savedEvent.Clone() }).Disconnect(id) }
+
+    fn OnNotice(self, $handler fn(String) void) u64 { cells.Read(self.cell, fn(data readerDocumentData) cells.Signal<String> { data.noticeEvent.Clone() }).Connect($handler) }
+
+    fn EmitNotice(self, property String) void { cells.Read(self.cell, fn(data readerDocumentData) cells.Signal<String> { data.noticeEvent.Clone() }).Emit(property) }
+
+    fn ForgetNotice(self, id u64) void { cells.Read(self.cell, fn(data readerDocumentData) cells.Signal<String> { data.noticeEvent.Clone() }).Disconnect(id) }
+
+    /// Calls the handler each time this property is set.
+    fn OnNotify(self, name String, $handler fn() void) u64 {
+        const wanted = strings.Copy(name)
+        self.OnNotice(fn(property String) void capture($handler, $wanted) { if property == wanted { handler() } })
+    }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data readerDocumentData) cells.Signal<i32> { data.pageChangedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data readerDocumentData) cells.Signal<bool> { data.reloadedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data readerDocumentData) cells.Signal<bool> { data.savedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data readerDocumentData) cells.Signal<String> { data.noticeEvent.Clone() }).Disconnect(id)
+    }
+
+    fn IsTouched(self, index i32) bool {
+        return self.Touched().Has(index)
+    }
+
+    fn RenderSourceBytes(self) Result<values.Octets, values.Fault> {
+        if !self.EngineBytes().IsNull() return .Ok(self.EngineBytes().Copy())
+        var data = values.NoOctets()
+        const got = values.ReadFile(cells.OrEmpty(self.File().GetPath())) else fault { return .Err(fault) }
+        data = got.Clone()
+        return .Ok(data.Copy())
+    }
+
+    fn SetupPages(self) void {
+        self.SetNPages(self.Doc().NPages())
+        const items = cells.NewList<poppler.Page>(fn(value poppler.Page) poppler.Page { value.Clone() }, fn(left poppler.Page, right poppler.Page) bool { false })
+        items.Resize(self.NPages(), poppler.NilPage())
+        self.SetPages(items.Clone())
+        self.SetWidths(values.RealsFilled(self.NPages(), 0.0))
+        self.SetHeights(values.RealsFilled(self.NPages(), 0.0))
+        self.SetRotations(values.IntsFilled(self.NPages(), 0))
+        var i = 0
+        while i < self.NPages() {
+            self.Pages().Set(i, self.Doc().GetPage(i))
+            const size = self.Pages().At(i).GetSize()
+            self.Widths().Set(i, size.Width)
+            self.Heights().Set(i, size.Height)
+            self.Rotations().Set(i, -1)
+            i += 1
+        }
+    }
+
+    fn Page(self, index i32) poppler.Page {
+        return self.Pages().At(index)
+    }
+
+    fn RenderPage(self, index i32, cr sit.Canvas) void {
+        if !self.Touched().Has(index) {
+            if !self.DisplayReady() {
+                self.SetDisplayReady(true)
+                var failure Option<values.Fault> = .None
+                while true {
+                    const got = self.RenderSourceBytes() else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    const fixedData = HairlineFixApply(got, self.Password())
+                    if !fixedData.IsNull() {
+                        const got2 = poppler.OpenOctets(fixedData.Copy(), self.Password()) else fault {
+                            failure = .Some(fault)
+                            break
+                        }
+                        self.SetDisplayDoc(got2.Clone())
+                    }
+                    break
+                }
+                match failure {
+                    Some(e): {
+                        values.Debug("Reader: " + e.Message)
+                    }
+                    None: {}
+                }
+            }
+            if !self.DisplayDoc().IsNull() {
+                const fixedPage = self.DisplayDoc().GetPage(index)
+                if !fixedPage.IsNull() {
+                    fixedPage.RenderTo(cr)
+                    return
+                }
+            }
+        }
+        self.Pages().At(index).RenderTo(cr)
+    }
+
+    fn Width(self, index i32) f64 {
+        return self.Widths().At(index)
+    }
+
+    fn Height(self, index i32) f64 {
+        return self.Heights().At(index)
+    }
+
+    fn Title(self) String {
+        const t = self.Doc().Title()
+        if !false && cells.Strip(t) != "" return cells.Strip(t)
+        return cells.Or(self.File().GetBasename(), "")
+    }
+
+    fn Text(self, index i32) String {
+        if !self.Texts().Has(index) {
+            const found = self.Pages().At(index).Text()
+            self.Texts().Set(index, strings.Copy(found) if !false else "")
+        }
+        return cells.OrEmpty(self.Texts().Get(index))
+    }
+
+    fn FlowingText(self, index i32) String {
+        const raw = self.Text(index)
+        var boxes = cells.NullList<poppler.Rectangle>()
+        var known = false
+        const boxes2 = self.Pages().At(index).GetTextLayout(&known)
+        boxes = boxes2.Clone()
+        if !known return raw
+        const result = cells.NewWriter()
+        var i = 0
+        var k = 0
+        var c u32 = 0
+        var open = false
+        var lastX2 = 0.0
+        var lastY1 = 0.0
+        var lastWidth = 0.0
+        while cells.NextChar(raw, &i, &c) {
+            if k < boxes.Size() && !cells.IsSpace(c) {
+                const b = boxes.At(k)
+                const width = b.X2 - b.X1
+                if open && numeric.Abs(b.Y1 - lastY1) < 2.0 && b.X1 - lastX2 > numeric.Max(lastWidth, width) * 1.5 + 2.0 {
+                    result.AppendChar(9)
+                }
+                open = true
+                lastX2 = b.X2
+                lastY1 = b.Y1
+                lastWidth = width
+            } else {
+                open = false
+            }
+            result.AppendChar(c)
+            k += 1
+        }
+        return result.Text()
+    }
+
+    fn Rotation(self, index i32) i32 {
+        if self.Rotations().At(index) >= 0 return self.Rotations().At(index)
+        const page = self.Pages().At(index)
+        const probe = poppler.NewSquareAnnot(self.Doc(), GeometryRect(0.0, 0.0, 1.0, 2.0))
+        page.AddAnnot(probe)
+        const r = probe.GetRectangle()
+        page.RemoveAnnot(probe)
+        const w = self.Widths().At(index)
+        const h = self.Heights().At(index)
+        const tall = r.Y2 - r.Y1 > r.X2 - r.X1
+        const cx = (r.X1 + r.X2) / 2.0
+        const cy = (r.Y1 + r.Y2) / 2.0
+        var result = 0
+        if tall {
+            result = 0 if cx < w / 2.0 && cx < h / 2.0 && cy < 5.0 else 180
+        } else {
+            result = 270 if cx < 5.0 else 90
+        }
+        self.Rotations().Set(index, result)
+        return result
+    }
+
+    fn Changed(self, index i32) void {
+        discard self.Touched().Add(index)
+        self.SetModified(true)
+        self.EmitPageChanged(index)
+    }
+
+    fn Annotations(self, index i32) cells.List<poppler.AnnotMapping> {
+        const list = cells.NewList<poppler.AnnotMapping>(fn(value poppler.AnnotMapping) poppler.AnnotMapping { value.Clone() }, fn(left poppler.AnnotMapping, right poppler.AnnotMapping) bool { false })
+        for mapping in self.Pages().At(index).GetAnnotMapping().Items() {
+            const typeValue = mapping.Annot.Type()
+            if typeValue == poppler.AnnotType.Link || typeValue == poppler.AnnotType.Widget || typeValue == poppler.AnnotType.Popup continue
+            list.Add(poppler.AnnotMapping { Area = GeometryToView(mapping.Area, self.Heights().At(index)) Annot = mapping.Annot.Clone() })
+        }
+        return list
+    }
+
+    fn CanOverwrite(self) bool {
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = platform.QueryInfo(self.File(), true) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const info = got.Clone()
+            if !info.GetAttributeBoolean("access::can-write") return false
+            const parent = self.File().GetParent()
+            if parent.IsNull() return false
+            const got2 = platform.QueryInfo(parent, true) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const dirInfo = got2.Clone()
+            return dirInfo.GetAttributeBoolean("access::can-write")
+        }
+        match failure {
+            Some(e): {
+                return false
+            }
+            None: {}
+        }
+        panic("not reached")
+    }
+
+    fn CurrentBytes(self) Result<values.Octets, values.Fault> {
+        if self.Touched().Size() == 0 && !self.EngineBytes().IsNull() return .Ok(self.EngineBytes().Copy())
+        if self.Touched().Size() == 0 {
+            var data = values.NoOctets()
+            const got = values.ReadFile(cells.OrEmpty(self.File().GetPath())) else fault { return .Err(fault) }
+            data = got.Clone()
+            return .Ok(data.Copy())
+        }
+        self.FlushTouched()
+        const path = platform.OpenTemporary("reader-XXXXXX.pdf") else fault { return .Err(fault) }
+        var left Option<values.Fault> = .None
+        while true {
+            const done = self.Doc().Save(platform.FileForPath(path).GetUri()) else fault {
+                left = .Some(fault)
+                break
+            }
+            discard done
+            var data = values.NoOctets()
+            const got = values.ReadFile(path) else fault {
+                left = .Some(fault)
+                break
+            }
+            data = got.Clone()
+            const result = data.Copy()
+            discard values.RemoveFile(path)
+            return .Ok(result)
+        }
+        discard values.RemoveFile(path)
+        match left {
+            Some(raised): {
+                return .Err(raised)
+            }
+            None: {}
+        }
+        panic("not reached")
+    }
+
+    fn OpenEngine(self) Result<pdfengine.Document, values.Fault> {
+        const got = self.CurrentBytes() else fault { return .Err(fault) }
+        const got2 = pdfengine.DocumentOpenBytes(got, cells.Or(self.Password(), "")) else fault { return .Err(fault) }
+        return .Ok(got2.Clone())
+    }
+
+    fn ReplaceBytes(self, data values.Octets, newPassword Option<String>) Result<bool, values.Fault> {
+        if !newPassword.IsNone() {
+            self.SetPassword(cells.CopyOption(newPassword))
+        }
+        const got = poppler.OpenOctets(data.Copy(), self.Password()) else fault { return .Err(fault) }
+        const fresh = got.Clone()
+        self.SetDoc(fresh.Clone())
+        self.SetEngineBytes(data.Copy())
+        self.Texts().Clear()
+        self.Touched().Clear()
+        self.SetDisplayDoc(poppler.NilDocument())
+        self.SetDisplayReady(false)
+        self.SetupPages()
+        self.SetModified(true)
+        self.EmitReloaded()
+        .Ok(true)
+    }
+
+    fn Apply(self, engine pdfengine.Document, options pdfengine.SaveOptions) Result<bool, values.Fault> {
+        var opts = pdfengine.NoSaveOptions()
+        if !options.IsNull() {
+            opts = options.Clone()
+        } else {
+            opts = pdfengine.NewSaveOptions()
+            opts.SetMode(pdfengine.SaveMode.Incremental)
+        }
+        const got = engine.Save(opts) else fault { return .Err(fault) }
+        const done = self.ReplaceBytes(got, .None) else fault { return .Err(fault) }
+        discard done
+        .Ok(true)
+    }
+
+    fn FlushTouched(self) void {
+        for index in self.Touched().Keys().Items() {
+            const surface = drawing.NewPicture(1, 1)
+            const cr = surface.Canvas()
+            cr.Scale(1.0 / numeric.Max(1.0, self.Widths().At(index)), 1.0 / numeric.Max(1.0, self.Heights().At(index)))
+            self.Pages().At(index).RenderTo(cr)
+        }
+    }
+
+    fn Save(self, target platform.File) Result<bool, values.Fault> {
+        self.FlushTouched()
+        const parent = target.GetParent()
+        const name = "." + cells.Or(target.GetBasename(), "document") + "." + cells.Substring(values.NewUuid(), 0, 8) + ".tmp"
+        const tmp = parent.GetChild(name) if !parent.IsNull() else platform.FileForPath(name)
+        var failure Option<values.Fault> = .None
+        while true {
+            if self.Touched().Size() == 0 && !self.EngineBytes().IsNull() {
+                const done = values.WriteFile(cells.OrEmpty(tmp.GetPath()), self.EngineBytes()) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                discard done
+            } else {
+                const done = self.Doc().Save(tmp.GetUri()) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                discard done
+            }
+            if target.QueryExists() {
+                var failure2 Option<values.Fault> = .None
+                while true {
+                    const got = platform.QueryInfo(target, true) else fault {
+                        failure2 = .Some(fault)
+                        break
+                    }
+                    const info = got.Clone()
+                    if info.HasAttribute("unix::mode") {
+                        const got2 = platform.SetUnixMode(tmp, info.GetAttributeUint32("unix::mode") & 4095) else fault {
+                            failure2 = .Some(fault)
+                            break
+                        }
+                    }
+                    break
+                }
+            }
+            const moved = platform.RenameOver(cells.OrEmpty(tmp.GetPath()), cells.OrEmpty(target.GetPath())) else fault {
+                failure = .Some(values.NewFault("GLib.IOError.FAILED", "The document could not be replaced: " + fault.Message))
+                break
+            }
+            discard moved
+            break
+        }
+        match failure {
+            Some(e): {
+                var failure2 Option<values.Fault> = .None
+                while true {
+                    const got = tmp.Delete() else fault {
+                        failure2 = .Some(fault)
+                        break
+                    }
+                    break
+                }
+                return .Err(e.Clone())
+            }
+            None: {}
+        }
+        self.SetFile(target.Clone())
+        if self.Touched().Size() > 0 {
+            self.SetEngineBytes(values.NoOctets())
+        }
+        self.Touched().Clear()
+        self.SetModified(false)
+        self.EmitSaved()
+        .Ok(true)
+    }
+}
+
+fn NoReaderDocument() ReaderDocument { ReaderDocument { cell = cells.NullCell<readerDocumentData>() } }
+
+fn readerDocumentFields() readerDocumentData {
+
+    readerDocumentData {
+        engineBytes = values.NoOctets()
+        pages = cells.NullList<poppler.Page>()
+        widths = cells.NullList<f64>()
+        heights = cells.NullList<f64>()
+        rotations = cells.NullList<i32>()
+        texts = cells.IntMap<String>(fn(value String) String { strings.Copy(value) })
+        touched = cells.IntSet()
+        displayDoc = poppler.NilDocument()
+        displayReady = false
+        doc = poppler.NilDocument()
+        file = platform.NoFile()
+        nPages = 0
+        modified = false
+        password = .None
+        pageChangedEvent = cells.NewSignal<i32>()
+        reloadedEvent = cells.NewSignal<bool>()
+        savedEvent = cells.NewSignal<bool>()
+        noticeEvent = cells.NewSignal<String>()
+    }
+}
+
+fn freshReaderDocument() ReaderDocument {
+
+    ReaderDocument { cell = cells.NewCell(readerDocumentFields()) }
+}
+
+fn NewReaderDocument(file platform.File, password Option<String>) Result<ReaderDocument, values.Fault> {
+    const made = freshReaderDocument()
+    made.SetFile(file.Clone())
+    made.SetPassword(cells.CopyOption(password))
+    const got = poppler.OpenUri(file.GetUri(), password) else fault { return .Err(fault) }
+    made.SetDoc(got.Clone())
+    made.SetupPages()
+    .Ok(made)
+}
+
+fn NewReaderDocumentFromBytes(file platform.File, data values.Octets) Result<ReaderDocument, values.Fault> {
+    const made = freshReaderDocument()
+    made.SetFile(file.Clone())
+    const got = poppler.OpenOctets(data.Copy(), .None) else fault { return .Err(fault) }
+    made.SetDoc(got.Clone())
+    made.SetEngineBytes(data.Copy())
+    made.SetupPages()
+    .Ok(made)
+}

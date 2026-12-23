@@ -1,0 +1,564 @@
+package reader
+
+import sinty.cells
+import sinty.drawing
+import sinty.numeric
+import sinty.platform
+import sinty.poppler
+import sinty.values
+import sit.gio
+import std.format
+import std.text as strings
+
+@threadlocal
+var samplePathKept String = ""
+
+fn SamplePath() String { samplePathKept.With(fn(value String) String { strings.Copy(value) }) }
+
+fn SetSamplePath(fresh String) void {
+    samplePathKept.Edit(fn(&value String) void capture(fresh) { value = strings.Copy(fresh) })
+}
+
+fn MakeSample(path String) void {
+    const surface = drawing.NewPdfPicture(path, 595.0, 842.0)
+    const cr = surface.Canvas()
+    unported("tests_reader_test:8", "call Cairo.Context.select_font_face on Cairo.Context")
+    cr.SetFontSize(18.0)
+    cr.MoveTo(72.0, 100.0)
+    cr.ShowText("The quick brown fox jumps")
+    cr.MoveTo(72.0, 130.0)
+    cr.ShowText("over the lazy dog today")
+    cr.ShowPage()
+    cr.MoveTo(72.0, 100.0)
+    cr.ShowText("Second page text")
+    cr.ShowPage()
+    surface.Surface().Finish()
+}
+
+fn OpenSample() ReaderDocument {
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = NewReaderDocument(platform.FileForPath(SamplePath()), .None) else fault {
+            failure = .Some(fault)
+            break
+        }
+        return got.Clone()
+    }
+    match failure {
+        Some(e): {
+            panic("open: " + e.Message)
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn TestQuadDirections() void {
+    const items = cells.NewList<poppler.Rectangle>(fn(value poppler.Rectangle) poppler.Rectangle { value }, fn(left poppler.Rectangle, right poppler.Rectangle) bool { false })
+    items.Add(GeometryRect(10.0, 10.0, 20.0, 30.0))
+    items.Add(GeometryRect(20.0, 10.0, 30.0, 30.0))
+    const ltr = items.Clone()
+    var q = GeometryQuadFor(ltr, 0, 1, 100.0)
+    values.Assert(q.P1.X == 10.0 && q.P1.Y == 90.0 && q.P2.X == 30.0 && q.P4.Y == 70.0)
+    const items2 = cells.NewList<poppler.Rectangle>(fn(value poppler.Rectangle) poppler.Rectangle { value }, fn(left poppler.Rectangle, right poppler.Rectangle) bool { false })
+    items2.Add(GeometryRect(10.0, 10.0, 30.0, 20.0))
+    items2.Add(GeometryRect(10.0, 20.0, 30.0, 30.0))
+    const down = items2.Clone()
+    q = GeometryQuadFor(down, 0, 1, 100.0)
+    values.Assert(q.P1.X == 30.0 && q.P1.Y == 90.0 && q.P2.Y == 70.0 && q.P3.X == 10.0)
+    const items3 = cells.NewList<poppler.Rectangle>(fn(value poppler.Rectangle) poppler.Rectangle { value }, fn(left poppler.Rectangle, right poppler.Rectangle) bool { false })
+    items3.Add(GeometryRect(20.0, 10.0, 30.0, 30.0))
+    items3.Add(GeometryRect(10.0, 10.0, 20.0, 30.0))
+    const rtl = items3.Clone()
+    q = GeometryQuadFor(rtl, 0, 1, 100.0)
+    values.Assert(q.P1.X == 30.0 && q.P1.Y == 70.0 && q.P2.X == 10.0)
+}
+
+fn TestLineGrouping() void {
+    const items = cells.NewList<poppler.Rectangle>(fn(value poppler.Rectangle) poppler.Rectangle { value }, fn(left poppler.Rectangle, right poppler.Rectangle) bool { false })
+    items.Add(GeometryRect(10.0, 10.0, 20.0, 30.0))
+    items.Add(GeometryRect(20.0, 10.0, 30.0, 30.0))
+    items.Add(GeometryRect(30.0, 11.0, 40.0, 29.0))
+    items.Add(GeometryRect(10.0, 40.0, 20.0, 60.0))
+    items.Add(GeometryRect(20.0, 40.0, 30.0, 60.0))
+    const glyphs = items.Clone()
+    const starts = GeometryLineBreaks(glyphs)
+    values.Assert(starts.Size() == 2 && starts.At(0) == 0 && starts.At(1) == 3)
+    var bounds = poppler.NoRectangle()
+    const quads = GeometryQuads(glyphs, 100.0, &bounds, cells.NullList<i32>())
+    values.Assert(quads.Size() == 2)
+    values.Assert(bounds.X1 == 10.0 && bounds.X2 == 40.0 && bounds.Y1 == 40.0 && bounds.Y2 == 90.0)
+}
+
+fn TestLeadingSpaceLines() void {
+    const items = cells.NewList<poppler.Rectangle>(fn(value poppler.Rectangle) poppler.Rectangle { value }, fn(left poppler.Rectangle, right poppler.Rectangle) bool { false })
+    items.Add(GeometryRect(154.728, 80.758, 159.408, 105.274))
+    items.Add(GeometryRect(159.408, 80.758, 170.568, 105.274))
+    items.Add(GeometryRect(170.568, 80.758, 178.218, 105.274))
+    items.Add(GeometryRect(72.0, 110.758, 82.962, 135.274))
+    items.Add(GeometryRect(82.962, 110.758, 92.43, 135.274))
+    const glyphs = items.Clone()
+    const starts = GeometryLineBreaks(glyphs)
+    values.Assert(starts.Size() == 2 && starts.At(0) == 0 && starts.At(1) == 3)
+    var bounds = poppler.NoRectangle()
+    const quads = GeometryQuads(glyphs, 842.0, &bounds, cells.NullList<i32>())
+    values.Assert(quads.Size() == 2)
+    values.Assert(quads.At(0).P1.X == 154.728 && quads.At(0).P2.X == 178.218)
+    values.Assert(quads.At(1).P1.X == 72.0 && quads.At(1).P2.X == 92.43)
+}
+
+fn TestNarrowGlyphLines() void {
+    const items = cells.NewList<poppler.Rectangle>(fn(value poppler.Rectangle) poppler.Rectangle { value }, fn(left poppler.Rectangle, right poppler.Rectangle) bool { false })
+    items.Add(GeometryRect(10.0, 10.0, 11.0, 30.0))
+    items.Add(GeometryRect(11.0, 10.0, 21.0, 30.0))
+    items.Add(GeometryRect(10.0, 40.0, 11.0, 60.0))
+    items.Add(GeometryRect(11.0, 40.0, 21.0, 60.0))
+    const glyphs = items.Clone()
+    const starts = GeometryLineBreaks(glyphs)
+    values.Assert(starts.Size() == 2 && starts.At(0) == 0 && starts.At(1) == 2)
+    var bounds = poppler.NoRectangle()
+    const quads = GeometryQuads(glyphs, 100.0, &bounds, cells.NullList<i32>())
+    values.Assert(quads.Size() == 2)
+    values.Assert(bounds.X1 == 10.0 && bounds.X2 == 21.0 && bounds.Y1 == 40.0 && bounds.Y2 == 90.0)
+}
+
+fn TestVerticalLines() void {
+    const items = cells.NewList<poppler.Rectangle>(fn(value poppler.Rectangle) poppler.Rectangle { value }, fn(left poppler.Rectangle, right poppler.Rectangle) bool { false })
+    items.Add(GeometryRect(10.0, 10.0, 30.0, 14.0))
+    items.Add(GeometryRect(10.0, 14.0, 30.0, 18.0))
+    items.Add(GeometryRect(40.0, 10.0, 60.0, 14.0))
+    items.Add(GeometryRect(40.0, 14.0, 60.0, 18.0))
+    const wide = items.Clone()
+    var starts = GeometryLineBreaks(wide)
+    values.Assert(starts.Size() == 2 && starts.At(0) == 0 && starts.At(1) == 2)
+    var bounds = poppler.NoRectangle()
+    var quads = GeometryQuads(wide, 100.0, &bounds, cells.NullList<i32>())
+    values.Assert(quads.Size() == 2)
+    values.Assert(quads.At(0).P1.X == 30.0 && quads.At(0).P1.Y == 90.0 && quads.At(0).P2.Y == 82.0)
+    const items2 = cells.NewList<poppler.Rectangle>(fn(value poppler.Rectangle) poppler.Rectangle { value }, fn(left poppler.Rectangle, right poppler.Rectangle) bool { false })
+    items2.Add(GeometryRect(10.0, 40.0, 12.0, 60.0))
+    items2.Add(GeometryRect(10.0, 20.0, 12.0, 40.0))
+    items2.Add(GeometryRect(40.0, 40.0, 42.0, 60.0))
+    items2.Add(GeometryRect(40.0, 20.0, 42.0, 40.0))
+    const narrow = items2.Clone()
+    starts = GeometryLineBreaks(narrow)
+    values.Assert(starts.Size() == 2 && starts.At(0) == 0 && starts.At(1) == 2)
+    quads = GeometryQuads(narrow, 100.0, &bounds, cells.NullList<i32>())
+    values.Assert(quads.Size() == 2)
+    values.Assert(quads.At(0).P1.X == 10.0 && quads.At(0).P1.Y == 40.0 && quads.At(0).P2.Y == 80.0)
+}
+
+fn TestSingletonAndVerticalSave() void {
+    const path = values.JoinPath([values.TemporaryDirectory(), "reader-line-orientation.pdf"])
+    const surface = drawing.NewPdfPicture(path, 300.0, 300.0)
+    const cr = surface.Canvas()
+    unported("tests_reader_test:110", "call Cairo.Context.select_font_face on Cairo.Context")
+    cr.SetFontSize(18.0)
+    cr.MoveTo(72.0, 100.0)
+    cr.ShowText("A")
+    cr.MoveTo(72.0, 130.0)
+    cr.ShowText("B")
+    cr.ShowPage()
+    cr.Save()
+    cr.Translate(150.0, 72.0)
+    cr.Rotate(numeric.Pi() / 2.0)
+    cr.MoveTo(0.0, 0.0)
+    cr.ShowText("AB")
+    cr.Restore()
+    cr.ShowPage()
+    surface.Surface().Finish()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = NewReaderDocument(platform.FileForPath(path), .None) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const doc = got.Clone()
+        const area = GeometryRect(0.0, 0.0, 300.0, 300.0)
+        values.Assert(cells.Strip(AnnotationsSelectedText(doc, 0, area, poppler.SelectionStyle.Glyph)) == "A\nB")
+        const lineStarts = cells.Ints()
+        var glyphs = AnnotationsSelectedGlyphs(doc, 0, area, poppler.SelectionStyle.Glyph, lineStarts)
+        values.Assert(glyphs.Size() == 2)
+        values.Assert(lineStarts.Size() == 2 && lineStarts.At(0) == 0 && lineStarts.At(1) == 1)
+        var annot = AnnotationsMarkup(doc, 0, glyphs, MarkupKind.Underline, "#e01b24", 1.0, "Tester", lineStarts)
+        values.Assert(annot.Quadrilaterals().Size() == 2)
+        values.Assert(cells.Strip(AnnotationsSelectedText(doc, 1, area, poppler.SelectionStyle.Glyph)) == "AB")
+        glyphs = AnnotationsSelectedGlyphs(doc, 1, area, poppler.SelectionStyle.Glyph, lineStarts)
+        values.Assert(glyphs.Size() == 2)
+        values.Assert(lineStarts.Size() == 1 && lineStarts.At(0) == 0)
+        annot = AnnotationsMarkup(doc, 1, glyphs, MarkupKind.Underline, "#e01b24", 1.0, "Tester", lineStarts)
+        const quads = annot.Quadrilaterals()
+        values.Assert(quads.Size() == 1)
+        values.Assert(quads.At(0).P1.X == quads.At(0).P2.X && quads.At(0).P1.Y > quads.At(0).P2.Y)
+        const done = doc.Save(platform.FileForPath(path)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        const got2 = NewReaderDocument(platform.FileForPath(path), .None) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const reopened = got2.Clone()
+        for page in range(0, 2, 1) {
+            var count = 0
+            for mapping in reopened.Page(page).GetAnnotMapping().Items() {
+                const annot2 = mapping.Annot.Clone()
+                const underline = if annot2.IsTextMarkup() { annot2.Clone() } else { poppler.NilAnnot() }
+                if underline.IsNull() continue
+                values.Assert(underline.Quadrilaterals().Size() == (2 if page == 0 else 1))
+                count += 1
+            }
+            values.Assert(count == 1)
+        }
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("line orientation: " + e.Message)
+        }
+        None: {}
+    }
+}
+
+fn TestUnrotateAndColor() void {
+    var x = 10.0
+    var y = 20.0
+    GeometryUnrotate(90, 595.0, 842.0, &x, &y)
+    values.Assert(x == 822.0 && y == 10.0)
+    x = 10.0
+    y = 20.0
+    GeometryUnrotate(270, 595.0, 842.0, &x, &y)
+    values.Assert(x == 20.0 && y == 585.0)
+    const c = GeometryColor("#f5c211")
+    values.Assert(GeometryHex(c) == "#f5c211")
+    values.Assert(GeometryHex(GeometryColor("#abc")) == "#aabbcc")
+    values.Assert(GeometryHex(GeometryColor("garbage")) == "#f5c211")
+}
+
+fn TestMarkupAndSave() void {
+    const doc = OpenSample()
+    const lineStarts = cells.Ints()
+    const oneLine = AnnotationsSelectedGlyphs(doc, 0, GeometryRect(70.0, 80.0, 200.0, 104.0), poppler.SelectionStyle.Glyph, lineStarts)
+    values.Assert(oneLine.Size() >= 5)
+    const hl = AnnotationsMarkup(doc, 0, oneLine, MarkupKind.Highlight, "#f5c211", 0.45, "Tester", lineStarts)
+    values.Assert(!hl.IsNull())
+    values.Assert(hl.Quadrilaterals().Size() == 1)
+    const twoLines = AnnotationsSelectedGlyphs(doc, 0, GeometryRect(150.0, 85.0, 150.0, 125.0), poppler.SelectionStyle.Glyph, lineStarts)
+    const ul = AnnotationsMarkup(doc, 0, twoLines, MarkupKind.Underline, "#e01b24", 1.0, "Tester", lineStarts)
+    values.Assert(ul.Quadrilaterals().Size() == 2)
+    discard AnnotationsNote(doc, 0, 400.0, 200.0, "Remember this", "#f5c211", "Tester")
+    discard AnnotationsTextBox(doc, 1, GeometryRect(72.0, 200.0, 300.0, 230.0), "Typed text", "#241f31", 12.0, "Tester")
+    const strokes = cells.Handles<cells.List<f64>>()
+    const stroke = cells.Reals()
+    for i in range(0, 20, 1) {
+        stroke.Add(f64.From(100 + i * 5))
+        stroke.Add(300.0 + numeric.Sin(f64.From(i) / 3.0) * 20.0)
+    }
+    strokes.Add(stroke.Clone())
+    const ink = AnnotationsInk(doc, 0, strokes, "#1c71d8", 2.0, 1.0, false, "Tester")
+    values.Assert(!ink.IsNull() == AnnotationsInkSupported())
+    const image = drawing.NewPicture(300, 120)
+    const cr = image.Canvas()
+    cr.SetSourceRgba(0.0, 0.0, 0.0, 1.0)
+    cr.SetLineWidth(6.0)
+    cr.MoveTo(20.0, 90.0)
+    cr.CurveTo(80.0, 0.0, 160.0, 140.0, 280.0, 40.0)
+    cr.Stroke()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = AnnotationsStamp(doc, 0, GeometryRect(350.0, 600.0, 500.0, 660.0), image, "Tester") else fault {
+            failure = .Some(fault)
+            break
+        }
+        const st = got.Clone()
+        const done = AnnotationsMoveStamp(doc, 0, st, image, GeometryRect(360.0, 610.0, 510.0, 670.0)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("stamp: " + e.Message)
+        }
+        None: {}
+    }
+    values.Assert(doc.Modified())
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const done = doc.Save(platform.FileForPath(SamplePath())) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+    match failure2 {
+        Some(e): {
+            panic("save: " + e.Message)
+        }
+        None: {}
+    }
+    values.Assert(!doc.Modified())
+    var bytes = values.NoOctets()
+    var failure3 Option<values.Fault> = .None
+    while true {
+        const got = values.ReadFile(SamplePath()) else fault {
+            failure3 = .Some(fault)
+            break
+        }
+        bytes = got.Clone()
+        break
+    }
+    match failure3 {
+        Some(e): {
+            panic("read: " + e.Message)
+        }
+        None: {}
+    }
+    values.Assert(bytes.Size() > 1000)
+    const reopened = OpenSample()
+    var highlight = 0
+    var underline = 0
+    var text = 0
+    var freeText = 0
+    var stamps = 0
+    var inks = 0
+    var p = 0
+    while p < reopened.NPages() {
+        for m in reopened.Annotations(p).Items() {
+            const subject = m.Annot.Type()
+            if subject == poppler.AnnotType.Highlight {
+                highlight += 1
+                values.Assert(GeometryHex(m.Annot.Color()) == "#f5c211")
+            }
+            if subject == poppler.AnnotType.Underline {
+                underline += 1
+            }
+            if subject == poppler.AnnotType.Text {
+                text += 1
+                values.Assert(cells.IsText(m.Annot.Contents(), "Remember this"))
+            }
+            if subject == poppler.AnnotType.FreeText {
+                freeText += 1
+            }
+            if subject == poppler.AnnotType.Stamp {
+                stamps += 1
+            }
+            if subject == poppler.AnnotType.Ink {
+                inks += 1
+            }
+        }
+        p += 1
+    }
+    values.Assert(highlight == 1 && underline == 1 && text == 1 && freeText == 1 && stamps == 1)
+    values.Assert(inks == (1 if AnnotationsInkSupported() else 0))
+    const raw = bytes.Text()
+    var stampAt = -1
+    var i = 0
+    while i + 12 < bytes.Size() {
+        if values.CompareBytes(bytes, i, values.OctetsOfText("/Subtype /Stamp"), 0, 15) == 0 || values.CompareBytes(bytes, i, values.OctetsOfText("/Subtype/Stamp"), 0, 14) == 0 {
+            stampAt = i
+            break
+        }
+        i += 1
+    }
+    values.Assert(stampAt >= 0)
+    values.Assert(!false)
+    const again = OpenSample()
+    discard AnnotationsNote(again, 1, 100.0, 100.0, "Second save", "#33d17a", "")
+    var failure4 Option<values.Fault> = .None
+    while true {
+        const done = again.Save(platform.FileForPath(SamplePath())) else fault {
+            failure4 = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+    match failure4 {
+        Some(e): {
+            panic("second save: " + e.Message)
+        }
+        None: {}
+    }
+    const finalDoc = OpenSample()
+    values.Assert(finalDoc.Annotations(1).Size() == 2)
+}
+
+fn TestOverwriteKeepsMode() void {
+    const path = SamplePath() + ".mode.pdf"
+    MakeSample(path)
+    discard gio.Chmod(path, 416)
+    var doc = NoReaderDocument()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = NewReaderDocument(platform.FileForPath(path), .None) else fault {
+            failure = .Some(fault)
+            break
+        }
+        doc = got.Clone()
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("open: " + e.Message)
+        }
+        None: {}
+    }
+    values.Assert(doc.CanOverwrite())
+    discard AnnotationsNote(doc, 0, 100.0, 100.0, "Mode", "#f5c211", "")
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const done = doc.Save(doc.File()) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+    match failure2 {
+        Some(e): {
+            panic("save: " + e.Message)
+        }
+        None: {}
+    }
+    var st = unported("", "no empty value for Posix.Stat")
+    values.Assert(unported("tests_reader_test:272", "function Posix.stat") == 0)
+    values.Assert(unported("tests_reader_test:273", "operator & on Posix.mode_t and int").Same(416))
+    discard gio.Chmod(path, 288)
+    values.Assert(!doc.CanOverwrite())
+    discard gio.Chmod(path, 416)
+    discard values.RemoveFile(path)
+}
+
+fn TestStampKeepsAppearance() void {
+    const doc = OpenSample()
+    const image = drawing.NewPicture(200, 80)
+    const cr = image.Canvas()
+    cr.SetSourceRgba(0.0, 0.0, 0.0, 1.0)
+    cr.Rectangle(10.0, 10.0, 180.0, 60.0)
+    cr.Fill()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = AnnotationsStamp(doc, 0, GeometryRect(100.0, 700.0, 250.0, 760.0), image, "") else fault {
+            failure = .Some(fault)
+            break
+        }
+        const done = doc.Save(platform.FileForPath(SamplePath())) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("stamp save: " + e.Message)
+        }
+        None: {}
+    }
+    const reopened = OpenSample()
+    const render = drawing.NewPicture(595, 842)
+    const rcr = render.Canvas()
+    rcr.SetSourceRgb(1.0, 1.0, 1.0)
+    rcr.Paint()
+    unported("tests_reader_test:298", "call Poppler.Page.render on Poppler.Page")
+    const data = unported("tests_reader_test:300", "call Cairo.ImageSurface.get_data on Cairo.ImageSurface")
+    const stride = unported("tests_reader_test:301", "call Cairo.ImageSurface.get_stride on Cairo.ImageSurface")
+    var dark = 0
+    for y in range(710, 750, 1) {
+        for x in range(110, 240, 1) {
+            const b = data.At(y * stride + x * 4)
+            if i32.From(b) < 60 {
+                dark += 1
+            }
+        }
+    }
+    values.Assert(dark > 2000)
+}
+
+fn ZeroAreaPdf() values.Octets {
+    const content = "q 1 0 0 -1 0 200 cm /CSp cs 0.75 0 0 scn 20 50 160 0 re\nf\n100 20 0 160 re f Q"
+    const sb = cells.NewWriterWith("%PDF-1.4\n")
+    var offsets = cells.Ints()
+    const objs = cells.TextsOf(["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R /Resources << /ColorSpace << /CSp /DeviceRGB >> >> >>", "<< /Length " + format.I32(cells.Length(content) + 1) + " >>\nstream\n" + content + "\nendstream"])
+    for i in range(0, objs.Size(), 1) {
+        offsets.Add(sb.Len())
+        sb.Append(format.I32(i + 1) + " 0 obj\n" + objs.At(i) + "\nendobj\n")
+    }
+    const xref = sb.Len()
+    sb.Append("xref\n0 " + format.I32(objs.Size() + 1) + "\n0000000000 65535 f \n")
+    for o in offsets.Items() {
+        sb.Append(values.PadZero(format.I32(o), 10) + " 00000 n \n")
+    }
+    sb.Append("trailer\n<< /Size " + format.I32(objs.Size() + 1) + " /Root 1 0 R >>\nstartxref\n" + format.I32(xref) + "\n%%EOF\n")
+    return values.OctetsOfText(sb.Text())
+}
+
+fn DarkestOnLine(data values.Octets) i32 {
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = poppler.OpenOctets(data.Copy(), .None) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const doc = got.Clone()
+        const page = doc.GetPage(0)
+        const surface = drawing.NewPicture(200, 200)
+        const cr = surface.Canvas()
+        cr.SetSourceRgb(1.0, 1.0, 1.0)
+        cr.Paint()
+        unported("tests_reader_test:341", "call Poppler.Page.render on Poppler.Page")
+        const px = unported("tests_reader_test:343", "call Cairo.ImageSurface.get_data on Cairo.ImageSurface")
+        const stride = unported("tests_reader_test:344", "call Cairo.ImageSurface.get_stride on Cairo.ImageSurface")
+        var darkest = 255
+        for y in range(148, 152 + 1, 1) {
+            for x in range(40, 160, 10) {
+                const green = i32.From(px.At(y * stride + x * 4 + 1))
+                darkest = numeric.MinInt(darkest, green)
+            }
+        }
+        return darkest
+    }
+    match failure {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn TestZeroAreaBorders() void {
+    const original = ZeroAreaPdf()
+    values.Assert(DarkestOnLine(original) > 200)
+    const fixedData = HairlineFixApply(original, .None)
+    values.Assert(!fixedData.IsNull())
+    values.Assert(DarkestOnLine(fixedData) < 120)
+    const plain = values.OctetsOfText("0 0 10 10 re f (re f) Tj")
+    values.Assert(HairlineFixRewrite(plain).IsNull())
+}
+
+fn Main(args cells.List<String>) i32 {
+    var args2 = args.Clone()
+    unported("tests_reader_test:369", "function GLib.Test.init")
+    SetSamplePath(values.JoinPath([values.TemporaryDirectory(), "reader-test-" + cells.Substring(values.NewUuid(), 0, 8) + ".pdf"]))
+    MakeSample(SamplePath())
+    unported("tests_reader_test:372", "function GLib.Test.add_func")
+    unported("tests_reader_test:373", "function GLib.Test.add_func")
+    unported("tests_reader_test:374", "function GLib.Test.add_func")
+    unported("tests_reader_test:375", "function GLib.Test.add_func")
+    unported("tests_reader_test:376", "function GLib.Test.add_func")
+    unported("tests_reader_test:377", "function GLib.Test.add_func")
+    unported("tests_reader_test:378", "function GLib.Test.add_func")
+    unported("tests_reader_test:379", "function GLib.Test.add_func")
+    unported("tests_reader_test:380", "function GLib.Test.add_func")
+    unported("tests_reader_test:381", "function GLib.Test.add_func")
+    unported("tests_reader_test:382", "function GLib.Test.add_func")
+    const result = unported("tests_reader_test:383", "function GLib.Test.run")
+    discard values.RemoveFile(SamplePath())
+    return result
+}

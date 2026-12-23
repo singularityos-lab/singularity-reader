@@ -1,0 +1,129 @@
+package reader
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.pdfengine
+import sinty.values
+import std.text as strings
+
+struct certEncryptionData {
+    made bool
+}
+
+struct CertEncryption implements cells.Handle<CertEncryption> {
+    cell cells.Cell<certEncryptionData>
+
+    fn Clone(self) CertEncryption { CertEncryption { cell = self.cell.Clone() } }
+
+    fn Same(self, other CertEncryption) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoCertEncryption() CertEncryption { CertEncryption { cell = cells.NullCell<certEncryptionData>() } }
+
+fn certEncryptionFields() certEncryptionData {
+
+    certEncryptionData {
+        made = true
+    }
+}
+
+fn freshCertEncryption() CertEncryption {
+
+    CertEncryption { cell = cells.NewCell(certEncryptionFields()) }
+}
+
+fn NewCertEncryption() CertEncryption {
+    const made = freshCertEncryption()
+    made
+}
+
+@threadlocal
+var certEncryptionUnlockPathKept Option<String> = .None
+
+fn CertEncryptionUnlockPath() Option<String> { certEncryptionUnlockPathKept.With(fn(value Option<String>) Option<String> { cells.CopyOption(value) }) }
+
+fn SetCertEncryptionUnlockPath(fresh Option<String>) void {
+    certEncryptionUnlockPathKept.Edit(fn(&value Option<String>) void capture(fresh) { value = cells.CopyOption(fresh) })
+}
+
+@threadlocal
+var certEncryptionUnlockPasswordKept Option<String> = .None
+
+fn CertEncryptionUnlockPassword() Option<String> { certEncryptionUnlockPasswordKept.With(fn(value Option<String>) Option<String> { cells.CopyOption(value) }) }
+
+fn SetCertEncryptionUnlockPassword(fresh Option<String>) void {
+    certEncryptionUnlockPasswordKept.Edit(fn(&value Option<String>) void capture(fresh) { value = cells.CopyOption(fresh) })
+}
+
+fn CertEncryptionEncryptFor(doc pdfengine.Document, certPaths cells.List<String>, permissions i32) Result<values.Octets, values.Fault> {
+    if certPaths.Size() == 0 {
+        return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", i18n.Tr("Add at least one certificate")))
+    }
+    const content = values.NewOctets(24)
+    const seed = pdfengine.CryptoRandomBytes(20)
+    for i in range(0, 20, 1) {
+        content.Set(i, seed.At(i))
+    }
+    const p = values.UintOfI32(pdfengine.PermissionsToP(permissions))
+    content.Set(20, values.ByteOfU32(p >> 24))
+    content.Set(21, values.ByteOfU32(p >> 16))
+    content.Set(22, values.ByteOfU32(p >> 8))
+    content.Set(23, values.ByteOfU32(p))
+    const envelopes = cells.Handles<values.Octets>()
+    for path in certPaths.Items() {
+        const env = unported("signing_cert_encryption:19", "function Singularity.Apps.Reader.SigningNative.envelope_encrypt")
+        if env.IsNull() {
+            return .Err(values.NewFault("GLib.IOError.FAILED", i18n.Fill1(i18n.Tr("Couldn't use the certificate %s"), values.BaseName(path))))
+        }
+        envelopes.Add(env.Clone())
+    }
+    const opts = pdfengine.NewSaveOptions()
+    opts.SetMode(pdfengine.SaveMode.Full)
+    opts.SetNewSecurity(pdfengine.SecurityHandlerCreatePubsec(seed, envelopes, permissions))
+    const got = doc.Save(opts) else fault { return .Err(fault) }
+    return .Ok(got.Clone())
+}
+
+fn CertEncryptionInstallUnlocker(p12Path String, password String) void {
+    SetCertEncryptionUnlockPath(.Some(strings.Copy(p12Path)))
+    SetCertEncryptionUnlockPassword(.Some(strings.Copy(password)))
+    SetPdfengine.SecurityHandlerPubsecUnlocker(pdfengine.NewPubSecUnlock(fn(recipients cells.List<values.Octets>) values.Octets {
+        if CertEncryptionUnlockPath().IsNone() {
+            return .Err(values.NewFault("GLib.IOError.PERMISSION_DENIED", i18n.Tr("No certificate was chosen")))
+        }
+        const key = unported("signing_cert_encryption:34", "function Singularity.Apps.Reader.SigningNative.SignKey.pkcs12")
+        var last = values.NoFault()
+        for r in recipients.Items() {
+            var failure Option<values.Fault> = .None
+            while true {
+                const content = unported("signing_cert_encryption:38", "function Singularity.Apps.Reader.SigningNative.envelope_decrypt")
+                if !content.IsNull() return content.Copy()
+                break
+            }
+            match failure {
+                Some(e): {
+                    last = e.Clone()
+                }
+                None: {}
+            }
+        }
+        return .Err(values.NewFault("GLib.IOError.PERMISSION_DENIED", strings.Copy(last.Message) if !last.IsNull() else i18n.Tr("This certificate cannot open the document")))
+    }))
+}
+
+fn CertEncryptionRemoveUnlocker() void {
+    SetCertEncryptionUnlockPath(.None)
+    SetCertEncryptionUnlockPassword(.None)
+    SetPdfengine.SecurityHandlerPubsecUnlocker(pdfengine.NoPubSecUnlock())
+}
+
+fn CertEncryptionNeedsCertificate(data values.Octets) bool {
+    const tail = numeric.MaxInt(0, data.Size() - 65536)
+    if pdfengine.LexerFind(data, "Adobe.PubSec", tail, -1) >= 0 return true
+    return pdfengine.LexerFind(data, "Adobe.PubSec", 0, -1) >= 0
+}

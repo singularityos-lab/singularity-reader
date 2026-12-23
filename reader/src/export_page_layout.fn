@@ -1,0 +1,688 @@
+package reader
+
+import sinty.cells
+import sinty.numeric
+import sinty.poppler
+import sinty.values
+import std.text as strings
+
+enum BlockKind {
+    Paragraph
+    Heading1
+    Heading2
+    Table
+    Image
+}
+
+methods BlockKind {
+    fn Value(self) i32 {
+        match self {
+            Paragraph: 0
+            Heading1: 1
+            Heading2: 2
+            Table: 3
+            Image: 4
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn BlockKindOf(value i32) BlockKind {
+    if value == 1 return BlockKind.Heading1
+    if value == 2 return BlockKind.Heading2
+    if value == 3 return BlockKind.Table
+    if value == 4 return BlockKind.Image
+    BlockKind.Paragraph
+}
+
+struct layoutWordData {
+    text String
+    x1 f64
+    y1 f64
+    x2 f64
+    y2 f64
+    size f64
+    bold bool
+    italic bool
+    color String
+}
+
+struct LayoutWord implements cells.Handle<LayoutWord> {
+    cell cells.Cell<layoutWordData>
+
+    fn Clone(self) LayoutWord { LayoutWord { cell = self.cell.Clone() } }
+
+    fn Same(self, other LayoutWord) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Text(self) String { cells.Read(self.cell, fn(data layoutWordData) String { strings.Copy(data.text) }) }
+
+    fn SetText(self, value String) void { self.cell.Edit(fn(&data layoutWordData) void capture(value) { data.text = strings.Copy(value) }) }
+
+    fn X1(self) f64 { cells.Read(self.cell, fn(data layoutWordData) f64 { data.x1 }) }
+
+    fn SetX1(self, value f64) void { self.cell.Edit(fn(&data layoutWordData) void capture(value) { data.x1 = value }) }
+
+    fn Y1(self) f64 { cells.Read(self.cell, fn(data layoutWordData) f64 { data.y1 }) }
+
+    fn SetY1(self, value f64) void { self.cell.Edit(fn(&data layoutWordData) void capture(value) { data.y1 = value }) }
+
+    fn X2(self) f64 { cells.Read(self.cell, fn(data layoutWordData) f64 { data.x2 }) }
+
+    fn SetX2(self, value f64) void { self.cell.Edit(fn(&data layoutWordData) void capture(value) { data.x2 = value }) }
+
+    fn Y2(self) f64 { cells.Read(self.cell, fn(data layoutWordData) f64 { data.y2 }) }
+
+    fn SetY2(self, value f64) void { self.cell.Edit(fn(&data layoutWordData) void capture(value) { data.y2 = value }) }
+
+    fn Size(self) f64 { cells.Read(self.cell, fn(data layoutWordData) f64 { data.size }) }
+
+    fn SetSize(self, value f64) void { self.cell.Edit(fn(&data layoutWordData) void capture(value) { data.size = value }) }
+
+    fn Bold(self) bool { cells.Read(self.cell, fn(data layoutWordData) bool { data.bold }) }
+
+    fn SetBold(self, value bool) void { self.cell.Edit(fn(&data layoutWordData) void capture(value) { data.bold = value }) }
+
+    fn Italic(self) bool { cells.Read(self.cell, fn(data layoutWordData) bool { data.italic }) }
+
+    fn SetItalic(self, value bool) void { self.cell.Edit(fn(&data layoutWordData) void capture(value) { data.italic = value }) }
+
+    fn Color(self) String { cells.Read(self.cell, fn(data layoutWordData) String { strings.Copy(data.color) }) }
+
+    fn SetColor(self, value String) void { self.cell.Edit(fn(&data layoutWordData) void capture(value) { data.color = strings.Copy(value) }) }
+}
+
+fn NoLayoutWord() LayoutWord { LayoutWord { cell = cells.NullCell<layoutWordData>() } }
+
+fn layoutWordFields() layoutWordData {
+
+    layoutWordData {
+        text = ""
+        x1 = 0.0
+        y1 = 0.0
+        x2 = 0.0
+        y2 = 0.0
+        size = 0.0
+        bold = false
+        italic = false
+        color = "000000"
+    }
+}
+
+fn freshLayoutWord() LayoutWord {
+
+    LayoutWord { cell = cells.NewCell(layoutWordFields()) }
+}
+
+fn NewLayoutWord() LayoutWord {
+    const made = freshLayoutWord()
+    made
+}
+
+struct layoutLineData {
+    words cells.List<LayoutWord>
+    x1 f64
+    y1 f64
+    x2 f64
+    y2 f64
+}
+
+struct LayoutLine implements cells.Handle<LayoutLine> {
+    cell cells.Cell<layoutLineData>
+
+    fn Clone(self) LayoutLine { LayoutLine { cell = self.cell.Clone() } }
+
+    fn Same(self, other LayoutLine) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Words(self) cells.List<LayoutWord> { cells.Read(self.cell, fn(data layoutLineData) cells.List<LayoutWord> { data.words.Clone() }) }
+
+    fn SetWords(self, value cells.List<LayoutWord>) void { self.cell.Edit(fn(&data layoutLineData) void capture(value) { data.words = value.Clone() }) }
+
+    fn X1(self) f64 { cells.Read(self.cell, fn(data layoutLineData) f64 { data.x1 }) }
+
+    fn SetX1(self, value f64) void { self.cell.Edit(fn(&data layoutLineData) void capture(value) { data.x1 = value }) }
+
+    fn Y1(self) f64 { cells.Read(self.cell, fn(data layoutLineData) f64 { data.y1 }) }
+
+    fn SetY1(self, value f64) void { self.cell.Edit(fn(&data layoutLineData) void capture(value) { data.y1 = value }) }
+
+    fn X2(self) f64 { cells.Read(self.cell, fn(data layoutLineData) f64 { data.x2 }) }
+
+    fn SetX2(self, value f64) void { self.cell.Edit(fn(&data layoutLineData) void capture(value) { data.x2 = value }) }
+
+    fn Y2(self) f64 { cells.Read(self.cell, fn(data layoutLineData) f64 { data.y2 }) }
+
+    fn SetY2(self, value f64) void { self.cell.Edit(fn(&data layoutLineData) void capture(value) { data.y2 = value }) }
+
+    fn Add(self, w LayoutWord) void {
+        self.Words().Add(w.Clone())
+        self.SetX1(numeric.Min(self.X1(), w.X1()))
+        self.SetY1(numeric.Min(self.Y1(), w.Y1()))
+        self.SetX2(numeric.Max(self.X2(), w.X2()))
+        self.SetY2(numeric.Max(self.Y2(), w.Y2()))
+    }
+
+    fn Size(self) f64 {
+        var s = 0.0
+        for w in self.Words().Items() {
+            s = numeric.Max(s, w.Size())
+        }
+        return s
+    }
+
+    fn Text(self) String {
+        const b = cells.NewWriter()
+        for w in self.Words().Items() {
+            if b.Len() > 0 {
+                b.AppendChar(32)
+            }
+            b.Append(w.Text())
+        }
+        return b.Text()
+    }
+
+    fn Cells(self) cells.List<cells.List<LayoutWord>> {
+        const result = cells.Handles<cells.List<LayoutWord>>()
+        var cur = cells.NullList<LayoutWord>()
+        var prev = NoLayoutWord()
+        for w in self.Words().Items() {
+            const gap = w.X1() - prev.X2() if !prev.IsNull() else numeric.MaxReal()
+            if cur.IsNull() || gap > numeric.Max(w.Size(), prev.Size()) * 1.2 {
+                cur = cells.Handles<LayoutWord>()
+                result.Add(cur.Clone())
+            }
+            cur.Add(w.Clone())
+            prev = w.Clone()
+        }
+        return result
+    }
+}
+
+fn NoLayoutLine() LayoutLine { LayoutLine { cell = cells.NullCell<layoutLineData>() } }
+
+fn layoutLineFields() layoutLineData {
+
+    layoutLineData {
+        words = cells.Handles<LayoutWord>()
+        x1 = numeric.MaxReal()
+        y1 = numeric.MaxReal()
+        x2 = -numeric.MaxReal()
+        y2 = -numeric.MaxReal()
+    }
+}
+
+fn freshLayoutLine() LayoutLine {
+
+    LayoutLine { cell = cells.NewCell(layoutLineFields()) }
+}
+
+fn NewLayoutLine() LayoutLine {
+    const made = freshLayoutLine()
+    made
+}
+
+struct layoutBlockData {
+    kind BlockKind
+    lines cells.List<LayoutLine>
+    rows cells.List<cells.List<String>>
+    png values.Octets
+    imageWidth i32
+    imageHeight i32
+    widthPt f64
+    heightPt f64
+    top f64
+}
+
+struct LayoutBlock implements cells.Handle<LayoutBlock> {
+    cell cells.Cell<layoutBlockData>
+
+    fn Clone(self) LayoutBlock { LayoutBlock { cell = self.cell.Clone() } }
+
+    fn Same(self, other LayoutBlock) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Kind(self) BlockKind { cells.Read(self.cell, fn(data layoutBlockData) BlockKind { data.kind }) }
+
+    fn SetKind(self, value BlockKind) void { self.cell.Edit(fn(&data layoutBlockData) void capture(value) { data.kind = value }) }
+
+    fn Lines(self) cells.List<LayoutLine> { cells.Read(self.cell, fn(data layoutBlockData) cells.List<LayoutLine> { data.lines.Clone() }) }
+
+    fn SetLines(self, value cells.List<LayoutLine>) void { self.cell.Edit(fn(&data layoutBlockData) void capture(value) { data.lines = value.Clone() }) }
+
+    fn Rows(self) cells.List<cells.List<String>> { cells.Read(self.cell, fn(data layoutBlockData) cells.List<cells.List<String>> { data.rows.Clone() }) }
+
+    fn SetRows(self, value cells.List<cells.List<String>>) void { self.cell.Edit(fn(&data layoutBlockData) void capture(value) { data.rows = value.Clone() }) }
+
+    fn Png(self) values.Octets { cells.Read(self.cell, fn(data layoutBlockData) values.Octets { data.png.Clone() }) }
+
+    fn SetPng(self, value values.Octets) void { self.cell.Edit(fn(&data layoutBlockData) void capture(value) { data.png = value.Clone() }) }
+
+    fn ImageWidth(self) i32 { cells.Read(self.cell, fn(data layoutBlockData) i32 { data.imageWidth }) }
+
+    fn SetImageWidth(self, value i32) void { self.cell.Edit(fn(&data layoutBlockData) void capture(value) { data.imageWidth = value }) }
+
+    fn ImageHeight(self) i32 { cells.Read(self.cell, fn(data layoutBlockData) i32 { data.imageHeight }) }
+
+    fn SetImageHeight(self, value i32) void { self.cell.Edit(fn(&data layoutBlockData) void capture(value) { data.imageHeight = value }) }
+
+    fn WidthPt(self) f64 { cells.Read(self.cell, fn(data layoutBlockData) f64 { data.widthPt }) }
+
+    fn SetWidthPt(self, value f64) void { self.cell.Edit(fn(&data layoutBlockData) void capture(value) { data.widthPt = value }) }
+
+    fn HeightPt(self) f64 { cells.Read(self.cell, fn(data layoutBlockData) f64 { data.heightPt }) }
+
+    fn SetHeightPt(self, value f64) void { self.cell.Edit(fn(&data layoutBlockData) void capture(value) { data.heightPt = value }) }
+
+    fn Top(self) f64 { cells.Read(self.cell, fn(data layoutBlockData) f64 { data.top }) }
+
+    fn SetTop(self, value f64) void { self.cell.Edit(fn(&data layoutBlockData) void capture(value) { data.top = value }) }
+
+    fn Size(self) f64 {
+        var s = 0.0
+        for l in self.Lines().Items() {
+            s = numeric.Max(s, l.Size())
+        }
+        return s
+    }
+
+    fn Text(self) String {
+        const b = cells.NewWriter()
+        for l in self.Lines().Items() {
+            if b.Len() > 0 {
+                b.AppendChar(32)
+            }
+            b.Append(l.Text())
+        }
+        return b.Text()
+    }
+
+    fn Words(self) cells.List<LayoutWord> {
+        const list = cells.Handles<LayoutWord>()
+        for l in self.Lines().Items() {
+            list.AddAll(l.Words())
+        }
+        return list
+    }
+}
+
+fn NoLayoutBlock() LayoutBlock { LayoutBlock { cell = cells.NullCell<layoutBlockData>() } }
+
+fn layoutBlockFields() layoutBlockData {
+
+    layoutBlockData {
+        kind = BlockKind.Paragraph
+        lines = cells.Handles<LayoutLine>()
+        rows = cells.Handles<cells.List<String>>()
+        png = values.NoOctets()
+        imageWidth = 0
+        imageHeight = 0
+        widthPt = 0.0
+        heightPt = 0.0
+        top = 0.0
+    }
+}
+
+fn freshLayoutBlock() LayoutBlock {
+
+    LayoutBlock { cell = cells.NewCell(layoutBlockFields()) }
+}
+
+fn NewLayoutBlock() LayoutBlock {
+    const made = freshLayoutBlock()
+    made
+}
+
+struct pageLayoutData {
+    width f64
+    height f64
+    lines cells.List<LayoutLine>
+    blocks cells.List<LayoutBlock>
+}
+
+struct PageLayout implements cells.Handle<PageLayout> {
+    cell cells.Cell<pageLayoutData>
+
+    fn Clone(self) PageLayout { PageLayout { cell = self.cell.Clone() } }
+
+    fn Same(self, other PageLayout) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Width(self) f64 { cells.Read(self.cell, fn(data pageLayoutData) f64 { data.width }) }
+
+    fn SetWidth(self, value f64) void { self.cell.Edit(fn(&data pageLayoutData) void capture(value) { data.width = value }) }
+
+    fn Height(self) f64 { cells.Read(self.cell, fn(data pageLayoutData) f64 { data.height }) }
+
+    fn SetHeight(self, value f64) void { self.cell.Edit(fn(&data pageLayoutData) void capture(value) { data.height = value }) }
+
+    fn Lines(self) cells.List<LayoutLine> { cells.Read(self.cell, fn(data pageLayoutData) cells.List<LayoutLine> { data.lines.Clone() }) }
+
+    fn SetLines(self, value cells.List<LayoutLine>) void { self.cell.Edit(fn(&data pageLayoutData) void capture(value) { data.lines = value.Clone() }) }
+
+    fn Blocks(self) cells.List<LayoutBlock> { cells.Read(self.cell, fn(data pageLayoutData) cells.List<LayoutBlock> { data.blocks.Clone() }) }
+
+    fn SetBlocks(self, value cells.List<LayoutBlock>) void { self.cell.Edit(fn(&data pageLayoutData) void capture(value) { data.blocks = value.Clone() }) }
+
+    fn MergeLines(self) void {
+        const merged = cells.Handles<LayoutLine>()
+        for l in self.Lines().Items() {
+            var target = NoLayoutLine()
+            if merged.Size() > 0 {
+                const last = merged.At(merged.Size() - 1)
+                const overlap = numeric.Min(last.Y2(), l.Y2()) - numeric.Max(last.Y1(), l.Y1())
+                if overlap > (l.Y2() - l.Y1()) * 0.5 && l.X1() >= last.X2() - 1.0 {
+                    target = last.Clone()
+                }
+            }
+            if target.IsNull() {
+                merged.Add(l.Clone())
+            } else {
+                for w in l.Words().Items() {
+                    target.Add(w)
+                }
+            }
+        }
+        self.SetLines(merged.Clone())
+    }
+
+    fn IsTableRow(self, l LayoutLine) bool {
+        return l.Cells().Size() >= 3
+    }
+
+    fn Group(self) void {
+        var i = 0
+        while i < self.Lines().Size() {
+            const l = self.Lines().At(i)
+            if self.IsTableRow(l) {
+                var j = i + 1
+                const refStarts = PageLayoutStarts(l)
+                while j < self.Lines().Size() && self.IsTableRow(self.Lines().At(j)) && PageLayoutAligned(refStarts, PageLayoutStarts(self.Lines().At(j)), numeric.Max(8.0, l.Size() * 2.0)) {
+                    j += 1
+                }
+                if j - i >= 2 {
+                    const block = NewLayoutBlock()
+                    block.SetKind(BlockKind.Table)
+                    block.SetTop(l.Y1())
+                    for k in range(i, j, 1) {
+                        block.Lines().Add(self.Lines().At(k))
+                        const row = cells.Texts()
+                        for cell in self.Lines().At(k).Cells().Items() {
+                            const b = cells.NewWriter()
+                            for w in cell.Items() {
+                                if b.Len() > 0 {
+                                    b.AppendChar(32)
+                                }
+                                b.Append(w.Text())
+                            }
+                            row.Add(b.Text())
+                        }
+                        block.Rows().Add(row.Clone())
+                    }
+                    self.Blocks().Add(block.Clone())
+                    i = j
+                    continue
+                }
+            }
+            var current = NoLayoutBlock()
+            if self.Blocks().Size() > 0 {
+                const last = self.Blocks().At(self.Blocks().Size() - 1)
+                if last.Kind() == BlockKind.Paragraph && last.Lines().Size() > 0 {
+                    const prev = last.Lines().At(last.Lines().Size() - 1)
+                    const gap = l.Y1() - prev.Y2()
+                    const sz = numeric.Max(prev.Size(), l.Size())
+                    if gap >= -sz * 0.3 && gap < sz * 0.8 && numeric.Abs(prev.Size() - l.Size()) < sz * 0.15 {
+                        current = last.Clone()
+                    }
+                }
+            }
+            if current.IsNull() {
+                current = NewLayoutBlock()
+                current.SetTop(l.Y1())
+                self.Blocks().Add(current.Clone())
+            }
+            current.Lines().Add(l.Clone())
+            i += 1
+        }
+    }
+
+    fn AddImages(self, page poppler.Page) void {
+        for m in page.GetImageMapping().Items() {
+            const image = page.GetImage(m.ImageId) else { continue }
+            const buffer = values.OctetsOfBytes(image.Png)
+            if buffer.Size() == 0 continue
+            const block = NewLayoutBlock()
+            block.SetKind(BlockKind.Image)
+            block.SetPng(buffer.Clone())
+            block.SetImageWidth(image.Width)
+            block.SetImageHeight(image.Height)
+            const x1 = numeric.Min(m.Area.X1, m.Area.X2)
+            const x2 = numeric.Max(m.Area.X1, m.Area.X2)
+            const y1 = numeric.Min(m.Area.Y1, m.Area.Y2)
+            const y2 = numeric.Max(m.Area.Y1, m.Area.Y2)
+            block.SetWidthPt(numeric.Max(1.0, x2 - x1))
+            block.SetHeightPt(numeric.Max(1.0, y2 - y1))
+            block.SetTop(y1)
+            self.Blocks().Add(block.Clone())
+        }
+    }
+}
+
+fn NoPageLayout() PageLayout { PageLayout { cell = cells.NullCell<pageLayoutData>() } }
+
+fn pageLayoutFields() pageLayoutData {
+
+    pageLayoutData {
+        width = 0.0
+        height = 0.0
+        lines = cells.Handles<LayoutLine>()
+        blocks = cells.Handles<LayoutBlock>()
+    }
+}
+
+fn freshPageLayout() PageLayout {
+
+    PageLayout { cell = cells.NewCell(pageLayoutFields()) }
+}
+
+fn NewPageLayout() PageLayout {
+    const made = freshPageLayout()
+    made
+}
+
+fn PageLayoutIsBold(font String) bool {
+    const l = values.Down(font)
+    return strings.Contains(l, "bold") || strings.Contains(l, "black") || strings.Contains(l, "heavy") || strings.Contains(l, "semibold")
+}
+
+fn PageLayoutIsItalic(font String) bool {
+    const l = values.Down(font)
+    return strings.Contains(l, "italic") || strings.Contains(l, "oblique")
+}
+
+fn PageLayoutBuild(page poppler.Page, withImages bool) PageLayout {
+    const layout = NewPageLayout()
+    const size = page.GetSize()
+    layout.SetWidth(size.Width)
+    layout.SetHeight(size.Height)
+    const found = page.Text()
+    const text = strings.Copy(found) if !false else ""
+    var rects = cells.NullList<poppler.Rectangle>()
+    var known = false
+    const boxes = page.GetTextLayout(&known)
+    rects = boxes.Clone()
+    if !known {
+        rects = cells.NewList<poppler.Rectangle>(fn(value poppler.Rectangle) poppler.Rectangle { value }, fn(left poppler.Rectangle, right poppler.Rectangle) bool { false })
+    }
+    const attrs = cells.NewList<poppler.TextAttributes>(fn(value poppler.TextAttributes) poppler.TextAttributes { value.Clone() }, fn(left poppler.TextAttributes, right poppler.TextAttributes) bool { false })
+    for a in page.GetTextAttributes().Items() {
+        attrs.Add(a.Clone())
+    }
+    var charIndex = 0
+    var byteIndex = 0
+    var c u32 = 0
+    var word = NoLayoutWord()
+    var line = NoLayoutLine()
+    var attrPos = 0
+    while cells.NextChar(text, &byteIndex, &c) {
+        const before = charIndex
+        charIndex += 1
+        const ci = before
+        if c == 10 || c == 13 {
+            if !word.IsNull() && !line.IsNull() {
+                line.Add(word)
+            }
+            word = NoLayoutWord()
+            if !line.IsNull() && line.Words().Size() > 0 {
+                layout.Lines().Add(line.Clone())
+            }
+            line = NoLayoutLine()
+            continue
+        }
+        if ci >= rects.Size() break
+        const r = rects.At(ci)
+        if cells.IsSpace(c) {
+            if !word.IsNull() && !line.IsNull() {
+                line.Add(word)
+            }
+            word = NoLayoutWord()
+            continue
+        }
+        while attrPos < attrs.Size() && attrs.At(attrPos).EndIndex < ci {
+            attrPos += 1
+        }
+        const attr = attrs.At(attrPos) if attrPos < attrs.Size() && attrs.At(attrPos).StartIndex <= ci else poppler.NilTextAttributes()
+        if line.IsNull() {
+            line = NewLayoutLine()
+        }
+        if !word.IsNull() && (r.X1 - word.X2() > (r.Y2 - r.Y1) * 0.25 || numeric.Abs(r.Y1 - word.Y1()) > (r.Y2 - r.Y1) * 0.6) {
+            line.Add(word)
+            word = NoLayoutWord()
+        }
+        if word.IsNull() {
+            word = NewLayoutWord()
+            word.SetX1(r.X1)
+            word.SetY1(r.Y1)
+            word.SetX2(r.X2)
+            word.SetY2(r.Y2)
+            word.SetSize(attr.FontSize if !attr.IsNull() else r.Y2 - r.Y1)
+            if !attr.IsNull() {
+                const found2 = strings.Copy(attr.FontName)
+                word.SetBold(PageLayoutIsBold(strings.Copy(found2) if !false else ""))
+                const found3 = strings.Copy(attr.FontName)
+                word.SetItalic(PageLayoutIsItalic(strings.Copy(found3) if !false else ""))
+                word.SetColor(values.HexUpper(values.UlongOfI32(attr.Color.Red >> 8), 2) + values.HexUpper(values.UlongOfI32(attr.Color.Green >> 8), 2) + values.HexUpper(values.UlongOfI32(attr.Color.Blue >> 8), 2))
+            }
+        }
+        word.SetText(word.Text() + cells.CharText(c))
+        word.SetX1(numeric.Min(word.X1(), r.X1))
+        word.SetY1(numeric.Min(word.Y1(), r.Y1))
+        word.SetX2(numeric.Max(word.X2(), r.X2))
+        word.SetY2(numeric.Max(word.Y2(), r.Y2))
+    }
+    if !word.IsNull() && !line.IsNull() {
+        line.Add(word)
+    }
+    if !line.IsNull() && line.Words().Size() > 0 {
+        layout.Lines().Add(line.Clone())
+    }
+    layout.MergeLines()
+    layout.Group()
+    if withImages {
+        layout.AddImages(page)
+    }
+    layout.Blocks().Sort(fn(a2 LayoutBlock, b LayoutBlock) i32 {
+        -1 if a2.Top() < b.Top() else (1 if a2.Top() > b.Top() else 0)
+    })
+    return layout
+}
+
+fn PageLayoutAligned(a cells.List<f64>, b cells.List<f64>, tolerance f64) bool {
+    if a.Size() != b.Size() return false
+    for i in range(0, a.Size(), 1) {
+        if numeric.Abs(a.At(i) - b.At(i)) > tolerance return false
+    }
+    return true
+}
+
+fn PageLayoutStarts(l LayoutLine) cells.List<f64> {
+    const s = cells.Reals()
+    for cell in l.Cells().Items() {
+        s.Add(cell.At(0).X1())
+    }
+    return s
+}
+
+fn PageLayoutClassify(pages cells.List<PageLayout>) void {
+    const sizes = cells.Reals()
+    for p in pages.Items() {
+        for b in p.Blocks().Items() {
+            if b.Kind() != BlockKind.Paragraph continue
+            for w in b.Words().Items() {
+                sizes.Add(w.Size())
+            }
+        }
+    }
+    if sizes.Size() == 0 return
+    sizes.Sort(fn(a f64, b f64) i32 {
+        -1 if a < b else (1 if a > b else 0)
+    })
+    const median = sizes.At(sizes.Size() / 2)
+    for p2 in pages.Items() {
+        for b in p2.Blocks().Items() {
+            if b.Kind() != BlockKind.Paragraph || b.Lines().Size() > 3 continue
+            const s = b.Size()
+            if s >= median * 1.5 {
+                b.SetKind(BlockKind.Heading1)
+            } else {
+                if s >= median * 1.18 {
+                    b.SetKind(BlockKind.Heading2)
+                }
+            }
+        }
+    }
+}
+
+fn PageLayoutParseNumber(raw String, &valueValue f64) bool {
+    valueValue = 0.0
+    var t = values.Replaced(values.Replaced(cells.Strip(raw), " ", ""), " ", "")
+    for cur in cells.TextsOf(["€", "$", "£", "%"]).Items() {
+        t = values.Replaced(t, cur, "")
+    }
+    if t == "" return false
+    const comma = values.LastIndexOfChar(t, 44, 0)
+    const dot = values.LastIndexOfChar(t, 46, 0)
+    if comma >= 0 && dot >= 0 {
+        if comma > dot {
+            t = values.Replaced(values.Replaced(t, ".", ""), ",", ".")
+        } else {
+            t = values.Replaced(t, ",", "")
+        }
+    } else {
+        if comma >= 0 {
+            const count = cells.Split(t, ",", 0).Size() - 1
+            if count == 1 && cells.Length(t) - comma - 1 != 3 {
+                t = values.Replaced(t, ",", ".")
+            } else {
+                t = values.Replaced(t, ",", "")
+            }
+        }
+    }
+    for i in range(0, cells.Length(t), 1) {
+        const ch = cells.ByteAt(t, i)
+        if !(cells.IsDigit(values.UintOfI8(values.SmallOfU8(ch))) || ch == 46 || i == 0 && (ch == 45 || ch == 43)) return false
+    }
+    return values.TryReal(t, &valueValue)
+}

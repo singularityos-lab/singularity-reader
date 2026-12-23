@@ -1,0 +1,367 @@
+package reader
+
+import sinty
+import sinty.cells
+import sinty.fibers
+import sinty.i18n
+import sinty.pdfengine
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct protectPageData {
+    stateValue Option<sinty.PreferencesGroup>
+    recipients cells.List<String>
+    recipientsGroup Option<sinty.PreferencesGroup>
+    recipientRows cells.List<sit.WidgetRef>
+}
+
+struct ProtectPage implements cells.Handle<ProtectPage> {
+    base ToolPage
+    cell cells.Cell<protectPageData>
+
+    fn Clone(self) ProtectPage { ProtectPage { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other ProtectPage) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn State(self) sinty.PreferencesGroup { cells.Read(self.cell, fn(data protectPageData) sinty.PreferencesGroup { values.Must(data.stateValue) }) }
+
+    fn SetState(self, value sinty.PreferencesGroup) void { self.cell.Edit(fn(&data protectPageData) void capture(value) { data.stateValue = .Some(value) }) }
+
+    fn Recipients(self) cells.List<String> { cells.Read(self.cell, fn(data protectPageData) cells.List<String> { data.recipients.Clone() }) }
+
+    fn SetRecipients(self, value cells.List<String>) void { self.cell.Edit(fn(&data protectPageData) void capture(value) { data.recipients = value.Clone() }) }
+
+    fn RecipientsGroup(self) sinty.PreferencesGroup { cells.Read(self.cell, fn(data protectPageData) sinty.PreferencesGroup { values.Must(data.recipientsGroup) }) }
+
+    fn SetRecipientsGroup(self, value sinty.PreferencesGroup) void { self.cell.Edit(fn(&data protectPageData) void capture(value) { data.recipientsGroup = .Some(value) }) }
+
+    fn RecipientRows(self) cells.List<sit.WidgetRef> { cells.Read(self.cell, fn(data protectPageData) cells.List<sit.WidgetRef> { data.recipientRows.Clone() }) }
+
+    fn SetRecipientRows(self, value cells.List<sit.WidgetRef>) void { self.cell.Edit(fn(&data protectPageData) void capture(value) { data.recipientRows = value.Clone() }) }
+
+    fn Build(self) void {
+        self.SetState(self.base.AddGroup(i18n.Tr("Current Protection"), .None))
+        const row = sinty.NewActionRow(i18n.Tr("Remove Passwords and Restrictions"), i18n.Tr("Needs the permissions password when one is set"))
+        row.SetIconName("changes-allow-symbolic")
+        const removeRow = row
+        const owner = self.Clone()
+        discard removeRow.OnActivated(fn() void capture($owner) {
+            const engine = owner.base.Ctx().Engine()
+            if engine.IsNull() return
+            if engine.Security().IsNull() {
+                owner.base.Ctx().Toast(i18n.Tr("The document is not protected"))
+                return
+            }
+            if !engine.Security().OwnerAccess() && (engine.Security().P() & pdfengine.PermissionsModify()) == 0 {
+                owner.AskOwnerPassword()
+                return
+            }
+            owner.Strip(engine)
+        })
+        self.State().AddRow(removeRow.AsWidget())
+        const open = self.base.AddGroup(i18n.Tr("Password to Open"), .None)
+        const userPw = sinty.NewPasswordRow(i18n.Tr("Password"), "")
+        open.AddRow(userPw.AsWidget())
+        const userPw2 = sinty.NewPasswordRow(i18n.Tr("Repeat Password"), "")
+        open.AddRow(userPw2.AsWidget())
+        const perms = self.base.AddGroup(i18n.Tr("Permissions"), .Some(i18n.Tr("Encryption uses AES with 256-bit keys. Permissions are honored by well-behaved readers only; the open password is what really keeps content private.")))
+        const ownerPw = sinty.NewPasswordRow(i18n.Tr("Password to Change Permissions"), "")
+        perms.AddRow(ownerPw.AsWidget())
+        const printValue = sinty.NewSwitchRow(i18n.Tr("Allow Printing"), "", true)
+        const printHq = sinty.NewSwitchRow(i18n.Tr("Allow High Quality Printing"), "", true)
+        const copy = sinty.NewSwitchRow(i18n.Tr("Allow Copying Text and Images"), "", true)
+        const modify = sinty.NewSwitchRow(i18n.Tr("Allow Editing"), "", false)
+        const annotate = sinty.NewSwitchRow(i18n.Tr("Allow Comments"), "", true)
+        const fill = sinty.NewSwitchRow(i18n.Tr("Allow Filling Forms"), "", true)
+        const assemble = sinty.NewSwitchRow(i18n.Tr("Allow Organizing Pages"), "", false)
+        const access = sinty.NewSwitchRow(i18n.Tr("Allow Screen Readers"), "", true)
+        const items = cells.NewList<sinty.SwitchRow>(fn(value sinty.SwitchRow) sinty.SwitchRow { value }, fn(left sinty.SwitchRow, right sinty.SwitchRow) bool { false })
+        items.Add(printValue)
+        items.Add(printHq)
+        items.Add(copy)
+        items.Add(modify)
+        items.Add(annotate)
+        items.Add(fill)
+        items.Add(assemble)
+        items.Add(access)
+        for r in items.Items() {
+            perms.AddRow(r.AsWidget())
+        }
+        const apply = self.base.FooterButton(i18n.Tr("Protect Document"), true)
+        const owner2 = self.Clone()
+        discard apply.OnClicked(fn() void capture(userPw, userPw2, $owner2, ownerPw, printValue, printHq, copy, modify, annotate, fill, assemble, access) {
+            if !strings.Equal(userPw.Entry.GetText(), userPw2.Entry.GetText()) {
+                owner2.base.Ctx().ErrorDialog(i18n.Tr("The passwords do not match"), i18n.Tr("Type the same password twice."))
+                return
+            }
+            if userPw.Entry.GetText() == "" && ownerPw.Entry.GetText() == "" {
+                owner2.base.Ctx().ErrorDialog(i18n.Tr("No password set"), i18n.Tr("Set a password to open the document, a password for permissions, or both."))
+                return
+            }
+            var flags = 0
+            if printValue.GetActive() {
+                flags = flags | pdfengine.PermissionsPrint()
+            }
+            if printHq.GetActive() && printValue.GetActive() {
+                flags = flags | pdfengine.PermissionsPrintHigh()
+            }
+            if copy.GetActive() {
+                flags = flags | pdfengine.PermissionsCopy()
+            }
+            if modify.GetActive() {
+                flags = flags | pdfengine.PermissionsModify()
+            }
+            if annotate.GetActive() {
+                flags = flags | pdfengine.PermissionsAnnotate()
+            }
+            if fill.GetActive() {
+                flags = flags | pdfengine.PermissionsFillForms()
+            }
+            if assemble.GetActive() {
+                flags = flags | pdfengine.PermissionsAssemble()
+            }
+            if access.GetActive() {
+                flags = flags | pdfengine.PermissionsAccessibility()
+            }
+            const upw = userPw.Entry.GetText()
+            const opw = ownerPw.Entry.GetText() if ownerPw.Entry.GetText() != "" else values.NewUuid()
+            const engine = owner2.base.Ctx().Engine()
+            if engine.IsNull() return
+            var failure Option<values.Fault> = .None
+            while true {
+                const opts = pdfengine.NewSaveOptions()
+                opts.SetNewSecurity(pdfengine.SecurityHandlerCreateAes256(upw, opw, flags))
+                const got = engine.Save(opts) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const done = owner2.base.Ctx().Document().ReplaceBytes(got, .Some(strings.Copy(upw)) if upw != "" else .Some("")) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                discard done
+                owner2.base.Ctx().Toast(i18n.Tr("Document protected"))
+                userPw.Entry.SetText("")
+                userPw2.Entry.SetText("")
+                ownerPw.Entry.SetText("")
+                owner2.Refresh()
+                break
+            }
+            match failure {
+                Some(e): {
+                    owner2.base.Ctx().ErrorDialog(i18n.Tr("The document could not be protected"), e.Message)
+                }
+                None: {}
+            }
+        })
+        self.SetRecipientsGroup(self.base.AddGroup(i18n.Tr("Encrypt for Certificates"), .Some(i18n.Tr("Only the people whose certificates you add can open the file. Add your own certificate too, or you will not be able to open it again."))))
+        const row2 = sinty.NewActionRow(i18n.Tr("Add Recipient Certificate…"), i18n.Tr("PEM, CRT or CER file of each person who may open it"))
+        row2.SetIconName("list-add-symbolic")
+        const addCert = row2
+        const owner4 = self.Clone()
+        discard addCert.OnActivated(fn() void capture($owner4) {
+            const owner3 = owner4.Clone()
+            fibers.Start(fn() void capture($owner3) {
+                const outcome = owner3.base.Ctx().ChooseOpen(i18n.Tr("Choose a Certificate"), .None, .None)
+                const f = outcome.Clone()
+                if f.IsNull() || owner3.Recipients().Contains(cells.OrEmpty(f.GetPath())) return
+                owner3.Recipients().Add(cells.OrEmpty(f.GetPath()))
+                owner3.RefreshRecipients()
+            })
+        })
+        self.RecipientsGroup().AddRow(addCert.AsWidget())
+        const encrypt = self.base.HeaderButton(self.RecipientsGroup(), i18n.Tr("Encrypt…"), false)
+        encrypt.SetTooltipText(i18n.Tr("Encrypt and Save As…"))
+        const owner6 = self.Clone()
+        discard encrypt.OnClicked(fn() void capture($owner6) {
+            const owner5 = owner6.Clone()
+            fibers.Start(fn() void capture($owner5) {
+                owner5.EncryptForCertificates()
+            })
+        })
+    }
+
+    fn RefreshRecipients(self) void {
+        for w in self.RecipientRows().Items() {
+            self.RecipientsGroup().RemoveRow(w)
+        }
+        self.RecipientRows().Clear()
+        for path in self.Recipients().Items() {
+            const row = sinty.NewActionRow(values.BaseName(path), "")
+            row.SetIconName("dialog-password-symbolic")
+            const row2 = row
+            const remove = sit.NewButtonFromIconName("user-trash-symbolic")
+            remove.AddCssClass("flat")
+            remove.SetValign(sit.Align.Center)
+            remove.SetTooltipText(i18n.Tr("Remove"))
+            const p = strings.Copy(path)
+            const owner = self.Clone()
+            const p2 = strings.Copy(p)
+            discard remove.OnClicked(fn() void capture($owner, $p2) {
+                discard owner.Recipients().Remove(p2)
+                owner.RefreshRecipients()
+            })
+            row2.AddSuffix(remove)
+            self.RecipientsGroup().AddRow(row2.AsWidget())
+            self.RecipientRows().Add(row2.AsWidget())
+        }
+    }
+
+    fn EncryptForCertificates(self) void {
+        if self.Recipients().Size() == 0 {
+            self.base.Ctx().Toast(i18n.Tr("Add at least one certificate"))
+            return
+        }
+        const file = self.base.Ctx().ChooseSave(i18n.Tr("Save Encrypted Copy"), i18n.Fill1(i18n.Tr("%s (encrypted).pdf"), self.base.Ctx().BaseName()), .Some("application/pdf"), .None)
+        if file.IsNull() return
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.base.Ctx().Document().OpenEngine() else fault {
+                failure = .Some(fault)
+                break
+            }
+            const engine = got.Clone()
+            const got2 = CertEncryptionEncryptFor(engine, self.Recipients().Copy(), pdfengine.PermissionsAll()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const bytes = got2.Clone()
+            const done = self.base.Ctx().WriteFile(file, bytes) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            self.base.Ctx().Toast(i18n.Fill1(i18n.TrN("Encrypted for %d certificate", "Encrypted for %d certificates", self.Recipients().Size()), format.I32(self.Recipients().Size())))
+            break
+        }
+        match failure {
+            Some(e): {
+                self.base.Ctx().ErrorDialog(i18n.Tr("Couldn't encrypt the document"), e.Message)
+            }
+            None: {}
+        }
+    }
+
+    fn Strip(self, engine pdfengine.Document) void {
+        var failure Option<values.Fault> = .None
+        while true {
+            const opts = pdfengine.NewSaveOptions()
+            opts.SetRemoveSecurity(true)
+            const got = engine.Save(opts) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const done = self.base.Ctx().Document().ReplaceBytes(got, .Some("")) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            self.base.Ctx().Toast(i18n.Tr("Protection removed"))
+            self.Refresh()
+            break
+        }
+        match failure {
+            Some(e): {
+                self.base.Ctx().ErrorDialog(i18n.Tr("Couldn't remove the protection"), e.Message)
+            }
+            None: {}
+        }
+    }
+
+    fn AskOwnerPassword(self) void {
+        const dlg = sinty.NewConfirmDialog(self.base.Ctx().App(), i18n.Tr("Permissions Password"), "dialog-password", i18n.Tr("Enter the password that protects the permissions of this document."), i18n.Tr("Remove"), sinty.ConfirmActionStyle.Suggested)
+        dlg.Dialog.Window.SetTransientFor(self.base.Ctx().Window())
+        const entry = sit.NewPasswordEntry()
+        entry.SetShowPeekIcon(true)
+        dlg.CustomArea().Append(entry)
+        const owner = self.Clone()
+        discard dlg.OnResponse(fn(r sinty.ConfirmResponse) void capture($owner, entry) {
+            if !r.Same(sinty.ConfirmResponse.Primary) return
+            var failure Option<values.Fault> = .None
+            while true {
+                const got = owner.base.Ctx().Document().CurrentBytes() else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const got2 = pdfengine.DocumentOpenBytes(got, entry.GetText()) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const engine = got2.Clone()
+                if !engine.Security().OwnerAccess() {
+                    failure = .Some(values.NewFault("GLib.IOError.PERMISSION_DENIED", i18n.Tr("The password is not the permissions password")))
+                    break
+                }
+                owner.Strip(engine)
+                break
+            }
+            match failure {
+                Some(e): {
+                    owner.base.Ctx().ErrorDialog(i18n.Tr("Couldn't remove the protection"), e.Message)
+                }
+                None: {}
+            }
+        })
+        dlg.Present()
+    }
+
+    fn Enter(self) void {
+        self.Refresh()
+    }
+
+    fn DocumentChanged(self) void {
+        self.Refresh()
+    }
+
+    fn Refresh(self) void {
+        const e = self.base.Ctx().Engine()
+        if e.IsNull() || self.State().IsNull() return
+        if e.Security().IsNull() {
+            self.State().SetDescription(i18n.Tr("This document is not protected."))
+            return
+        }
+        const algo = "AES-256" if e.Security().Revision() >= 5 else ("AES-128" if e.Security().StreamMethod() == pdfengine.CryptMethod.Aesv2 else "RC4")
+        self.State().SetDescription(i18n.Fill1(i18n.Tr("This document is encrypted with %s."), algo))
+    }
+}
+
+fn NoProtectPage() ProtectPage { ProtectPage { base = NoToolPage() cell = cells.NullCell<protectPageData>() } }
+
+fn protectPageFields() protectPageData {
+
+    protectPageData {
+        stateValue = .None
+        recipients = cells.Texts()
+        recipientsGroup = .None
+        recipientRows = cells.NewList<sit.WidgetRef>(fn(value sit.WidgetRef) sit.WidgetRef { value }, fn(left sit.WidgetRef, right sit.WidgetRef) bool { false })
+    }
+}
+
+fn freshProtectPage() ProtectPage {
+    const cell0 = cells.NewCell(protectPageFields())
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    ProtectPage { base = ToolPage { native = .Some(base) cell = cells.NewCell(toolPageFields()) sort = .ProtectPage(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewProtectPage() ProtectPage {
+    const made = freshProtectPage()
+    const title = i18n.Tr("Protect")
+    const icon = "channel-secure-symbolic"
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(18)
+    made.base.SetTitle(strings.Copy(title))
+    made.base.SetIcon(strings.Copy(icon))
+    made.base.base().SetMarginTop(6)
+    made.base.base().SetMarginBottom(24)
+    made.base.base().SetMarginStart(14)
+    made.base.base().SetMarginEnd(14)
+    made.base.SetFooter(sit.NewBox(sit.Orientation.Horizontal, 8))
+    made.base.Footer().SetHalign(sit.Align.End)
+    made
+}

@@ -1,0 +1,771 @@
+package reader
+
+import sinty
+import sinty.cells
+import sinty.drawing
+import sinty.fibers
+import sinty.i18n
+import sinty.jsondoc
+import sinty.numeric
+import sinty.pdfengine
+import sinty.poppler
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct pageGridMoved {
+    from i32
+    to i32
+}
+
+struct pageGridData {
+    flow Option<sit.FlowBox>
+    document ReaderDocument
+    dragFrom i32
+    movedEvent cells.Signal<pageGridMoved>
+    selectionChangedEvent cells.Signal<bool>
+    openedEvent cells.Signal<i32>
+}
+
+struct PageGrid implements cells.Handle<PageGrid> {
+    native Option<sit.Box>
+    cell cells.Cell<pageGridData>
+
+    fn Clone(self) PageGrid { PageGrid { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other PageGrid) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sit.Box { values.Must(self.native) }
+
+    fn Flow(self) sit.FlowBox { cells.Read(self.cell, fn(data pageGridData) sit.FlowBox { values.Must(data.flow) }) }
+
+    fn SetFlow(self, value sit.FlowBox) void { self.cell.Edit(fn(&data pageGridData) void capture(value) { data.flow = .Some(value) }) }
+
+    fn Document(self) ReaderDocument { cells.Read(self.cell, fn(data pageGridData) ReaderDocument { data.document.Clone() }) }
+
+    fn SetDocument(self, value ReaderDocument) void { self.cell.Edit(fn(&data pageGridData) void capture(value) { data.document = value.Clone() }) }
+
+    fn DragFrom(self) i32 { cells.Read(self.cell, fn(data pageGridData) i32 { data.dragFrom }) }
+
+    fn SetDragFrom(self, value i32) void { self.cell.Edit(fn(&data pageGridData) void capture(value) { data.dragFrom = value }) }
+
+    fn OnMoved(self, $handler fn(i32, i32) void) u64 { cells.Read(self.cell, fn(data pageGridData) cells.Signal<pageGridMoved> { data.movedEvent.Clone() }).Connect(fn(value pageGridMoved) void capture($handler) { handler(value.from, value.to) }) }
+
+    fn EmitMoved(self, from i32, to i32) void { cells.Read(self.cell, fn(data pageGridData) cells.Signal<pageGridMoved> { data.movedEvent.Clone() }).Emit(pageGridMoved { from = from to = to }) }
+
+    fn ForgetMoved(self, id u64) void { cells.Read(self.cell, fn(data pageGridData) cells.Signal<pageGridMoved> { data.movedEvent.Clone() }).Disconnect(id) }
+
+    fn OnSelectionChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data pageGridData) cells.Signal<bool> { data.selectionChangedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitSelectionChanged(self) void { cells.Read(self.cell, fn(data pageGridData) cells.Signal<bool> { data.selectionChangedEvent.Clone() }).Emit(true) }
+
+    fn ForgetSelectionChanged(self, id u64) void { cells.Read(self.cell, fn(data pageGridData) cells.Signal<bool> { data.selectionChangedEvent.Clone() }).Disconnect(id) }
+
+    fn OnOpened(self, $handler fn(i32) void) u64 { cells.Read(self.cell, fn(data pageGridData) cells.Signal<i32> { data.openedEvent.Clone() }).Connect($handler) }
+
+    fn EmitOpened(self, page i32) void { cells.Read(self.cell, fn(data pageGridData) cells.Signal<i32> { data.openedEvent.Clone() }).Emit(page) }
+
+    fn ForgetOpened(self, id u64) void { cells.Read(self.cell, fn(data pageGridData) cells.Signal<i32> { data.openedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data pageGridData) cells.Signal<pageGridMoved> { data.movedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data pageGridData) cells.Signal<bool> { data.selectionChangedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data pageGridData) cells.Signal<i32> { data.openedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn Load(self, doc ReaderDocument) void {
+        self.SetDocument(doc.Clone())
+        var child Option<sit.WidgetRef> = .None
+        while true {
+            child = self.Flow().GetFirstChild()
+            if !(!child.IsNone()) break
+            self.Flow().Remove(values.Must(child))
+        }
+        var i = 0
+        while i < doc.NPages() {
+            self.Flow().Append(self.MakeTile(i))
+            i += 1
+        }
+    }
+
+    fn MakeTile(self, index i32) sit.WidgetRef {
+        const box = sit.NewBox(sit.Orientation.Vertical, 6)
+        const picture = sit.NewPicture()
+        picture.AddCssClass("reader-thumbnail")
+        picture.SetCanShrink(false)
+        picture.SetHalign(sit.Align.Center)
+        picture.SetValign(sit.Align.End)
+        const w = self.Document().Width(index)
+        const h = self.Document().Height(index)
+        const scale = 140.0 / numeric.Max(w, h)
+        const tw = numeric.MaxInt(1, values.IntOfF64(w * scale))
+        const th = numeric.MaxInt(1, values.IntOfF64(h * scale))
+        picture.SetSizeRequest(tw, th)
+        picture.SetPaintable(values.Must(self.Render(index, tw, th)))
+        const holder = sit.NewBox(sit.Orientation.Vertical, 0)
+        holder.SetSizeRequest(holder.GetSizeRequest()[0], 150)
+        holder.SetValign(sit.Align.End)
+        holder.Append(picture)
+        box.Append(holder)
+        const label = sit.NewLabel(format.I32(index + 1))
+        label.AddCssClass("caption")
+        label.AddCssClass("dim-label")
+        box.Append(label)
+        const source = sit.NewDragSource()
+        source.SetActions(sit.DragActionMove())
+        const owner = self.Clone()
+        discard source.OnPrepare(fn(x f64, y f64) Option<sit.ContentProvider> capture($owner, index) {
+            owner.SetDragFrom(index)
+            return .Some(sit.NewContentProviderForValue(index))
+        })
+        discard source.OnDragBegin(fn(drag sit.Drag) void capture(source, picture, tw, th) {
+            source.SetIcon(picture.GetPaintable(), tw / 2, th / 2)
+        })
+        box.AddController(source)
+        const target = sit.NewDropTarget(jsondoc.ValueKind.Int, sit.DragActionMove())
+        const owner2 = self.Clone()
+        discard target.OnDrop(fn(valueValue sit.ContentValue, x f64, y f64) bool capture($owner2, index) {
+            const from = owner2.DragFrom()
+            owner2.SetDragFrom(-1)
+            if from < 0 || from == index return false
+            owner2.EmitMoved(from, index)
+            return true
+        })
+        box.AddController(target)
+        return box.AsWidget()
+    }
+
+    fn Render(self, index i32, w i32, h i32) Option<sit.Texture> {
+        const factor = numeric.MaxInt(1, self.base().GetScaleFactor())
+        const pw = w * factor
+        const ph = h * factor
+        const surface = drawing.NewPicture(pw, ph)
+        const cr = surface.Canvas()
+        cr.SetSourceRgb(1.0, 1.0, 1.0)
+        cr.Paint()
+        cr.Scale(f64.From(pw) / self.Document().Width(index), f64.From(ph) / self.Document().Height(index))
+        self.Document().RenderPage(index, cr)
+        return .Some(surface.Surface().Texture())
+    }
+
+    fn Selected(self) cells.List<i32> {
+        var result = cells.Ints()
+        const found = self.Flow().GetSelectedChildren()
+        const each = cells.NewList<sit.FlowBoxChild>(fn(value sit.FlowBoxChild) sit.FlowBoxChild { value })
+        for at in range(0, found.Len()) {
+            const taken = found.At(at, fn(value sit.FlowBoxChild) sit.FlowBoxChild { value }) else { break }
+            each.Add(taken)
+        }
+        for child in each.Items() {
+            result.Add(child.GetIndex())
+        }
+        const sorted = result.Copy()
+        for i in range(0, sorted.Size(), 1) {
+            for j in range(i + 1, sorted.Size(), 1) {
+                if sorted.At(j) < sorted.At(i) {
+                    const t = sorted.At(i)
+                    sorted.Set(i, sorted.At(j))
+                    sorted.Set(j, t)
+                }
+            }
+        }
+        return sorted.Copy()
+    }
+
+    fn Select(self, indices cells.List<i32>) void {
+        self.Flow().UnselectAll()
+        for i in indices.Items() {
+            const child = self.Flow().GetChildAtIndex(i)
+            if !child.IsNone() {
+                self.Flow().SelectChild(values.Must(child))
+            }
+        }
+    }
+
+    fn SelectAll(self) void {
+        self.Flow().SelectAll()
+    }
+}
+
+fn NoPageGrid() PageGrid { PageGrid { native = .None cell = cells.NullCell<pageGridData>() } }
+
+fn pageGridFields() pageGridData {
+
+    pageGridData {
+        flow = .None
+        document = NoReaderDocument()
+        dragFrom = -1
+        movedEvent = cells.NewSignal<pageGridMoved>()
+        selectionChangedEvent = cells.NewSignal<bool>()
+        openedEvent = cells.NewSignal<i32>()
+    }
+}
+
+fn freshPageGrid() PageGrid {
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    PageGrid { native = .Some(base) cell = cells.NewCell(pageGridFields()) }
+}
+
+fn NewPageGrid() PageGrid {
+    const made = freshPageGrid()
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(0)
+    made.base().AddCssClass("reader-view")
+    made.SetFlow(sit.NewFlowBox())
+    made.Flow().SetSelectionMode(sit.SelectionMode.Multiple)
+    made.Flow().SetActivateOnSingleClick(false)
+    made.Flow().SetHomogeneous(true)
+    made.Flow().SetColumnSpacing(18)
+    made.Flow().SetRowSpacing(18)
+    made.Flow().SetMarginTop(24)
+    made.Flow().SetMarginBottom(24)
+    made.Flow().SetMarginStart(24)
+    made.Flow().SetMarginEnd(24)
+    made.Flow().SetMaxChildrenPerLine(12)
+    made.Flow().SetValign(sit.Align.Start)
+    const owner = made.Clone()
+    discard made.Flow().OnSelectedChildrenChanged(fn() void capture($owner) {
+        owner.EmitSelectionChanged()
+    })
+    const owner2 = made.Clone()
+    discard made.Flow().OnChildActivated(fn(child sit.FlowBoxChild) void capture($owner2) {
+        owner2.EmitOpened(child.GetIndex())
+    })
+    const scroll = sit.NewScrolledWindow()
+    scroll.SetVexpand(true)
+    const policy = scroll.GetPolicy()
+    scroll.SetPolicy(sit.PolicyType.Never, policy.VscrollbarPolicy)
+    scroll.SetChild(made.Flow())
+    sinty.ApplyTitlebarInset(made.Flow())
+    made.base().Append(scroll)
+    made
+}
+
+struct organizePageHandlerData {
+    run fn() void
+}
+
+struct OrganizePageHandler implements cells.Handle<OrganizePageHandler> {
+    cell cells.Cell<organizePageHandlerData>
+
+    fn Clone(self) OrganizePageHandler { OrganizePageHandler { cell = self.cell.Clone() } }
+
+    fn Same(self, other OrganizePageHandler) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self) void { self.cell.With(fn(data organizePageHandlerData) void { runOrganizePageHandler(data.run) }) }
+}
+
+fn NoOrganizePageHandler() OrganizePageHandler { OrganizePageHandler { cell = cells.NullCell<organizePageHandlerData>() } }
+
+fn NewOrganizePageHandler($run fn() void) OrganizePageHandler { OrganizePageHandler { cell = cells.NewCell<organizePageHandlerData>(organizePageHandlerData { run = run }) } }
+
+fn runOrganizePageHandler(call fn() void) void { call() }
+
+struct organizePageData {
+    selectedGroup Option<sinty.PreferencesGroup>
+    keepSelection cells.List<i32>
+}
+
+struct OrganizePage implements cells.Handle<OrganizePage> {
+    base ToolPage
+    cell cells.Cell<organizePageData>
+
+    fn Clone(self) OrganizePage { OrganizePage { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other OrganizePage) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn SelectedGroup(self) sinty.PreferencesGroup { cells.Read(self.cell, fn(data organizePageData) sinty.PreferencesGroup { values.Must(data.selectedGroup) }) }
+
+    fn SetSelectedGroup(self, value sinty.PreferencesGroup) void { self.cell.Edit(fn(&data organizePageData) void capture(value) { data.selectedGroup = .Some(value) }) }
+
+    fn KeepSelection(self) cells.List<i32> { cells.Read(self.cell, fn(data organizePageData) cells.List<i32> { data.keepSelection.Clone() }) }
+
+    fn SetKeepSelection(self, value cells.List<i32>) void { self.cell.Edit(fn(&data organizePageData) void capture(value) { data.keepSelection = value.Clone() }) }
+
+    fn Targets(self) cells.List<i32> {
+        var sel = self.base.Ctx().Window().PageGrid().Selected()
+        if sel.Size() == 0 {
+            sel = cells.IntsOf([self.base.Ctx().CurrentPage()])
+        }
+        return sel.Copy()
+    }
+
+    fn Build(self) void {
+        const pages = self.base.AddGroup(i18n.Tr("Selected Pages"), .None)
+        self.SetSelectedGroup(pages)
+        const owner = self.Clone()
+        self.AddAction(pages, i18n.Tr("Rotate Left"), "object-rotate-left-symbolic", NewOrganizePageHandler(fn() void capture($owner) {
+            const t = owner.Targets()
+            owner.SetKeepSelection(t.Copy())
+            const t2 = t.Clone()
+            discard owner.base.Ctx().Run(i18n.Tr("Pages rotated"), NewEngineOp(fn(e pdfengine.Document) void capture($t2) {
+                pdfengine.PagesRotate(e, t2, 270)
+            }), pdfengine.NoSaveOptions())
+        }))
+        const owner2 = self.Clone()
+        self.AddAction(pages, i18n.Tr("Rotate Right"), "object-rotate-right-symbolic", NewOrganizePageHandler(fn() void capture($owner2) {
+            const t = owner2.Targets()
+            owner2.SetKeepSelection(t.Copy())
+            const t2 = t.Clone()
+            discard owner2.base.Ctx().Run(i18n.Tr("Pages rotated"), NewEngineOp(fn(e pdfengine.Document) void capture($t2) {
+                pdfengine.PagesRotate(e, t2, 90)
+            }), pdfengine.NoSaveOptions())
+        }))
+        const owner3 = self.Clone()
+        self.AddAction(pages, i18n.Tr("Duplicate"), "edit-copy-symbolic", NewOrganizePageHandler(fn() void capture($owner3) {
+            const t = owner3.Targets()
+            const t2 = t.Clone()
+            discard owner3.base.Ctx().Run(i18n.Tr("Page duplicated"), NewEngineOp(fn(e pdfengine.Document) void capture($t2) {
+                for i in range(t2.Size() - 1, 0 - 1, -1) {
+                    pdfengine.PagesDuplicate(e, t2.At(i))
+                }
+            }), pdfengine.NoSaveOptions())
+        }))
+        const owner4 = self.Clone()
+        self.AddAction(pages, i18n.Tr("Delete"), "user-trash-symbolic", NewOrganizePageHandler(fn() void capture($owner4) {
+            const t = owner4.Targets()
+            if t.Size() >= owner4.base.Ctx().Document().NPages() {
+                owner4.base.Ctx().ErrorDialog(i18n.Tr("Pages cannot be deleted"), i18n.Tr("A document needs at least one page."))
+                return
+            }
+            const t2 = t.Clone()
+            discard owner4.base.Ctx().Run(i18n.Fill1(i18n.TrN("%d page deleted", "%d pages deleted", t.Size()), format.I32(t.Size())), NewEngineOp(fn(e pdfengine.Document) void capture($t2) {
+                pdfengine.PagesDelete(e, t2)
+            }), pdfengine.NoSaveOptions())
+        }))
+        const owner6 = self.Clone()
+        self.AddAction(pages, i18n.Tr("Extract to New File…"), "document-save-as-symbolic", NewOrganizePageHandler(fn() void capture($owner6) {
+            const owner5 = owner6.Clone()
+            fibers.Start(fn() void capture($owner5) {
+                owner5.Extract()
+            })
+        }))
+        const owner8 = self.Clone()
+        self.AddAction(pages, i18n.Tr("Extract Images…"), "image-x-generic-symbolic", NewOrganizePageHandler(fn() void capture($owner8) {
+            const owner7 = owner8.Clone()
+            fibers.Start(fn() void capture($owner7) {
+                owner7.ExtractImages()
+            })
+        }))
+        const insert = self.base.AddGroup(i18n.Tr("Insert"), .None)
+        const owner9 = self.Clone()
+        self.AddAction(insert, i18n.Tr("Blank Page After Selection"), "list-add-symbolic", NewOrganizePageHandler(fn() void capture($owner9) {
+            const t = owner9.Targets()
+            const after = t.At(t.Size() - 1)
+            const w = owner9.base.Ctx().Document().Width(after)
+            const h = owner9.base.Ctx().Document().Height(after)
+            discard owner9.base.Ctx().Run(i18n.Tr("Blank page inserted"), NewEngineOp(fn(e pdfengine.Document) void capture(after, w, h) {
+                discard pdfengine.PagesInsertBlank(e, after + 1, w, h)
+            }), pdfengine.NoSaveOptions())
+        }))
+        const owner11 = self.Clone()
+        self.AddAction(insert, i18n.Tr("Pages from File…"), "document-open-symbolic", NewOrganizePageHandler(fn() void capture($owner11) {
+            const owner10 = owner11.Clone()
+            fibers.Start(fn() void capture($owner10) {
+                owner10.InsertFile()
+            })
+        }))
+        const owner13 = self.Clone()
+        self.AddAction(insert, i18n.Tr("Combine Files into New Document…"), "folder-documents-symbolic", NewOrganizePageHandler(fn() void capture($owner13) {
+            const owner12 = owner13.Clone()
+            fibers.Start(fn() void capture($owner12) {
+                owner12.Combine()
+            })
+        }))
+        const split = self.base.AddGroup(i18n.Tr("Split"), .None)
+        const every = sinty.NewSpinRow(i18n.Tr("Pages per File"), "", 1.0, 9999.0, 1.0, 1.0)
+        split.AddRow(every.AsWidget())
+        const owner15 = self.Clone()
+        self.AddAction(split, i18n.Tr("Split by Page Count…"), "edit-cut-symbolic", NewOrganizePageHandler(fn() void capture(every, $owner15) {
+            const owner14 = owner15.Clone()
+            fibers.Start(fn() void capture($owner14, every) {
+                owner14.SplitRun(0, values.IntOfF64(every.Spin.GetValue()))
+            })
+        }))
+        const size = sinty.NewSpinRow(i18n.Tr("Maximum File Size (MB)"), "", 1.0, 2000.0, 1.0, 10.0)
+        split.AddRow(size.AsWidget())
+        const owner17 = self.Clone()
+        self.AddAction(split, i18n.Tr("Split by File Size…"), "edit-cut-symbolic", NewOrganizePageHandler(fn() void capture(size, $owner17) {
+            const owner16 = owner17.Clone()
+            fibers.Start(fn() void capture($owner16, size) {
+                owner16.SplitRun(1, values.IntOfF64(size.Spin.GetValue()))
+            })
+        }))
+        const owner19 = self.Clone()
+        self.AddAction(split, i18n.Tr("Split by Top-Level Bookmarks…"), "user-bookmarks-symbolic", NewOrganizePageHandler(fn() void capture($owner19) {
+            const owner18 = owner19.Clone()
+            fibers.Start(fn() void capture($owner18) {
+                owner18.SplitRun(2, 0)
+            })
+        }))
+        const crop = self.base.AddGroup(i18n.Tr("Crop and Page Size"), .None)
+        const margin = sinty.NewSpinRow(i18n.Tr("Crop Margin (pt)"), i18n.Tr("Removed from every side"), 0.0, 300.0, 1.0, 18.0)
+        crop.AddRow(margin.AsWidget())
+        const owner20 = self.Clone()
+        self.AddAction(crop, i18n.Tr("Crop Selected Pages"), "view-restore-symbolic", NewOrganizePageHandler(fn() void capture($owner20, margin) {
+            const t = owner20.Targets()
+            const m = margin.Spin.GetValue()
+            const t2 = t.Clone()
+            discard owner20.base.Ctx().Run(i18n.Tr("Pages cropped"), NewEngineOp(fn(e pdfengine.Document) void capture($t2, m) {
+                pdfengine.PagesCrop(e, t2, m, m, m, m)
+            }), pdfengine.NoSaveOptions())
+        }))
+        const owner22 = self.Clone()
+        self.AddAction(crop, i18n.Tr("Crop by Drawing on the Page"), "view-restore-symbolic", NewOrganizePageHandler(fn() void capture($owner22) {
+            owner22.base.Ctx().Window().ShowDocumentView()
+            owner22.base.Ctx().View().SetTool(Tool.Area)
+            const handler = values.NewVar<u64>(0, fn(value u64) u64 { value })
+            const owner21 = owner22.Clone()
+            const handler2 = handler.Clone()
+            handler.Set(owner22.base.Ctx().View().OnAreaPicked(fn(page i32, area poppler.Rectangle, widget sit.WidgetRef) void capture($owner21, $handler2) {
+                owner21.base.Ctx().View().DisconnectHandler(handler2.Get())
+                owner21.base.Ctx().View().SetTool(Tool.Select)
+                discard owner21.base.Ctx().Run(i18n.Tr("Page cropped"), NewEngineOp(fn(e pdfengine.Document) void capture(page, area) {
+                    const r = PageMapToPdf(e, page, area)
+                    pdfengine.PagesSetBox(e, page, "CropBox", r)
+                }), pdfengine.NoSaveOptions())
+            }))
+        }))
+        const formats = sinty.NewSelectionRow(i18n.Tr("Resize To"), values.PlainTexts(cells.TextsOf(["A4", "A3", "A5", "Letter", "Legal"])), "A4")
+        crop.AddRow(formats.AsWidget())
+        const scale = sinty.NewSwitchRow(i18n.Tr("Scale Content to Fit"), "", true)
+        crop.AddRow(scale.AsWidget())
+        const owner23 = self.Clone()
+        self.AddAction(crop, i18n.Tr("Resize Selected Pages"), "zoom-fit-best-symbolic", NewOrganizePageHandler(fn() void capture($owner23, formats, scale) {
+            const t = owner23.Targets()
+            const w = values.NewRealVar(595.28)
+            const h = values.NewRealVar(841.89)
+            const subject = formats.CurrentValue()
+            if subject == "A3" {
+                w.Set(841.89)
+                h.Set(1190.55)
+            }
+            if subject == "A5" {
+                w.Set(419.53)
+                h.Set(595.28)
+            }
+            if subject == "Letter" {
+                w.Set(612.0)
+                h.Set(792.0)
+            }
+            if subject == "Legal" {
+                w.Set(612.0)
+                h.Set(1008.0)
+            }
+            const fit = scale.GetActive()
+            const t2 = t.Clone()
+            const w2 = w.Clone()
+            const h2 = h.Clone()
+            discard owner23.base.Ctx().Run(i18n.Tr("Pages resized"), NewEngineOp(fn(e pdfengine.Document) void capture($t2, $w2, $h2, fit) {
+                pdfengine.PagesResize(e, t2, w2.Get(), h2.Get(), fit)
+            }), pdfengine.NoSaveOptions())
+        }))
+        self.UpdateSelection()
+        const owner24 = self.Clone()
+        discard self.base.Ctx().Window().PageGrid().OnSelectionChanged(fn() void capture($owner24) { discard owner24.UpdateSelection() })
+        const owner25 = self.Clone()
+        discard self.base.Ctx().Window().PageGrid().OnMoved(fn(from i32, to i32) void capture($owner25) {
+            discard owner25.base.Ctx().Run("", NewEngineOp(fn(e pdfengine.Document) void capture(from, to) {
+                pdfengine.PagesMove(e, from, to)
+            }), pdfengine.NoSaveOptions())
+            owner25.SetKeepSelection(cells.IntsOf([to]))
+        })
+        const owner26 = self.Clone()
+        discard self.base.Ctx().Window().PageGrid().OnOpened(fn(page i32) void capture($owner26) {
+            owner26.base.Ctx().Window().ShowDocumentView()
+            owner26.base.Ctx().View().GoTo(page, -1.0)
+        })
+    }
+
+    fn UpdateSelection(self) void {
+        const n = self.base.Ctx().Window().PageGrid().Selected().Size()
+        self.SelectedGroup().SetDescription(i18n.Tr("Drag pages to reorder them. Select pages to rotate, delete, duplicate or extract them; without a selection the current page is used.") if n == 0 else i18n.Fill1(i18n.TrN("%d page selected", "%d pages selected", n), format.I32(n)))
+    }
+
+    fn AddAction(self, group sinty.PreferencesGroup, title String, icon String, handler OrganizePageHandler) void {
+        const row = sinty.NewActionRow(title, "")
+        row.SetIconName(icon)
+        const row2 = row
+        const handler2 = handler.Clone()
+        discard row2.OnActivated(fn() void capture($handler2) {
+            handler2.Call()
+        })
+        group.AddRow(row2.AsWidget())
+    }
+
+    fn Enter(self) void {
+        self.base.Ctx().Window().ShowPageGrid()
+        self.UpdateSelection()
+    }
+
+    fn Leave(self) void {
+        self.base.Ctx().Window().ShowDocumentView()
+    }
+
+    fn DocumentChanged(self) void {
+        if self.base.Ctx().Window().PageGridVisible() {
+            self.base.Ctx().Window().PageGrid().Load(self.base.Ctx().Document())
+            var valid = cells.Ints()
+            for i in self.KeepSelection().Items() {
+                if i < self.base.Ctx().Document().NPages() {
+                    valid.Add(i)
+                }
+            }
+            self.base.Ctx().Window().PageGrid().Select(valid)
+            self.SetKeepSelection(cells.Ints())
+            self.UpdateSelection()
+        }
+    }
+
+    fn Extract(self) void {
+        const t = self.Targets()
+        const file = self.base.Ctx().ChooseSave(i18n.Tr("Extract Pages"), i18n.Fill1(i18n.Tr("%s (pages).pdf"), self.base.Ctx().BaseName()), .Some("application/pdf"), .None)
+        if file.IsNull() return
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.base.Ctx().Document().OpenEngine() else fault {
+                failure = .Some(fault)
+                break
+            }
+            const e = got.Clone()
+            const sub = pdfengine.PagesExtract(e, t)
+            const opts = pdfengine.NewSaveOptions()
+            opts.SetGarbageCollect(true)
+            const got2 = sub.Save(opts) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const done = self.base.Ctx().WriteFile(file, got2) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            self.base.Ctx().Toast(i18n.Tr("Pages extracted"))
+            break
+        }
+        match failure {
+            Some(err): {
+                self.base.Ctx().ErrorDialog(i18n.Tr("Couldn't extract the pages"), err.Message)
+            }
+            None: {}
+        }
+    }
+
+    fn ExtractImages(self) void {
+        const folder = self.base.Ctx().ChooseFolder(i18n.Tr("Choose a Folder for the Images"))
+        if folder.IsNull() return
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.base.Ctx().Document().OpenEngine() else fault {
+                failure = .Some(fault)
+                break
+            }
+            const e = got.Clone()
+            var count = 0
+            const seen = cells.IntSet()
+            for p in self.Targets().Items() {
+                for info in pdfengine.ImagesList(e, p).Items() {
+                    if info.Xobject().IsNull() continue
+                    if info.Xobject().IsRef() {
+                        if seen.Has(info.Xobject().Num()) continue
+                        discard seen.Add(info.Xobject().Num())
+                    }
+                    var ext Option<String> = .None
+                    var failure2 Option<values.Fault> = .None
+                    while true {
+                        var result String = ""
+                        const got2 = pdfengine.ImagesOriginal(e, info, &result) else fault {
+                            failure2 = .Some(fault)
+                            break
+                        }
+                        ext = .Some(strings.Copy(result))
+                        const data = got2.Clone()
+                        count += 1
+                        const target = folder.GetChild(self.base.Ctx().BaseName() + "-page" + format.I32(p + 1) + "-" + format.I32(count) + "." + cells.OrEmpty(ext))
+                        const done = values.WriteFile(cells.OrEmpty(target.GetPath()), data) else fault {
+                            failure2 = .Some(fault)
+                            break
+                        }
+                        discard done
+                        break
+                    }
+                }
+            }
+            self.base.Ctx().Toast(i18n.Fill1(i18n.TrN("%d image extracted", "%d images extracted", count), format.I32(count)))
+            break
+        }
+        match failure {
+            Some(err): {
+                self.base.Ctx().ErrorDialog(i18n.Tr("Couldn't extract the images"), err.Message)
+            }
+            None: {}
+        }
+    }
+
+    fn InsertFile(self) void {
+        const t = self.Targets()
+        const at = t.At(t.Size() - 1) + 1
+        const file = self.base.Ctx().ChooseOpen(i18n.Tr("Insert Pages from File"), .Some("application/pdf"), .None)
+        if file.IsNull() return
+        const file2 = file.Clone()
+        discard self.base.Ctx().Run(i18n.Tr("Pages inserted"), NewEngineOp(fn(e pdfengine.Document) void capture($file2, at) {
+            const got = pdfengine.DocumentOpenFile(cells.OrEmpty(file2.GetPath()), "") else fault { panic(fault.Message) }
+            const src = got.Clone()
+            discard pdfengine.PagesInsertFrom(e, src, pdfengine.PagesRange(0, src.PageCount()), at)
+        }), pdfengine.NoSaveOptions())
+    }
+
+    fn Combine(self) void {
+        const files = self.base.Ctx().ChooseMany(i18n.Tr("Choose Files to Combine"), cells.TextsOf(["application/pdf", "image/png", "image/jpeg", "image/tiff", "image/webp"]))
+        if files.Size() == 0 return
+        const target = self.base.Ctx().ChooseSave(i18n.Tr("Save Combined Document"), i18n.Tr("Combined.pdf"), .Some("application/pdf"), .None)
+        if target.IsNull() return
+        var failure Option<values.Fault> = .None
+        while true {
+            const docs = cells.Handles<pdfengine.Document>()
+            var titles = cells.Texts()
+            if !self.base.Ctx().Document().IsNull() {
+                const got = self.base.Ctx().Document().OpenEngine() else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                docs.Add(got.Clone())
+                titles.Add(self.base.Ctx().BaseName())
+            }
+            for f in files.Items() {
+                const name = cells.Or(f.GetBasename(), "")
+                if strings.EndsWith(values.Down(name), ".pdf") {
+                    const got = pdfengine.DocumentOpenFile(cells.OrEmpty(f.GetPath()), "") else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    docs.Add(got.Clone())
+                } else {
+                    const got = pdfengine.ScansFromImages(cells.TextsOf([cells.OrEmpty(f.GetPath())]), 0.0, 0.0) else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    docs.Add(got.Clone())
+                }
+                const dot = values.LastIndexOfChar(name, 46, 0)
+                titles.Add(cells.Substring(name, 0, dot) if dot > 0 else strings.Copy(name))
+            }
+            if !failure.IsNone() break
+            const merged = pdfengine.PagesMerge(docs, titles)
+            const got = merged.Save(pdfengine.NoSaveOptions()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const done = self.base.Ctx().WriteFile(target, got) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            self.base.Ctx().OpenResult(target)
+            break
+        }
+        match failure {
+            Some(err): {
+                self.base.Ctx().ErrorDialog(i18n.Tr("The files could not be combined"), err.Message)
+            }
+            None: {}
+        }
+    }
+
+    fn SplitRun(self, mode i32, valueValue i32) void {
+        const folder = self.base.Ctx().ChooseFolder(i18n.Tr("Choose a Folder for the Parts"))
+        if folder.IsNull() return
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.base.Ctx().Document().OpenEngine() else fault {
+                failure = .Some(fault)
+                break
+            }
+            const e = got.Clone()
+            var parts = cells.NullList<pdfengine.Document>()
+            var titles = cells.Texts()
+            if mode == 0 {
+                parts = pdfengine.PagesSplitEvery(e, valueValue)
+            } else {
+                if mode == 1 {
+                    const got2 = pdfengine.PagesSplitBySize(e, i64.From(valueValue) * 1024 * 1024) else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    parts = got2.Clone()
+                } else {
+                    parts = pdfengine.PagesSplitByOutline(e, &titles)
+                }
+            }
+            const opts = pdfengine.NewSaveOptions()
+            opts.SetGarbageCollect(true)
+            for i in range(0, parts.Size(), 1) {
+                const label = cells.Strip(values.Replaced(titles.At(i), "/", "-")) if i < titles.Size() && cells.Strip(titles.At(i)) != "" else self.base.Ctx().BaseName() + "-" + format.I32(i + 1)
+                const got2 = parts.At(i).Save(opts) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const done = values.WriteFile(cells.OrEmpty(folder.GetChild(label + ".pdf").GetPath()), got2) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                discard done
+            }
+            if !failure.IsNone() break
+            self.base.Ctx().Toast(i18n.Fill1(i18n.TrN("Split into %d file", "Split into %d files", parts.Size()), format.I32(parts.Size())))
+            break
+        }
+        match failure {
+            Some(err): {
+                self.base.Ctx().ErrorDialog(i18n.Tr("The document could not be split"), err.Message)
+            }
+            None: {}
+        }
+    }
+}
+
+fn NoOrganizePage() OrganizePage { OrganizePage { base = NoToolPage() cell = cells.NullCell<organizePageData>() } }
+
+fn organizePageFields() organizePageData {
+
+    organizePageData {
+        selectedGroup = .None
+        keepSelection = cells.Ints()
+    }
+}
+
+fn freshOrganizePage() OrganizePage {
+    const cell0 = cells.NewCell(organizePageFields())
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    OrganizePage { base = ToolPage { native = .Some(base) cell = cells.NewCell(toolPageFields()) sort = .OrganizePage(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewOrganizePage() OrganizePage {
+    const made = freshOrganizePage()
+    const title = i18n.Tr("Organize Pages")
+    const icon = "view-grid-symbolic"
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(18)
+    made.base.SetTitle(strings.Copy(title))
+    made.base.SetIcon(strings.Copy(icon))
+    made.base.base().SetMarginTop(6)
+    made.base.base().SetMarginBottom(24)
+    made.base.base().SetMarginStart(14)
+    made.base.base().SetMarginEnd(14)
+    made.base.SetFooter(sit.NewBox(sit.Orientation.Horizontal, 8))
+    made.base.Footer().SetHalign(sit.Align.End)
+    made
+}

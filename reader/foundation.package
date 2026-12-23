@@ -1,0 +1,35 @@
+format foundation.package/v1
+name reader
+version 0.1.0
+language 1
+fcs strict
+target linux
+source src
+test_source tests
+native_source native/signing.c target linux
+native_link gnutls target linux
+foreign c reader-signing-native 0.1.0 path native abi c/v1
+dependency gvariant ^0.1.0 registry foundation
+dependency sit 1.0.0 path ../../libsinty-own/sit/foundation/sit
+dependency sit.gio 1.0.0 path ../../libsinty-own/sit/foundation/gio
+dependency sinty 0.1.62 path ../../libsinty-own/repo/sinty
+dependency sinty.appcore 0.1.0 path ../../libsinty-own/repo/appcore
+dependency sinty.cells 0.1.0 path ../../libsinty-own/repo/cells
+dependency sinty.collab 0.1.0 path ../../libsinty-own/repo/collab
+dependency sinty.collections ^0.1.2 registry foundation
+dependency sinty.drawing 0.1.0 path ../../libsinty-own/repo/drawing
+dependency sinty.fibers 0.1.0 path ../../libsinty-own/repo/fibers
+dependency sinty.i18n 0.1.6 path ../../libsinty-own/repo/i18n
+dependency sinty.imaging 0.1.2 path ../../libsinty-own/repo/imaging
+dependency sinty.jsondoc 0.1.0 path ../../libsinty-own/repo/jsondoc
+dependency sinty.numeric 0.1.4 path ../../libsinty-own/repo/numeric
+dependency sinty.pdfengine 0.1.0 path ../../libsinty-own/repo/pdfengine
+dependency sinty.platform 0.1.0 path ../../libsinty-own/repo/platform
+dependency sinty.poppler 0.1.0 path ../../libsinty-own/repo/poppler
+dependency sinty.printing 0.1.0 path ../../libsinty-own/repo/printing
+dependency sinty.services 0.1.23 path ../../libsinty-own/repo/services
+dependency sinty.streams 0.1.0 path ../../libsinty-own/repo/streams
+dependency sinty.system 0.1.15 path ../../libsinty-own/repo/system
+dependency sinty.values 0.1.0 path ../../libsinty-own/repo/values
+dependency texts ^0.1.15 registry foundation
+dependency xdg ^0.1.1 registry foundation

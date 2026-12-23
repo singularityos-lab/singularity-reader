@@ -1,0 +1,2345 @@
+package reader
+
+import gvariant
+import sinty
+import sinty.appcore
+import sinty.cells
+import sinty.collab
+import sinty.drawing
+import sinty.fibers
+import sinty.i18n
+import sinty.numeric
+import sinty.pdfengine
+import sinty.platform
+import sinty.poppler
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct actionHandlerData {
+    run fn() void
+}
+
+struct ActionHandler implements cells.Handle<ActionHandler> {
+    cell cells.Cell<actionHandlerData>
+
+    fn Clone(self) ActionHandler { ActionHandler { cell = self.cell.Clone() } }
+
+    fn Same(self, other ActionHandler) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self) void { self.cell.With(fn(data actionHandlerData) void { runActionHandler(data.run) }) }
+}
+
+fn NoActionHandler() ActionHandler { ActionHandler { cell = cells.NullCell<actionHandlerData>() } }
+
+fn NewActionHandler($run fn() void) ActionHandler { ActionHandler { cell = cells.NewCell<actionHandlerData>(actionHandlerData { run = run }) } }
+
+fn runActionHandler(call fn() void) void { call() }
+
+struct ToolItem {
+    Label String
+    Icon String
+    Tool i32
+    Kind i32
+
+    fn Clone(self) ToolItem {
+        ToolItem {
+            Label = strings.Copy(self.Label)
+            Icon = strings.Copy(self.Icon)
+            Tool = self.Tool
+            Kind = self.Kind
+        }
+    }
+}
+
+fn ZeroToolItem() ToolItem {
+    ToolItem { Label = "" Icon = "" Tool = 0 Kind = 0 }
+}
+
+fn valueToolItem(from Option<ToolItem>) ToolItem {
+    match from {
+        Some(held): held.Clone()
+        None: panic("no value")
+    }
+}
+
+struct readerWindowData {
+    mainBox Option<sit.Box>
+    contentStack Option<sit.Stack>
+    popoverHost Option<sit.Box>
+    app ReaderApp
+    viewValue DocumentView
+    sidebar ReaderSidebar
+    signatures SignatureStore
+    pageTotal Option<sit.Label>
+    togetherLabel Option<sit.Label>
+    together ReadTogether
+    togetherPageId u64
+    searchStatus Option<sit.Label>
+    saveButton Option<sit.Button>
+    colorButton Option<sit.Button>
+    colorDot Option<sit.Box>
+    colorProvider Option<sit.CssProvider>
+    recentList Option<sit.Box>
+    recentEmpty Option<sit.Label>
+    selectionPopover Option<sit.Popover>
+    closingConfirmed bool
+    pageGrid PageGrid
+    toolPanel ToolPanel
+    toolPane sinty.DetailPane
+    toolsOpen bool
+    pro ProContext
+    reflow ReflowView
+    recovery Recovery
+    docBubbles cells.List<sit.WidgetRef>
+    toolBubble Option<sit.Button>
+    zoomBubble Option<sit.Button>
+    modeBubble Option<sit.Button>
+    findBubble Option<sit.Button>
+    signBubble Option<sit.Button>
+    findPopover Option<sit.Popover>
+    togetherPending ReadTogether
+    togetherViewOnly bool
+    recentTimeout u32
+}
+
+struct ReaderWindow implements cells.Handle<ReaderWindow> {
+    native Option<sinty.AppWindow>
+    cell cells.Cell<readerWindowData>
+
+    fn Clone(self) ReaderWindow { ReaderWindow { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other ReaderWindow) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sinty.AppWindow { values.Must(self.native) }
+
+    fn MainBox(self) sit.Box { cells.Read(self.cell, fn(data readerWindowData) sit.Box { values.Must(data.mainBox) }) }
+
+    fn SetMainBox(self, value sit.Box) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.mainBox = .Some(value) }) }
+
+    fn ContentStack(self) sit.Stack { cells.Read(self.cell, fn(data readerWindowData) sit.Stack { values.Must(data.contentStack) }) }
+
+    fn SetContentStack(self, value sit.Stack) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.contentStack = .Some(value) }) }
+
+    fn PopoverHost(self) sit.Box { cells.Read(self.cell, fn(data readerWindowData) sit.Box { values.Must(data.popoverHost) }) }
+
+    fn SetPopoverHost(self, value sit.Box) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.popoverHost = .Some(value) }) }
+
+    fn App(self) ReaderApp { cells.Read(self.cell, fn(data readerWindowData) ReaderApp { data.app.Clone() }) }
+
+    fn SetApp(self, value ReaderApp) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.app = value.Clone() }) }
+
+    fn View(self) DocumentView { cells.Read(self.cell, fn(data readerWindowData) DocumentView { data.viewValue.Clone() }) }
+
+    fn SetView(self, value DocumentView) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.viewValue = value.Clone() }) }
+
+    fn Sidebar(self) ReaderSidebar { cells.Read(self.cell, fn(data readerWindowData) ReaderSidebar { data.sidebar.Clone() }) }
+
+    fn SetSidebar(self, value ReaderSidebar) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.sidebar = value.Clone() }) }
+
+    fn Signatures(self) SignatureStore { cells.Read(self.cell, fn(data readerWindowData) SignatureStore { data.signatures.Clone() }) }
+
+    fn SetSignatures(self, value SignatureStore) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.signatures = value.Clone() }) }
+
+    fn PageTotal(self) sit.Label { cells.Read(self.cell, fn(data readerWindowData) sit.Label { values.Must(data.pageTotal) }) }
+
+    fn SetPageTotal(self, value sit.Label) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.pageTotal = .Some(value) }) }
+
+    fn TogetherLabel(self) sit.Label { cells.Read(self.cell, fn(data readerWindowData) sit.Label { values.Must(data.togetherLabel) }) }
+
+    fn SetTogetherLabel(self, value sit.Label) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.togetherLabel = .Some(value) }) }
+
+    fn Together(self) ReadTogether { cells.Read(self.cell, fn(data readerWindowData) ReadTogether { data.together.Clone() }) }
+
+    fn SetTogether(self, value ReadTogether) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.together = value.Clone() }) }
+
+    fn TogetherPageId(self) u64 { cells.Read(self.cell, fn(data readerWindowData) u64 { data.togetherPageId }) }
+
+    fn SetTogetherPageId(self, value u64) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.togetherPageId = value }) }
+
+    fn SearchStatus(self) sit.Label { cells.Read(self.cell, fn(data readerWindowData) sit.Label { values.Must(data.searchStatus) }) }
+
+    fn SetSearchStatus(self, value sit.Label) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.searchStatus = .Some(value) }) }
+
+    fn SaveButton(self) sit.Button { cells.Read(self.cell, fn(data readerWindowData) sit.Button { values.Must(data.saveButton) }) }
+
+    fn SetSaveButton(self, value sit.Button) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.saveButton = .Some(value) }) }
+
+    fn ColorButton(self) sit.Button { cells.Read(self.cell, fn(data readerWindowData) sit.Button { values.Must(data.colorButton) }) }
+
+    fn SetColorButton(self, value sit.Button) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.colorButton = .Some(value) }) }
+
+    fn ColorDot(self) sit.Box { cells.Read(self.cell, fn(data readerWindowData) sit.Box { values.Must(data.colorDot) }) }
+
+    fn SetColorDot(self, value sit.Box) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.colorDot = .Some(value) }) }
+
+    fn ColorProvider(self) sit.CssProvider { cells.Read(self.cell, fn(data readerWindowData) sit.CssProvider { values.Must(data.colorProvider) }) }
+
+    fn SetColorProvider(self, value sit.CssProvider) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.colorProvider = .Some(value) }) }
+
+    fn RecentList(self) sit.Box { cells.Read(self.cell, fn(data readerWindowData) sit.Box { values.Must(data.recentList) }) }
+
+    fn SetRecentList(self, value sit.Box) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.recentList = .Some(value) }) }
+
+    fn RecentEmpty(self) sit.Label { cells.Read(self.cell, fn(data readerWindowData) sit.Label { values.Must(data.recentEmpty) }) }
+
+    fn SetRecentEmpty(self, value sit.Label) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.recentEmpty = .Some(value) }) }
+
+    fn SelectionPopover(self) Option<sit.Popover> { cells.Read(self.cell, fn(data readerWindowData) Option<sit.Popover> { data.selectionPopover }) }
+
+    fn SetSelectionPopover(self, value Option<sit.Popover>) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.selectionPopover = value }) }
+
+    fn ClosingConfirmed(self) bool { cells.Read(self.cell, fn(data readerWindowData) bool { data.closingConfirmed }) }
+
+    fn SetClosingConfirmed(self, value bool) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.closingConfirmed = value }) }
+
+    fn PageGrid(self) PageGrid { cells.Read(self.cell, fn(data readerWindowData) PageGrid { data.pageGrid.Clone() }) }
+
+    fn SetPageGrid(self, value PageGrid) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.pageGrid = value.Clone() }) }
+
+    fn ToolPanel(self) ToolPanel { cells.Read(self.cell, fn(data readerWindowData) ToolPanel { data.toolPanel.Clone() }) }
+
+    fn SetToolPanel(self, value ToolPanel) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.toolPanel = value.Clone() }) }
+
+    fn ToolPane(self) sinty.DetailPane { cells.Read(self.cell, fn(data readerWindowData) sinty.DetailPane { data.toolPane }) }
+
+    fn SetToolPane(self, value sinty.DetailPane) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.toolPane = value }) }
+
+    fn ToolsOpen(self) bool { cells.Read(self.cell, fn(data readerWindowData) bool { data.toolsOpen }) }
+
+    fn SetToolsOpen(self, value bool) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.toolsOpen = value }) }
+
+    fn Pro(self) ProContext { cells.Read(self.cell, fn(data readerWindowData) ProContext { data.pro.Clone() }) }
+
+    fn SetPro(self, value ProContext) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.pro = value.Clone() }) }
+
+    fn Reflow(self) ReflowView { cells.Read(self.cell, fn(data readerWindowData) ReflowView { data.reflow.Clone() }) }
+
+    fn SetReflow(self, value ReflowView) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.reflow = value.Clone() }) }
+
+    fn Recovery(self) Recovery { cells.Read(self.cell, fn(data readerWindowData) Recovery { data.recovery.Clone() }) }
+
+    fn SetRecovery(self, value Recovery) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.recovery = value.Clone() }) }
+
+    fn DocBubbles(self) cells.List<sit.WidgetRef> { cells.Read(self.cell, fn(data readerWindowData) cells.List<sit.WidgetRef> { data.docBubbles.Clone() }) }
+
+    fn SetDocBubbles(self, value cells.List<sit.WidgetRef>) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.docBubbles = value.Clone() }) }
+
+    fn ToolBubble(self) sit.Button { cells.Read(self.cell, fn(data readerWindowData) sit.Button { values.Must(data.toolBubble) }) }
+
+    fn SetToolBubble(self, value sit.Button) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.toolBubble = .Some(value) }) }
+
+    fn ZoomBubble(self) sit.Button { cells.Read(self.cell, fn(data readerWindowData) sit.Button { values.Must(data.zoomBubble) }) }
+
+    fn SetZoomBubble(self, value sit.Button) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.zoomBubble = .Some(value) }) }
+
+    fn ModeBubble(self) sit.Button { cells.Read(self.cell, fn(data readerWindowData) sit.Button { values.Must(data.modeBubble) }) }
+
+    fn SetModeBubble(self, value sit.Button) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.modeBubble = .Some(value) }) }
+
+    fn FindBubble(self) sit.Button { cells.Read(self.cell, fn(data readerWindowData) sit.Button { values.Must(data.findBubble) }) }
+
+    fn SetFindBubble(self, value sit.Button) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.findBubble = .Some(value) }) }
+
+    fn SignBubble(self) sit.Button { cells.Read(self.cell, fn(data readerWindowData) sit.Button { values.Must(data.signBubble) }) }
+
+    fn SetSignBubble(self, value sit.Button) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.signBubble = .Some(value) }) }
+
+    fn FindPopover(self) Option<sit.Popover> { cells.Read(self.cell, fn(data readerWindowData) Option<sit.Popover> { data.findPopover }) }
+
+    fn SetFindPopover(self, value Option<sit.Popover>) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.findPopover = value }) }
+
+    fn TogetherPending(self) ReadTogether { cells.Read(self.cell, fn(data readerWindowData) ReadTogether { data.togetherPending.Clone() }) }
+
+    fn SetTogetherPending(self, value ReadTogether) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.togetherPending = value.Clone() }) }
+
+    fn TogetherViewOnly(self) bool { cells.Read(self.cell, fn(data readerWindowData) bool { data.togetherViewOnly }) }
+
+    fn SetTogetherViewOnly(self, value bool) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.togetherViewOnly = value }) }
+
+    fn RecentTimeout(self) u32 { cells.Read(self.cell, fn(data readerWindowData) u32 { data.recentTimeout }) }
+
+    fn SetRecentTimeout(self, value u32) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.recentTimeout = value }) }
+
+    fn Document(self) ReaderDocument {
+        return self.View().Document()
+    }
+
+    fn DocumentView(self) DocumentView {
+        return self.View()
+    }
+
+    fn RegisterTools(self) void {
+        self.ToolPanel().Register("edit", NewEditPage().base, i18n.Tr("Edit and Organize"))
+        self.ToolPanel().Register("organize", NewOrganizePage().base, i18n.Tr("Edit and Organize"))
+        self.ToolPanel().Register("marks", NewPageMarksPage().base, i18n.Tr("Edit and Organize"))
+        self.ToolPanel().Register("bookmarks", NewBookmarksPage().base, i18n.Tr("Edit and Organize"))
+        self.ToolPanel().Register("attachments", NewAttachmentsPage().base, i18n.Tr("Edit and Organize"))
+        self.ToolPanel().Register("comment", NewCommentPage().base, i18n.Tr("Review"))
+        self.ToolPanel().Register("compare", NewComparePage().base, i18n.Tr("Review"))
+        self.ToolPanel().Register("measure", NewMeasurePage().base, i18n.Tr("Review"))
+        self.ToolPanel().Register("read", NewReadPage().base, i18n.Tr("Review"))
+        self.ToolPanel().Register("fill", NewFillFormPage().base, i18n.Tr("Forms and Signatures"))
+        self.ToolPanel().Register("prepare", NewPrepareFormPage().base, i18n.Tr("Forms and Signatures"))
+        self.ToolPanel().Register("sign", NewSignPage().base, i18n.Tr("Forms and Signatures"))
+        self.ToolPanel().Register("redact", NewRedactPage().base, i18n.Tr("Protect"))
+        self.ToolPanel().Register("protect", NewProtectPage().base, i18n.Tr("Protect"))
+        self.ToolPanel().Register("ocr", NewOcrPage().base, i18n.Tr("Scan and Convert"))
+        self.ToolPanel().Register("export", NewExportPage().base, i18n.Tr("Scan and Convert"))
+        self.ToolPanel().Register("optimize", NewOptimizePage().base, i18n.Tr("Scan and Convert"))
+        self.ToolPanel().Register("standards", NewStandardsPage().base, i18n.Tr("Standards"))
+        self.ToolPanel().Register("accessibility", NewAccessibilityPage().base, i18n.Tr("Standards"))
+        self.ToolPanel().Register("batch", NewBatchPage().base, i18n.Tr("Standards"))
+        self.ToolPanel().FinishRegistration()
+    }
+
+    fn SetToolsVisible(self, visible bool) void {
+        self.SetToolsOpen(visible)
+        if !visible {
+            self.ToolPanel().LeaveActive()
+            self.ToolPanel().ShowHub()
+            self.View().SetTool(Tool.Select)
+            self.View().ClearOverlays()
+        }
+        self.ToolPane().SetRevealPanel(visible)
+    }
+
+    fn OpenTool(self, id String) void {
+        if self.Document().IsNull() return
+        self.SetToolsVisible(true)
+        self.ToolPanel().Open(id)
+    }
+
+    fn ShowPageGrid(self) void {
+        if self.Document().IsNull() return
+        self.PageGrid().Load(self.Document())
+        self.ContentStack().SetVisibleChildName("organize")
+    }
+
+    fn ShowDocumentView(self) void {
+        if !self.Document().IsNull() {
+            self.ContentStack().SetVisibleChildName("document")
+        }
+    }
+
+    fn PageGridVisible(self) bool {
+        return self.ContentStack().GetVisibleChildName() == "organize"
+    }
+
+    fn ShowReflow(self) void {
+        if self.Document().IsNull() return
+        self.Reflow().Load(self.Document(), self.View().CurrentPage())
+        self.ContentStack().SetVisibleChildName("reflow")
+    }
+
+    fn SaveMigration(self) appcore.Variant {
+        const d = appcore.NewVariantDict(appcore.NoVariant())
+        const found = self.ContentStack().GetVisibleChildName()
+        d.InsertValue("page", appcore.VariantString(strings.Copy(found) if !false else "welcome"))
+        d.InsertValue("sidebar", appcore.VariantBoolean(self.base().SidebarVisible()))
+        d.InsertValue("tools", appcore.VariantString(self.ToolPanel().Current() if self.ToolsOpen() else ""))
+        if !self.Document().IsNull() {
+            d.InsertValue("file", appcore.VariantString(sinty.MigrationPortablePath(self.Document().File())))
+            if !self.Document().Password().IsNone() {
+                d.InsertValue("password", appcore.VariantString(cells.OrEmpty(self.Document().Password())))
+            }
+            d.InsertValue("at", appcore.VariantInt32(self.View().CurrentPage()))
+            d.InsertValue("fit", appcore.VariantInt32(self.View().ZoomMode().Value()))
+            if self.View().ZoomMode() == ZoomMode.Custom {
+                d.InsertValue("zoom", appcore.VariantDouble(self.View().Zoom()))
+            }
+            d.InsertValue("tool", appcore.VariantTuple(appcore.VariantsOf([appcore.VariantInt32(self.View().Tool().Value()), appcore.VariantInt32(self.View().MarkupKind().Value())])))
+            if self.Document().Modified() {
+                var failure Option<values.Fault> = .None
+                while true {
+                    d.InsertValue("edits", unported("window:225", "new GLib.Variant (GLib.Variant.from_bytes)"))
+                    break
+                }
+                match failure {
+                    Some(e): {
+                        values.Warn("Unsaved changes cannot move: " + e.Message)
+                    }
+                    None: {}
+                }
+            }
+        }
+        return d.End()
+    }
+
+    fn RestoreMigration(self, data appcore.Variant) Result<bool, values.Fault> {
+        const d = appcore.NewVariantDict(data)
+        var file Option<String> = .None
+        const held = d.LookupValue("file", "s")
+        if !held.IsNull() {
+            file = .Some(held.GetString())
+        }
+        if !held.IsNull() {
+            var password Option<String> = .None
+            const held2 = d.LookupValue("password", "s")
+            if !held2.IsNull() {
+                password = .Some(held2.GetString())
+            }
+            discard (!held2.IsNull())
+            const got = NewReaderDocument(unported("window:240", "function Singularity.Migration.local_file"), password) else fault { return .Err(fault) }
+            const doc = got.Clone()
+            const edits = d.LookupValue("edits", "ay")
+            if !edits.IsNull() {
+                const done = doc.ReplaceBytes(unported("window:242", "call GLib.Variant.get_data_as_bytes on GLib.Variant?"), .None) else fault { return .Err(fault) }
+                discard done
+            }
+            var at = 0
+            const held3 = d.LookupValue("at", "i")
+            if !held3.IsNull() {
+                at = held3.GetInt32()
+            }
+            discard (!held3.IsNull())
+            self.PresentDocument(doc, at)
+            var fit = ZoomMode.FitWidth.Value()
+            var zoom = 1.0
+            const held4 = d.LookupValue("fit", "i")
+            if !held4.IsNull() {
+                fit = held4.GetInt32()
+            }
+            discard (!held4.IsNull())
+            var holds = fit == ZoomMode.Custom.Value()
+            if holds {
+                const held5 = d.LookupValue("zoom", "d")
+                if !held5.IsNull() {
+                    zoom = held5.GetDouble()
+                }
+                holds = !held5.IsNull()
+            }
+            if holds {
+                self.View().ZoomTo(zoom)
+            } else {
+                if fit == ZoomMode.FitPage.Value() {
+                    self.View().FitPage()
+                }
+            }
+            var tool = 0
+            var kind = 0
+            if unported("window:252", "call GLib.VariantDict.lookup on GLib.VariantDict") {
+                self.View().SetMarkupKind(MarkupKindOf(kind))
+                self.View().SetTool(ToolOf(tool))
+            }
+        }
+        var sidebar = false
+        const held2 = d.LookupValue("sidebar", "b")
+        if !held2.IsNull() {
+            sidebar = held2.GetBoolean()
+        }
+        if !held2.IsNull() {
+            self.base().SetSidebarVisible(sidebar)
+        }
+        var page Option<String> = .Some("welcome")
+        const held3 = d.LookupValue("page", "s")
+        if !held3.IsNull() {
+            page = .Some(held3.GetString())
+        }
+        discard (!held3.IsNull())
+        if cells.IsText(page, "organize") {
+            self.ShowPageGrid()
+        } else {
+            if cells.IsText(page, "reflow") {
+                self.ShowReflow()
+            }
+        }
+        var tools Option<String> = .Some("")
+        const held4 = d.LookupValue("tools", "s")
+        if !held4.IsNull() {
+            tools = .Some(held4.GetString())
+        }
+        discard (!held4.IsNull())
+        if !cells.IsText(tools, "") {
+            self.OpenTool(cells.OrEmpty(tools))
+        }
+        .Ok(true)
+    }
+
+    fn MigrationFiles(self) cells.List<String> {
+        if self.Document().IsNull() return cells.Texts()
+        return cells.TextsOf([sinty.MigrationPortablePath(self.Document().File())])
+    }
+
+    fn EditFormField(self, page i32, name String, typeValue poppler.FieldType, area poppler.Rectangle, widget sit.WidgetRef) void {
+        const engine = self.Pro().Engine()
+        if engine.IsNull() || name == "" return
+        const info = pdfengine.FormsFind(engine, name)
+        if info.IsNull() return
+        if info.Type() == pdfengine.FieldType.Checkbox || info.Type() == pdfengine.FieldType.Radio {
+            const next = values.NewTextVar(info.Value())
+            if info.Type() == pdfengine.FieldType.Checkbox {
+                next.Set("" if info.Value() != "" && info.Value() != "Off" else "true")
+            } else {
+                for w in info.Widgets().Items() {
+                    if w.Page() != page continue
+                    const r = PageMapToView(engine, page, w.Rect())
+                    if GeometryContains(GeometryRect(r.X1 - 1.0, r.Y1 - 1.0, r.X2 + 1.0, r.Y2 + 1.0), (area.X1 + area.X2) / 2.0, (area.Y1 + area.Y2) / 2.0) {
+                        next.Set(w.OnState())
+                    }
+                }
+            }
+            const name2 = strings.Copy(name)
+            const next2 = next.Clone()
+            discard self.Pro().Run("", NewEngineOp(fn(e pdfengine.Document) void capture($name2, $next2) {
+                const f = pdfengine.FormsFind(e, name2)
+                if f.IsNull() return
+                pdfengine.FormsSetValue(e, f, next2.Get())
+                discard pdfengine.FormsRecalculate(e)
+            }), pdfengine.NoSaveOptions())
+            return
+        }
+        if info.Type() == pdfengine.FieldType.Signature {
+            self.OpenTool("sign")
+            return
+        }
+        const pop = sit.NewPopover()
+        const box = sit.NewBox(sit.Orientation.Vertical, 6)
+        box.SetMarginTop(8)
+        box.SetMarginBottom(8)
+        box.SetMarginStart(8)
+        box.SetMarginEnd(8)
+        const label = sit.NewLabel(info.Tooltip() if info.Tooltip() != "" else info.Name())
+        label.AddCssClass("heading")
+        label.SetXalign(0)
+        box.Append(label)
+        const error = sit.NewLabel("")
+        error.AddCssClass("error")
+        error.SetVisible(false)
+        if info.Type() == pdfengine.FieldType.Combo || info.Type() == pdfengine.FieldType.List {
+            for i in pdfengine.PagesRange(0, info.Options().Size()).Items() {
+                const valueValue = info.Options().At(i)
+                const b = sit.NewButtonWithLabel(info.OptionLabels().At(i) if i < info.OptionLabels().Size() else strings.Copy(valueValue))
+                b.AddCssClass("flat")
+                if valueValue == info.Value() {
+                    b.AddCssClass("suggested-action")
+                }
+                const owner = self.Clone()
+                const name3 = strings.Copy(name)
+                const valueValue3 = strings.Copy(valueValue)
+                discard b.OnClicked(fn() void capture(pop, $owner, $name3, $valueValue3) {
+                    pop.Popdown()
+                    const name2 = strings.Copy(name3)
+                    const valueValue2 = strings.Copy(valueValue3)
+                    discard owner.Pro().Run("", NewEngineOp(fn(e pdfengine.Document) void capture($name2, $valueValue2) {
+                        const f = pdfengine.FormsFind(e, name2)
+                        if f.IsNull() return
+                        pdfengine.FormsSetValue(e, f, valueValue2)
+                        discard pdfengine.FormsRecalculate(e)
+                    }), pdfengine.NoSaveOptions())
+                })
+                box.Append(b)
+            }
+        } else {
+            const editor = values.NewVar<Option<sit.WidgetRef>>(.None, fn(value Option<sit.WidgetRef>) Option<sit.WidgetRef> { value })
+            const tv = values.NewVar<Option<sit.TextView>>(.None, fn(value Option<sit.TextView>) Option<sit.TextView> { value })
+            const entry = values.NewVar<Option<sit.Entry>>(.None, fn(value Option<sit.Entry>) Option<sit.Entry> { value })
+            if info.Multiline() {
+                tv.Set(.Some(sit.NewTextView()))
+                values.Must(tv.Get()).GetBuffer().SetText(info.Value(), -1)
+                values.Must(tv.Get()).SetWrapMode(sit.WrapMode.WordChar)
+                values.Must(tv.Get()).SetSizeRequest(280, 90)
+                editor.Set(tv.Get())
+            } else {
+                entry.Set(.Some(sit.NewEntry()))
+                values.Must(entry.Get()).SetText(info.Value())
+                values.Must(entry.Get()).SetWidthChars(28)
+                values.Must(entry.Get()).SetVisibility(!info.Password())
+                if info.MaxLen() > 0 {
+                    values.Must(entry.Get()).SetMaxLength(info.MaxLen())
+                }
+                editor.Set(entry.Get())
+            }
+            box.Append(values.Must(editor.Get()))
+            box.Append(error)
+            const apply = sit.NewButtonWithLabel(i18n.Tr("Done"))
+            apply.AddCssClass("suggested-action")
+            apply.SetHalign(sit.Align.End)
+            const check = info.Clone()
+            const tv2 = tv.Clone()
+            const entry2 = entry.Clone()
+            const check2 = check.Clone()
+            const owner = self.Clone()
+            const name3 = strings.Copy(name)
+            discard apply.OnClicked(fn() void capture($tv2, $entry2, $check2, error, pop, $owner, $name3) {
+                const valueValue = sit.TextBufferText(values.Must(tv2.Get()).GetBuffer()) if !tv2.Get().IsNone() else values.Must(entry2.Get()).GetText()
+                var msg Option<String> = .None
+                var result String = ""
+                const outcome = pdfengine.FormsValidate(check2, valueValue, &result)
+                msg = .Some(strings.Copy(result))
+                if !outcome {
+                    error.SetLabel(cells.OrEmpty(msg))
+                    error.SetVisible(true)
+                    return
+                }
+                pop.Popdown()
+                const name2 = strings.Copy(name3)
+                const valueValue2 = strings.Copy(valueValue)
+                discard owner.Pro().Run("", NewEngineOp(fn(e pdfengine.Document) void capture($name2, $valueValue2) {
+                    const f = pdfengine.FormsFind(e, name2)
+                    if f.IsNull() return
+                    pdfengine.FormsSetValue(e, f, valueValue2)
+                    discard pdfengine.FormsRecalculate(e)
+                }), pdfengine.NoSaveOptions())
+            })
+            if !entry.Get().IsNone() {
+                discard values.Must(entry.Get()).OnActivate(fn() void capture(apply) {
+                    apply.Click()
+                })
+            }
+            box.Append(apply)
+            const entry3 = entry.Clone()
+            const editor2 = editor.Clone()
+            discard sit.AddIdle(200, fn() bool capture($entry3, $editor2) {
+                if !entry3.Get().IsNone() {
+                    discard values.Must(entry3.Get()).GrabFocusWithoutSelecting()
+                    values.Must(entry3.Get()).SetPosition(-1)
+                } else {
+                    discard values.Must(editor2.Get()).GrabFocus()
+                }
+                return false
+            })
+        }
+        pop.SetChild(box)
+        self.ShowPopover(pop, widget, area)
+    }
+
+    fn ShowPopoverAt(self, pop sit.Popover, widget sit.WidgetRef, area poppler.Rectangle) void {
+        self.ShowPopover(pop, widget, area)
+    }
+
+    fn ShowPopover(self, pop sit.Popover, widget sit.WidgetRef, area poppler.Rectangle) void {
+        const z = self.View().Zoom()
+        const rect = sit.Rectangle { X = 0 Y = 0 Width = 0 Height = 0 }
+        rect.X = values.IntOfF64(area.X1 * z)
+        rect.Y = values.IntOfF64(area.Y1 * z)
+        rect.Width = numeric.MaxInt(1, values.IntOfF64((area.X2 - area.X1) * z))
+        rect.Height = numeric.MaxInt(1, values.IntOfF64((area.Y2 - area.Y1) * z))
+        pop.SetParent(widget)
+        pop.SetPointingTo(.Some(rect))
+        discard pop.OnClosed(fn() void capture(pop) {
+            discard sit.AddIdle(200, fn() bool capture(pop) {
+                pop.Unparent()
+                return false
+            })
+        })
+        pop.Popup()
+    }
+
+    fn BuildWelcome(self) sit.WidgetRef {
+        const wp = sinty.NewWelcomePage("", "", "")
+        unported("window:409", "assignment to Singularity.Widgets.WelcomePage.app_icon_name")
+        wp.SetTitle(i18n.Tr("Reader"))
+        wp.SetSubtitle(i18n.Tr("Read, annotate and sign PDF documents"))
+        const owner = self.Clone()
+        wp.AddAction("folder-open", i18n.Tr("Open Document"), i18n.Tr("Choose a PDF from disk,\nor drop one on this window."), fn() void capture($owner) {
+            owner.App().ChooseFile(owner)
+        })
+        const recentWrap = sit.NewBox(sit.Orientation.Vertical, 12)
+        const recentTitle = sit.NewLabel(i18n.Tr("Recent"))
+        recentTitle.AddCssClass("title-2")
+        recentTitle.SetHalign(sit.Align.Start)
+        self.SetRecentList(sit.NewBox(sit.Orientation.Vertical, 0))
+        self.RecentList().AddCssClass("reader-recent-list")
+        recentWrap.Append(recentTitle)
+        recentWrap.Append(self.RecentList())
+        self.SetRecentEmpty(sit.NewLabel(i18n.Tr("No recent documents.")))
+        self.RecentEmpty().AddCssClass("dim-label")
+        self.RecentEmpty().SetHalign(sit.Align.Start)
+        recentWrap.Append(self.RecentEmpty())
+        wp.SetExtraWidget(recentWrap)
+        self.FillRecent()
+        return wp.AsWidget()
+    }
+
+    fn FillRecent(self) void {
+        var child Option<sit.WidgetRef> = .None
+        while true {
+            child = self.RecentList().GetFirstChild()
+            if !(!child.IsNone()) break
+            self.RecentList().Remove(values.Must(child))
+        }
+        var count = 0
+        const items = values.Must(sit.RecentManagerGetDefault()).GetItems()
+        items.Sort(fn(a sit.RecentInfo, b sit.RecentInfo) i32 {
+            values.IntOfI64(platform.DateTimeFromUnixLocal(b.Modified).ToUnix() - platform.DateTimeFromUnixLocal(a.Modified).ToUnix())
+        })
+        for info in items.Items() {
+            if info.GetMimeType() != "application/pdf" || !info.Exists() continue
+            const file = platform.FileForUri(info.GetUri())
+            const row = sit.NewButton()
+            row.SetHasFrame(false)
+            row.AddCssClass("reader-recent-row")
+            const hbox = sit.NewBox(sit.Orientation.Horizontal, 12)
+            hbox.SetMarginTop(8)
+            hbox.SetMarginBottom(8)
+            hbox.SetMarginStart(12)
+            hbox.SetMarginEnd(12)
+            const icon = sit.NewImageFromIconName("x-office-document-symbolic")
+            icon.SetPixelSize(20)
+            hbox.Append(icon)
+            const labels = sit.NewBox(sit.Orientation.Vertical, 2)
+            labels.SetHexpand(true)
+            const name = sit.NewLabel(info.GetDisplayName())
+            name.SetXalign(0)
+            name.SetEllipsize(sit.EllipsizeMode.End)
+            labels.Append(name)
+            const path = sit.NewLabel(ReaderWindowFriendlyFolder(file))
+            path.SetXalign(0)
+            path.SetEllipsize(sit.EllipsizeMode.Middle)
+            path.AddCssClass("caption")
+            path.AddCssClass("dim-label")
+            labels.Append(path)
+            hbox.Append(labels)
+            const date = sit.NewLabel(ReaderWindowRecentDate(platform.DateTimeFromUnixLocal(info.Modified).ToLocal()))
+            date.AddCssClass("caption")
+            date.AddCssClass("dim-label")
+            date.SetValign(sit.Align.Center)
+            hbox.Append(date)
+            row.SetChild(hbox)
+            const uri = info.GetUri()
+            sinty.FocusSetKey(row, .Some("recent:" + uri))
+            const owner = self.Clone()
+            const uri2 = strings.Copy(uri)
+            discard row.OnClicked(fn() void capture($owner, $uri2) {
+                owner.App().OpenFile(platform.FileForUri(uri2), owner, .None)
+            })
+            self.RecentList().Append(row)
+            count += 1
+            if count >= 8 break
+        }
+        self.RecentList().SetVisible(count > 0)
+        self.RecentEmpty().SetVisible(count == 0)
+    }
+
+    fn Track(self, w sit.WidgetRef) sit.WidgetRef {
+        self.DocBubbles().Add(w)
+        return w
+    }
+
+    fn SetDocBubblesVisible(self, visible bool) void {
+        for w in self.DocBubbles().Items() {
+            w.SetVisible(visible)
+        }
+        if visible {
+            self.SyncToolButtons()
+        }
+    }
+
+    fn BuildBubbles(self) void {
+        const owner = self.Clone()
+        discard self.Track(self.base().AddBubbleIcon("go-previous-symbolic", i18n.Tr("Close Document"), fn() void capture($owner) {
+            owner.CloseDocument()
+        }).AsWidget())
+        const owner2 = self.Clone()
+        discard self.Track(self.base().AddBubbleIcon("sidebar-show-symbolic", i18n.Tr("Pages and Outline (F9)"), fn() void capture($owner2) {
+            owner2.base().SetSidebarVisible(!owner2.base().SidebarVisible())
+            discard owner2.App().Settings().SetBoolean("show-sidebar", owner2.base().SidebarVisible())
+        }).AsWidget())
+        const owner3 = self.Clone()
+        discard self.Track(self.base().AddBubbleIcon("document-open-symbolic", i18n.Tr("Open (Ctrl+O)"), fn() void capture($owner3) {
+            owner3.App().ChooseFile(owner3)
+        }).AsWidget())
+        self.SetSaveButton(self.base().AddBubbleIcon("document-save-symbolic", i18n.Tr("Save (Ctrl+S)"), fn() void {
+
+        }))
+        const owner10 = self.Clone()
+        discard self.SaveButton().OnClicked(fn() void capture($owner10) {
+            const menu = owner10.BubbleMenu(owner10.SaveButton().AsWidget())
+            const owner5 = owner10.Clone()
+            menu.AddItem(i18n.Tr("Save"), "document-save-symbolic", fn() void capture($owner5) {
+                const owner4 = owner5.Clone()
+                fibers.Start(fn() void capture($owner4) {
+                    discard owner4.Save()
+                })
+            })
+            const owner7 = owner10.Clone()
+            menu.AddItem(i18n.Tr("Save As"), "document-save-as-symbolic", fn() void capture($owner7) {
+                const owner6 = owner7.Clone()
+                fibers.Start(fn() void capture($owner6) {
+                    discard owner6.SaveAs(.None)
+                })
+            })
+            const owner8 = owner10.Clone()
+            menu.AddItem(i18n.Tr("Save to Online Account…"), "document-send-symbolic", fn() void capture($owner8) {
+                CloudActionsSaveDocument(owner8)
+            })
+            menu.AddSeparator()
+            const owner9 = owner10.Clone()
+            menu.AddItem(i18n.Tr("Print"), "document-print-symbolic", fn() void capture($owner9) {
+                owner9.PrintDocument()
+            })
+            owner10.PopupMenu(menu)
+        })
+        discard self.Track(self.SaveButton().AsWidget())
+        const shareBubble = values.NewVar<Option<sit.Button>>(.None, fn(value Option<sit.Button>) Option<sit.Button> { value })
+        const owner11 = self.Clone()
+        const shareBubble2 = shareBubble.Clone()
+        shareBubble.Set(.Some(self.base().AddBubbleIcon("singularity-share-symbolic", i18n.Tr("Share"), fn() void capture($owner11, $shareBubble2) {
+            owner11.ShowShareMenu(values.Must(shareBubble2.Get()))
+        })))
+        discard self.Track(values.Must(shareBubble.Get()))
+        const owner12 = self.Clone()
+        self.SetFindBubble(self.base().AddBubbleIcon("edit-find-symbolic", i18n.Tr("Find (Ctrl+F)"), fn() void capture($owner12) {
+            owner12.OpenFind()
+        }))
+        discard self.Track(self.FindBubble().AsWidget())
+        const owner13 = self.Clone()
+        discard self.Track(self.base().AddBubbleIcon("applications-utilities-symbolic", i18n.Tr("All Tools"), fn() void capture($owner13) {
+            owner13.SetToolsVisible(!owner13.ToolsOpen())
+        }).AsWidget())
+        const owner14 = self.Clone()
+        self.SetToolBubble(self.base().AddBubbleIcon("reader-select-symbolic", i18n.Tr("Tool"), fn() void capture($owner14) {
+            owner14.ShowToolMenu()
+        }))
+        discard self.Track(self.ToolBubble().AsWidget())
+        self.SetSignBubble(self.base().AddBubbleIcon("reader-signature-symbolic", i18n.Tr("Sign"), fn() void {
+
+        }))
+        const owner15 = self.Clone()
+        discard self.SignBubble().OnClicked(fn() void capture($owner15) {
+            owner15.ShowSignatures(owner15.SignBubble().AsWidget())
+        })
+        discard self.Track(self.SignBubble().AsWidget())
+        self.SetColorButton(sit.NewButton())
+        self.ColorButton().AddCssClass("flat")
+        self.ColorButton().SetTooltipText(i18n.Tr("Color"))
+        self.SetColorDot(sit.NewBox(sit.Orientation.Horizontal, 0))
+        self.ColorDot().AddCssClass("reader-color-dot")
+        self.ColorDot().SetHalign(sit.Align.Center)
+        self.ColorDot().SetValign(sit.Align.Center)
+        self.SetColorProvider(sit.NewCssProvider())
+        self.ColorDot().AddStyleProvider(self.ColorProvider(), unported("window:561", "constant Sit.STYLE_PROVIDER_PRIORITY_USER") + 10)
+        self.ColorButton().SetChild(self.ColorDot())
+        const owner16 = self.Clone()
+        discard self.ColorButton().OnClicked(fn() void capture($owner16) { discard owner16.ShowColorPicker() })
+        self.base().AddBubbleWidget(self.ColorButton())
+        const owner17 = self.Clone()
+        self.SetZoomBubble(self.base().AddBubbleIcon("zoom-fit-best-symbolic", i18n.Tr("Zoom"), fn() void capture($owner17) {
+            owner17.ShowZoomMenu()
+        }))
+        discard self.Track(self.ZoomBubble().AsWidget())
+        const owner18 = self.Clone()
+        self.SetModeBubble(self.base().AddBubbleIcon("weather-clear-night-symbolic", i18n.Tr("Page Colors"), fn() void capture($owner18) {
+            owner18.ShowModeMenu()
+        }))
+        discard self.Track(self.ModeBubble().AsWidget())
+        self.SetPageTotal(self.base().AddBubbleLabel("", self.base().ForceSsd()))
+        discard self.Track(self.PageTotal().AsWidget())
+        const pageClick = sit.NewGestureClick()
+        const owner19 = self.Clone()
+        discard pageClick.OnReleased(fn(valueValue i32, valueValue2 f64, valueValue3 f64) void capture($owner19) {
+            owner19.ShowPageJump()
+        })
+        self.PageTotal().AddController(pageClick)
+        self.PageTotal().SetTooltipText(i18n.Tr("Go to Page"))
+        self.SetTogetherLabel(self.base().AddBubbleLabel("", self.base().ForceSsd()))
+        self.TogetherLabel().SetTooltipText(i18n.Tr("People Reading"))
+        const togetherClick = sit.NewGestureClick()
+        const owner20 = self.Clone()
+        discard togetherClick.OnReleased(fn(valueValue i32, valueValue2 f64, valueValue3 f64) void capture($owner20) {
+            owner20.ShowPeopleMenu()
+        })
+        self.TogetherLabel().AddController(togetherClick)
+        self.TogetherLabel().SetVisible(false)
+        self.SetSearchStatus(sit.NewLabel(""))
+        self.SetDocBubblesVisible(false)
+        self.ColorButton().SetVisible(false)
+    }
+
+    fn ShowShareMenu(self, anchor sit.WidgetRef) void {
+        const menu = self.BubbleMenu(anchor)
+        const owner = self.Clone()
+        menu.AddItem(i18n.Tr("Share…"), "singularity-share-symbolic", fn() void capture($owner) {
+            unported("window:592", "cast from Singularity.Apps.Reader.ReaderWindow to GLib.ActionGroup").ActivateAction("share", .None)
+        })
+        if !self.Together().IsNull() {
+            if self.Together().Hosting() {
+                const owner2 = self.Clone()
+                menu.AddItem(i18n.Tr("Invite More People…"), "system-users-symbolic", fn() void capture($owner2, anchor) {
+                    owner2.InviteTogether(anchor)
+                })
+            }
+            const owner2 = self.Clone()
+            menu.AddItem(i18n.Tr("Stop Reading Together"), "process-stop-symbolic", fn() void capture($owner2) {
+                owner2.StopTogether()
+            })
+        } else {
+            const owner2 = self.Clone()
+            menu.AddItem(i18n.Tr("Read Together…"), "system-users-symbolic", fn() void capture($owner2, anchor) {
+                owner2.StartTogether(anchor, false)
+            })
+            const owner3 = self.Clone()
+            menu.AddItem(i18n.Tr("Read Together to View…"), "system-users-symbolic", fn() void capture($owner3, anchor) {
+                owner3.StartTogether(anchor, true)
+            })
+        }
+        self.PopupMenu(menu)
+    }
+
+    fn StartTogether(self, anchor sit.WidgetRef, viewOnly bool) void {
+        if self.Document().IsNull() return
+        const t = NewReadTogether(self.Document().Title(), true)
+        var failure Option<values.Fault> = .None
+        while true {
+            const done = t.Host(self.Document(), cells.OrEmpty(self.Document().File().GetBasename())) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            break
+        }
+        match failure {
+            Some(e): {
+                values.Warn("together: " + e.Message)
+                t.Detach()
+                return
+            }
+            None: {}
+        }
+        self.SetTogetherPending(t.Clone())
+        self.SetTogetherViewOnly(viewOnly)
+        self.InviteTogether(anchor)
+    }
+
+    fn InviteTogether(self, anchor sit.WidgetRef) void {
+        const found = self.Together()
+        const t = found.Clone() if !found.IsNull() else self.TogetherPending()
+        if t.IsNull() return
+        const t3 = t.Clone()
+        const owner2 = self.Clone()
+        const t5 = t.Clone()
+        const owner4 = self.Clone()
+        collab.ClientPick(anchor, true, collab.NewPersonPicked(fn(person collab.Person) void capture($t3, $owner2) {
+            const t2 = t3.Clone()
+            const person2 = person.Clone()
+            const owner = owner2.Clone()
+            fibers.Start(fn() void capture($t2, $person2, $owner) {
+                const outcome = t2.Session().ShareWith(person2, owner.TogetherViewOnly())
+                var failure Option<values.Fault> = .None
+                while true {
+                    const done = outcome else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    discard done
+                    if owner.Together().IsNull() {
+                        owner.SetTogetherPending(NoReadTogether())
+                        owner.AttachTogether(t2)
+                    }
+                    break
+                }
+                match failure {
+                    Some(e): {
+                        values.Warn("together: " + e.Message)
+                    }
+                    None: {}
+                }
+            })
+        }), collab.NewLinkWanted(fn() void capture($t5, anchor, $owner4) {
+            const t4 = t5.Clone()
+            const owner3 = owner4.Clone()
+            fibers.Start(fn() void capture($t4, $owner3, anchor) {
+                const outcome = t4.Session().CreateLink(owner3.TogetherViewOnly())
+                var failure Option<values.Fault> = .None
+                while true {
+                    const got = outcome else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    collab.ClientShowLink(anchor, got)
+                    if owner3.Together().IsNull() {
+                        owner3.SetTogetherPending(NoReadTogether())
+                        owner3.AttachTogether(t4)
+                    }
+                    break
+                }
+                match failure {
+                    Some(e): {
+                        values.Warn("together: " + e.Message)
+                    }
+                    None: {}
+                }
+            })
+        }))
+    }
+
+    fn AttachTogether(self, t ReadTogether) void {
+        self.SetTogether(t.Clone())
+        if !self.Document().IsNull() && !t.Hosting() {
+            t.Attach(self.Document())
+        }
+        const t2 = t.Clone()
+        self.SetTogetherPageId(self.View().OnPageChanged(fn(p i32) void capture($t2) {
+            t2.ShowPage(p)
+        }))
+        t.ShowPage(self.View().CurrentPage())
+        const owner = self.Clone()
+        discard t.OnPeopleChanged(fn() void capture($owner) { discard owner.UpdateTogetherLabel() })
+        const owner2 = self.Clone()
+        const t3 = t.Clone()
+        discard t.OnEnded(fn() void capture($owner2, $t3) {
+            if owner2.Together().Same(t3) {
+                owner2.DropTogether()
+            }
+        })
+        const t5 = t.Clone()
+        const owner4 = self.Clone()
+        discard t.OnBaseChanged(fn() void capture($t5, $owner4) {
+            const owner3 = owner4.Clone()
+            const t4 = t5.Clone()
+            fibers.Start(fn() void capture($owner3, $t4) {
+                owner3.ReloadSharedBase(t4)
+            })
+        })
+        self.UpdateTogetherLabel()
+    }
+
+    fn ReloadSharedBase(self, t ReadTogether) void {
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = t.FetchBase() else fault {
+                failure = .Some(fault)
+                break
+            }
+            const file = got.Clone()
+            var data = values.NoOctets()
+            const got2 = values.ReadFile(cells.OrEmpty(file.GetPath())) else fault {
+                failure = .Some(fault)
+                break
+            }
+            data = got2.Clone()
+            if self.Document().IsNull() || !self.Together().Same(t) return
+            const done = self.Document().ReplaceBytes(data, .None) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            t.Attach(self.Document())
+            break
+        }
+        match failure {
+            Some(e): {
+                values.Warn("together: " + e.Message)
+            }
+            None: {}
+        }
+    }
+
+    fn DropTogether(self) void {
+        if self.TogetherPageId() != 0 {
+            self.View().DisconnectHandler(self.TogetherPageId())
+        }
+        self.SetTogetherPageId(0)
+        self.SetTogether(NoReadTogether())
+        self.TogetherLabel().SetVisible(false)
+    }
+
+    fn StopTogether(self) void {
+        if self.Together().IsNull() return
+        const t = self.Together()
+        self.DropTogether()
+        const t2 = t.Clone()
+        fibers.Start(fn() void capture($t2) {
+            t2.Stop()
+        })
+    }
+
+    fn UpdateTogetherLabel(self) void {
+        if self.Together().IsNull() {
+            self.TogetherLabel().SetVisible(false)
+            return
+        }
+        const names = self.Together().Session().People()
+        if names.Size() == 0 {
+            self.TogetherLabel().SetLabel(i18n.Tr("Waiting for People") if self.Together().Hosting() else i18n.Tr("Reading Together"))
+        } else {
+            if names.Size() == 1 {
+                self.TogetherLabel().SetLabel(i18n.Fill1(i18n.Tr("With %s"), names.At(0)))
+            } else {
+                self.TogetherLabel().SetLabel(i18n.Fill2(i18n.Tr("With %s and %d More"), names.At(0), format.I32(names.Size() - 1)))
+            }
+        }
+        self.TogetherLabel().SetVisible(!self.Document().IsNull())
+    }
+
+    fn ShowPeopleMenu(self) void {
+        if self.Together().IsNull() return
+        const menu = self.BubbleMenu(self.TogetherLabel().AsWidget())
+        const pages = self.Together().PeoplePages()
+        for name in self.Together().Session().People().Items() {
+            const page = values.ValueOr<i32>(pages.Get(name), 0) if pages.Has(name) else -1
+            if page < 0 {
+                menu.AddItem(name, "avatar-default-symbolic", fn() void {
+
+                })
+                continue
+            }
+            const owner = self.Clone()
+            menu.AddItem(i18n.Fill2(i18n.Tr("Go to %s, Page %d"), name, format.I32(page + 1)), "avatar-default-symbolic", fn() void capture($owner, page) {
+                owner.View().GoTo(page, -1.0)
+            })
+        }
+        menu.AddSeparator()
+        const owner = self.Clone()
+        menu.AddItem(i18n.Tr("Stop Reading Together"), "process-stop-symbolic", fn() void capture($owner) {
+            owner.StopTogether()
+        })
+        self.PopupMenu(menu)
+    }
+
+    fn AnchorToBubble(self, pop sit.Popover, bubble sit.WidgetRef) void {
+        if pop.GetParent().IsNone() {
+            pop.SetParent(self.PopoverHost())
+        }
+        var bounds = sit.WidgetBounds { X = 0.0 Y = 0.0 Width = 0.0 Height = 0.0 }
+        const found = bubble.ComputeBounds(self.PopoverHost())
+        match found {
+            Some(place): {
+                bounds = place
+            }
+            None: {}
+        }
+        if !found.IsNone() {
+            const rect = sit.Rectangle { X = 0 Y = 0 Width = 0 Height = 0 }
+            rect.X = values.IntOfF64(bounds.X)
+            rect.Y = values.IntOfF64(bounds.Y)
+            rect.Width = values.IntOfF64(bounds.Width)
+            rect.Height = values.IntOfF64(bounds.Height)
+            pop.SetPointingTo(.Some(rect))
+        }
+        pop.SetPosition(sit.PositionType.Bottom)
+    }
+
+    fn BubbleMenu(self, bubble sit.WidgetRef) sinty.ContextMenu {
+        return self.base().BubbleContextMenu(bubble)
+    }
+
+    fn PopupMenu(self, menu sinty.ContextMenu) void {
+        menu.Popup()
+    }
+
+    fn ToolItems(self) cells.List<ToolItem> {
+        const items = cells.NewList<ToolItem>(fn(value ToolItem) ToolItem { value.Clone() }, fn(left ToolItem, right ToolItem) bool { false })
+        items.Add(unported("window:757", "initializer list for void"))
+        items.Add(unported("window:758", "initializer list for void"))
+        items.Add(unported("window:759", "initializer list for void"))
+        items.Add(unported("window:760", "initializer list for void"))
+        items.Add(unported("window:761", "initializer list for void"))
+        var items2 = items.Clone()
+        if AnnotationsInkSupported() {
+            var made = ZeroToolItem()
+            made.Label = i18n.Tr("Pen")
+            made.Icon = "reader-pen-symbolic"
+            made.Tool = Tool.Pen.Value()
+            made.Kind = -1
+            items2.Add(made.Clone())
+            var made2 = ZeroToolItem()
+            made2.Label = i18n.Tr("Highlighter Pen")
+            made2.Icon = "reader-highlighter-symbolic"
+            made2.Tool = Tool.Highlighter.Value()
+            made2.Kind = -1
+            items2.Add(made2.Clone())
+        }
+        var made = ZeroToolItem()
+        made.Label = i18n.Tr("Note")
+        made.Icon = "reader-note-symbolic"
+        made.Tool = Tool.Note.Value()
+        made.Kind = -1
+        items2.Add(made.Clone())
+        var made2 = ZeroToolItem()
+        made2.Label = i18n.Tr("Text Box")
+        made2.Icon = "insert-text-symbolic"
+        made2.Tool = Tool.Text.Value()
+        made2.Kind = -1
+        items2.Add(made2.Clone())
+        return items2.Copy()
+    }
+
+    fn ShowToolMenu(self) void {
+        const menu = self.BubbleMenu(self.ToolBubble().AsWidget())
+        for item in self.ToolItems().Items() {
+            const tool = item.Tool
+            const kind = item.Kind
+            const current = self.View().Tool().Value() == tool && (kind < 0 || self.View().MarkupKind() == MarkupKindOf(kind))
+            const owner = self.Clone()
+            menu.AddItem(item.Label, "object-select-symbolic" if current else strings.Copy(item.Icon), fn() void capture(kind, $owner, tool) {
+                if kind >= 0 {
+                    owner.View().SetMarkupKind(MarkupKindOf(kind))
+                }
+                owner.SetTool(ToolOf(tool))
+                owner.SyncToolButtons()
+            })
+        }
+        self.PopupMenu(menu)
+    }
+
+    fn ShowModeMenu(self) void {
+        const menu = self.BubbleMenu(self.ModeBubble().AsWidget())
+        const current = self.App().Settings().GetString("page-mode")
+        const ids = cells.TextsOf(["normal", "dim", "dark", "sepia", "night"])
+        const labels = cells.TextsOf([i18n.Tr("Normal"), i18n.Tr("Dimmed"), i18n.Tr("Dark"), i18n.Tr("Sepia"), i18n.Tr("Night")])
+        for i in range(0, ids.Size(), 1) {
+            const id = ids.At(i)
+            const owner = self.Clone()
+            const id2 = strings.Copy(id)
+            menu.AddCheckItem(labels.At(i), id == current, fn() void capture($owner, $id2) {
+                discard owner.App().Settings().SetString("page-mode", id2)
+            })
+        }
+        self.PopupMenu(menu)
+    }
+
+    fn ShowZoomMenu(self) void {
+        const menu = self.BubbleMenu(self.ZoomBubble().AsWidget())
+        const current = sit.NewLabel(i18n.Fill1(i18n.Tr("Zoom %d%%"), format.I32(values.IntOfF64(numeric.Round(self.View().Zoom() * 100.0)))))
+        current.AddCssClass("dim-label")
+        current.SetXalign(0)
+        current.SetMarginStart(12)
+        current.SetMarginTop(6)
+        current.SetMarginBottom(4)
+        menu.AddWidget(current)
+        const owner = self.Clone()
+        menu.AddItem(i18n.Tr("Zoom In"), "zoom-in-symbolic", fn() void capture($owner) {
+            owner.View().ZoomTo(owner.View().Zoom() * 1.2)
+        })
+        const owner2 = self.Clone()
+        menu.AddItem(i18n.Tr("Zoom Out"), "zoom-out-symbolic", fn() void capture($owner2) {
+            owner2.View().ZoomTo(owner2.View().Zoom() / 1.2)
+        })
+        menu.AddSeparator()
+        const owner3 = self.Clone()
+        menu.AddItem(i18n.Tr("Fit Width"), "zoom-fit-best-symbolic", fn() void capture($owner3) {
+            owner3.View().FitWidth()
+        })
+        const owner4 = self.Clone()
+        menu.AddItem(i18n.Tr("Fit Page"), "view-fullscreen-symbolic", fn() void capture($owner4) {
+            owner4.View().FitPage()
+        })
+        const owner5 = self.Clone()
+        menu.AddItem(i18n.Tr("Actual Size"), "zoom-original-symbolic", fn() void capture($owner5) {
+            owner5.View().ZoomTo(1.0)
+        })
+        self.PopupMenu(menu)
+    }
+
+    fn ShowPageJump(self) void {
+        if self.Document().IsNull() return
+        const pop = sit.NewPopover()
+        const box = sit.NewBox(sit.Orientation.Horizontal, 8)
+        box.SetMarginTop(8)
+        box.SetMarginBottom(8)
+        box.SetMarginStart(10)
+        box.SetMarginEnd(10)
+        box.Append(sit.NewLabel(i18n.Tr("Page")))
+        const entry = sit.NewEntry()
+        entry.SetWidthChars(5)
+        entry.EditableSetAlignment(1.0)
+        entry.SetInputPurpose(sit.InputPurpose.Digits)
+        entry.SetText(format.I32(self.View().CurrentPage() + 1))
+        box.Append(entry)
+        box.Append(sit.NewLabel(i18n.Fill1(i18n.Tr("of %d"), format.I32(self.Document().NPages()))))
+        const owner = self.Clone()
+        discard entry.OnActivate(fn() void capture(entry, $owner, pop) {
+            const n = numeric.ParseInt(entry.GetText())
+            if n >= 1 && n <= owner.Document().NPages() {
+                owner.View().GoTo(n - 1, -1.0)
+            }
+            pop.Popdown()
+            discard owner.View().base().GrabFocus()
+        })
+        pop.SetChild(box)
+        self.AnchorToBubble(pop, self.PageTotal().AsWidget())
+        discard pop.OnClosed(fn() void capture(pop) {
+            discard sit.AddIdle(200, fn() bool capture(pop) {
+                pop.Unparent()
+                return false
+            })
+        })
+        pop.Popup()
+        discard entry.GrabFocus()
+        entry.SelectRegion(0, -1)
+    }
+
+    fn OpenFind(self) void {
+        if self.Document().IsNull() return
+        if !self.FindPopover().IsNone() {
+            self.AnchorToBubble(values.Must(self.FindPopover()), self.FindBubble().AsWidget())
+            values.Must(self.FindPopover()).Popup()
+            return
+        }
+        self.SetFindPopover(.Some(sit.NewPopover()))
+        values.Must(self.FindPopover()).SetAutohide(true)
+        const box = sit.NewBox(sit.Orientation.Horizontal, 6)
+        box.SetMarginTop(8)
+        box.SetMarginBottom(8)
+        box.SetMarginStart(10)
+        box.SetMarginEnd(10)
+        const entry = sit.NewSearchEntry()
+        entry.SetWidthChars(24)
+        entry.SetPlaceholderText(i18n.Tr("Find in Document"))
+        const owner = self.Clone()
+        discard entry.OnSearchChanged(fn() void capture($owner, entry) {
+            owner.View().Search(entry.GetText())
+        })
+        const owner2 = self.Clone()
+        discard entry.OnActivate(fn() void capture($owner2) {
+            owner2.View().NextHit()
+        })
+        box.Append(entry)
+        self.SetSearchStatus(sit.NewLabel(""))
+        self.SearchStatus().AddCssClass("dim-label")
+        self.SearchStatus().AddCssClass("caption")
+        self.SearchStatus().SetWidthChars(9)
+        box.Append(self.SearchStatus())
+        const prev = sit.NewButtonFromIconName("go-up-symbolic")
+        prev.AddCssClass("flat")
+        prev.SetTooltipText(i18n.Tr("Previous (Shift+F3)"))
+        const owner3 = self.Clone()
+        discard prev.OnClicked(fn() void capture($owner3) {
+            owner3.View().PreviousHit()
+        })
+        box.Append(prev)
+        const next = sit.NewButtonFromIconName("go-down-symbolic")
+        next.AddCssClass("flat")
+        next.SetTooltipText(i18n.Tr("Next (F3)"))
+        const owner4 = self.Clone()
+        discard next.OnClicked(fn() void capture($owner4) {
+            owner4.View().NextHit()
+        })
+        box.Append(next)
+        const outer = sit.NewBox(sit.Orientation.Vertical, 0)
+        outer.Append(box)
+        const results = sit.NewListBox()
+        results.AddCssClass("navigation-sidebar")
+        results.SetSelectionMode(sit.SelectionMode.None)
+        const resultsScroll = sit.NewScrolledWindow()
+        const policy = resultsScroll.GetPolicy()
+        resultsScroll.SetPolicy(sit.PolicyType.Never, policy.VscrollbarPolicy)
+        resultsScroll.SetMaxContentHeight(320)
+        resultsScroll.SetPropagateNaturalHeight(true)
+        resultsScroll.SetChild(results)
+        resultsScroll.SetVisible(false)
+        outer.Append(resultsScroll)
+        const owner5 = self.Clone()
+        discard results.OnRowActivated(fn(row sit.ListBoxRow) void capture($owner5) {
+            owner5.View().FocusResult(row.GetIndex())
+        })
+        const owner6 = self.Clone()
+        discard self.View().OnSearchFinished(fn(hits cells.List<SearchHit>) void capture(results, $owner6, resultsScroll) {
+            var c Option<sit.WidgetRef> = .None
+            while true {
+                c = results.GetFirstChild()
+                if !(!c.IsNone()) break
+                results.Remove(values.Must(c))
+            }
+            var n = 0
+            for hit in hits.Items() {
+                const row = sit.NewBox(sit.Orientation.Vertical, 2)
+                row.SetMarginStart(10)
+                row.SetMarginEnd(10)
+                row.SetMarginTop(4)
+                row.SetMarginBottom(4)
+                const pageLabel = sit.NewLabel(i18n.Fill1(i18n.Tr("Page %d"), format.I32(hit.Page() + 1)))
+                pageLabel.AddCssClass("caption")
+                pageLabel.AddCssClass("dim-label")
+                pageLabel.SetXalign(0)
+                const context = sit.NewLabel(owner6.View().HitContext(hit))
+                context.SetXalign(0)
+                context.SetEllipsize(sit.EllipsizeMode.End)
+                context.SetMaxWidthChars(42)
+                row.Append(pageLabel)
+                row.Append(context)
+                results.Append(row)
+                n += 1
+                if n >= 300 break
+            }
+            resultsScroll.SetVisible(n > 0)
+        })
+        values.Must(self.FindPopover()).SetChild(outer)
+        self.AnchorToBubble(values.Must(self.FindPopover()), self.FindBubble().AsWidget())
+        values.Must(self.FindPopover()).Popup()
+        discard entry.GrabFocus()
+    }
+
+    fn CloseDocument(self) void {
+        if !self.Document().IsNull() && self.Document().Modified() {
+            const dlg = sinty.NewConfirmDialog(self.App(), i18n.Tr("Save Changes?"), "application-pdf", i18n.Fill1(i18n.Tr("Unsaved annotations to \"%s\" will be lost."), self.Document().Title()), i18n.Tr("Save"), sinty.ConfirmActionStyle.Suggested)
+            dlg.Dialog.Window.SetTransientFor(self.Clone())
+            dlg.SetSecondary(i18n.Tr("Discard"), sinty.ConfirmActionStyle.Destructive)
+            const owner2 = self.Clone()
+            discard dlg.OnResponse(fn(r sinty.ConfirmResponse) void capture($owner2) {
+                if r.Same(sinty.ConfirmResponse.Secondary) {
+                    owner2.ShowWelcome()
+                } else {
+                    if r.Same(sinty.ConfirmResponse.Primary) {
+                        const owner = owner2.Clone()
+                        fibers.Start(fn() void capture($owner) {
+                            const outcome = owner.Save()
+                            if outcome {
+                                owner.ShowWelcome()
+                            }
+                        })
+                    }
+                }
+            })
+            dlg.Present()
+            return
+        }
+        self.ShowWelcome()
+    }
+
+    fn ShowWelcome(self) void {
+        self.StopTogether()
+        self.SetToolsVisible(false)
+        if !self.Document().IsNull() {
+            self.Recovery().Discard(self.Document().File())
+        }
+        self.View().Unload()
+        if !self.FindPopover().IsNone() {
+            values.Must(self.FindPopover()).Unparent()
+            self.SetFindPopover(.None)
+        }
+        self.FillRecent()
+        self.ContentStack().SetVisibleChildName("welcome")
+        self.base().SetSidebarVisible(false)
+        self.SetDocBubblesVisible(false)
+        self.ColorButton().SetVisible(false)
+        self.UpdateTitle()
+    }
+
+    fn ColorKey(self) String {
+        const subject = self.View().Tool()
+        match subject {
+            Pen: {
+                return "pen-color"
+            }
+            Note: {
+                return "note-color"
+            }
+            Text: {
+                return "text-color"
+            }
+            Markup: {
+                return "highlight-color" if self.View().MarkupKind() == MarkupKind.Highlight else "markup-color"
+            }
+            _: {
+                return "highlight-color"
+            }
+        }
+    }
+
+    fn SyncColor(self) void {
+        const hex = self.App().Settings().GetString(self.ColorKey())
+        self.ColorProvider().LoadFromString("box { background-color: " + hex + "; }")
+        self.ColorButton().SetTooltipText(i18n.Fill1(i18n.Tr("Color for %s"), self.ToolName()))
+    }
+
+    fn ToolName(self) String {
+        const subject = self.View().Tool()
+        match subject {
+            Pen: {
+                return i18n.Tr("Pen")
+            }
+            Note: {
+                return i18n.Tr("Notes")
+            }
+            Text: {
+                return i18n.Tr("Text Boxes")
+            }
+            Markup: {
+                return i18n.Tr("Highlights") if self.View().MarkupKind() == MarkupKind.Highlight else i18n.Tr("Marks")
+            }
+            Highlighter: {
+                return i18n.Tr("Highlighter Pen")
+            }
+            _: {
+                return i18n.Tr("Highlights")
+            }
+        }
+    }
+
+    fn ShowColorPicker(self) void {
+        const pop = sit.NewPopover()
+        const box = sit.NewBox(sit.Orientation.Vertical, 8)
+        box.SetMarginTop(10)
+        box.SetMarginBottom(10)
+        box.SetMarginStart(10)
+        box.SetMarginEnd(10)
+        const title = sit.NewLabel(i18n.Fill1(i18n.Tr("Default color for %s"), self.ToolName()))
+        title.AddCssClass("heading")
+        title.SetXalign(0)
+        box.Append(title)
+        const key = self.ColorKey()
+        const palette = NewPalette(self.App().Settings().GetString(key))
+        const owner = self.Clone()
+        const key2 = strings.Copy(key)
+        discard palette.OnPicked(fn(hex String) void capture($owner, $key2) {
+            discard owner.App().Settings().SetString(key2, hex)
+            owner.SyncColor()
+        })
+        box.Append(palette.base())
+        const custom = sit.NewColorDialogButton(.Some(sit.NewColorDialog()))
+        const rgba = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+        const parsed = sit.ParseRgba(self.App().Settings().GetString(key))
+        match parsed {
+            Some(color): { rgba = color }
+            None: {}
+        }
+        discard parsed.IsSome()
+        custom.SetRgba(rgba)
+        const owner2 = self.Clone()
+        const key3 = strings.Copy(key)
+        discard custom.OnNotify("rgba", fn() void capture(custom, $owner2, $key3) {
+            var valueValue = unported("window:1015", "new void (GLib.Value)")
+            unported("window:1016", "call GLib.Object.get_property on Sit.ColorDialogButton")
+            const c = unported("window:1017", "cast from void* to Sit.RGBA*")
+            if c.IsNull() return
+            discard owner2.App().Settings().SetString(key3, "#" + values.Hex(values.UlongOfI32(values.IntOfF64(c.Red * 255.0)), 2) + values.Hex(values.UlongOfI32(values.IntOfF64(c.Green * 255.0)), 2) + values.Hex(values.UlongOfI32(values.IntOfF64(c.Blue * 255.0)), 2))
+            owner2.SyncColor()
+        })
+        const customRow = sit.NewBox(sit.Orientation.Horizontal, 8)
+        const customLabel = sit.NewLabel(i18n.Tr("Custom"))
+        customLabel.SetHexpand(true)
+        customLabel.SetXalign(0)
+        customRow.Append(customLabel)
+        customRow.Append(custom)
+        box.Append(customRow)
+        pop.SetChild(box)
+        self.AnchorToBubble(pop, self.ColorButton().AsWidget())
+        discard pop.OnClosed(fn() void capture(pop) {
+            discard sit.AddIdle(200, fn() bool capture(pop) {
+                pop.Unparent()
+                return false
+            })
+        })
+        pop.Popup()
+    }
+
+    fn SetTool(self, tool Tool) void {
+        self.View().SetTool(tool)
+        if tool != Tool.Select {
+            self.View().ClearSelection()
+            self.View().DeselectAnnotation()
+        }
+    }
+
+    fn SyncToolButtons(self) void {
+        if self.ToolBubble().IsNull() return
+        for item in self.ToolItems().Items() {
+            if item.Tool != self.View().Tool().Value() continue
+            if item.Kind >= 0 && self.View().MarkupKind() != MarkupKindOf(item.Kind) continue
+            self.ToolBubble().SetIconName(item.Icon)
+            self.ToolBubble().SetTooltipText(i18n.Fill1(i18n.Tr("Tool: %s"), item.Label))
+            break
+        }
+        self.ColorButton().SetVisible(!self.Document().IsNull() && self.View().Tool() != Tool.Select && self.View().Tool() != Tool.Signature)
+        self.SyncColor()
+    }
+
+    fn ShowSignatures(self, anchor sit.WidgetRef) void {
+        const pop = sit.NewPopover()
+        const box = sit.NewBox(sit.Orientation.Vertical, 8)
+        box.SetMarginTop(10)
+        box.SetMarginBottom(10)
+        box.SetMarginStart(10)
+        box.SetMarginEnd(10)
+        const title = sit.NewLabel(i18n.Tr("Signatures"))
+        title.AddCssClass("heading")
+        title.SetXalign(0)
+        box.Append(title)
+        const list = self.Signatures().List()
+        if list.Size() == 0 {
+            const empty = sit.NewLabel(i18n.Tr("Create a signature, then click where it goes."))
+            empty.AddCssClass("dim-label")
+            empty.SetWrap(true)
+            empty.SetMaxWidthChars(28)
+            box.Append(empty)
+        }
+        for path in list.Items() {
+            const row = sit.NewBox(sit.Orientation.Horizontal, 6)
+            const pick = sit.NewButton()
+            pick.AddCssClass("reader-signature-choice")
+            pick.SetHexpand(true)
+            const picture = sit.NewPicture()
+            picture.SetPaintable(values.Must(self.SignatureThumbnail(path, 220, 64)))
+            picture.SetCanShrink(true)
+            picture.SetContentFit(sit.ContentFit.Contain)
+            picture.SetSizeRequest(220, 64)
+            pick.SetChild(picture)
+            pick.SetTooltipText(i18n.Tr("Click on the page to place this signature"))
+            const chosen = strings.Copy(path)
+            const chosen2 = strings.Copy(chosen)
+            const owner = self.Clone()
+            discard pick.OnClicked(fn() void capture(pop, $chosen2, $owner) {
+                pop.Popdown()
+                const surface = SignatureStoreLoad(chosen2)
+                if surface.IsNull() return
+                owner.View().SetSignature(surface.Clone())
+                owner.SetTool(Tool.Signature)
+            })
+            const remove = sit.NewButtonFromIconName("user-trash-symbolic")
+            remove.AddCssClass("flat")
+            remove.SetValign(sit.Align.Center)
+            remove.SetTooltipText(i18n.Tr("Delete Signature"))
+            const owner2 = self.Clone()
+            const chosen3 = strings.Copy(chosen)
+            discard remove.OnClicked(fn() void capture(pop, $owner2, $chosen3) {
+                pop.Popdown()
+                owner2.Signatures().Remove(chosen3)
+            })
+            row.Append(pick)
+            row.Append(remove)
+            box.Append(row)
+        }
+        const create = sit.NewButtonWithLabel(i18n.Tr("New Signature"))
+        const owner2 = self.Clone()
+        discard create.OnClicked(fn() void capture(pop, $owner2) {
+            pop.Popdown()
+            const dialog = NewSignatureDialog(owner2.App().base().Native, owner2.Signatures())
+            dialog.base().Window.SetTransientFor(owner2.Clone())
+            const owner = owner2.Clone()
+            discard dialog.OnCreated(fn(path2 String) void capture($owner) {
+                const surface = SignatureStoreLoad(path2)
+                if surface.IsNull() return
+                owner.View().SetSignature(surface.Clone())
+                owner.SetTool(Tool.Signature)
+            })
+            dialog.base().OpenDialog()
+        })
+        box.Append(create)
+        pop.SetChild(box)
+        self.AnchorToBubble(pop, anchor)
+        discard pop.OnClosed(fn() void capture(pop) {
+            discard sit.AddIdle(200, fn() bool capture(pop) {
+                pop.Unparent()
+                return false
+            })
+        })
+        pop.Popup()
+    }
+
+    fn SignatureThumbnail(self, path String, maxW i32, maxH i32) Option<sit.Texture> {
+        const source = SignatureStoreLoad(path)
+        if source.IsNull() return .None
+        const factor = numeric.MaxInt(1, self.base().Window.GetScaleFactor())
+        const scale = numeric.Min(f64.From(maxW) * f64.From(factor) / f64.From(source.Width()), f64.From(maxH) * f64.From(factor) / f64.From(source.Height()))
+        const w = numeric.MaxInt(1, values.IntOfF64(f64.From(source.Width()) * scale))
+        const h = numeric.MaxInt(1, values.IntOfF64(f64.From(source.Height()) * scale))
+        const surface = drawing.NewPicture(w, h)
+        const cr = surface.Canvas()
+        cr.Scale(scale, scale)
+        cr.SetSourceSurface(source.Surface(), 0.0, 0.0)
+        drawing.SourceOf(cr).SetFilter(sit.CanvasFilter.Good)
+        cr.Paint()
+        const bytes = unported("window:1146", "call Cairo.ImageSurface.get_data on Cairo.ImageSurface").Slice(0, unported("window:1146", "call Cairo.ImageSurface.get_stride on Cairo.ImageSurface") * h)
+        return .Some(unported("window:1147", "new Sit.MemoryTexture (Sit.MemoryTexture)"))
+    }
+
+    fn OnSelectionChanged(self, has bool, page i32, area poppler.Rectangle) void {
+        self.EnableAction("copy", has)
+        if !self.SelectionPopover().IsNone() {
+            values.Must(self.SelectionPopover()).Popdown()
+            self.SetSelectionPopover(.None)
+        }
+        if !has || self.View().Tool() != Tool.Select return
+        const pw = self.View().PageWidget(page)
+        if pw.IsNull() return
+        const pop = sit.NewPopover()
+        pop.SetAutohide(false)
+        pop.SetHasArrow(true)
+        pop.SetPosition(sit.PositionType.Top)
+        pop.AddCssClass("reader-selection-actions")
+        const row = sit.NewBox(sit.Orientation.Horizontal, 2)
+        row.SetMarginTop(2)
+        row.SetMarginBottom(2)
+        row.SetMarginStart(2)
+        row.SetMarginEnd(2)
+        const icons = cells.TextsOf(["edit-copy-symbolic", "reader-highlighter-symbolic", "format-text-underline-symbolic", "format-text-strikethrough-symbolic", "reader-note-symbolic"])
+        const tips = cells.TextsOf([i18n.Tr("Copy"), i18n.Tr("Highlight"), i18n.Tr("Underline"), i18n.Tr("Strikeout"), i18n.Tr("Highlight and Comment")])
+        for i in range(0, icons.Size(), 1) {
+            const btn = sit.NewButtonFromIconName(icons.At(i))
+            btn.AddCssClass("flat")
+            btn.SetTooltipText(tips.At(i))
+            const actionValue = i
+            const owner = self.Clone()
+            const pw2 = pw.Clone()
+            discard btn.OnClicked(fn() void capture(pop, $owner, actionValue, page, area, $pw2) {
+                pop.Popdown()
+                owner.SetSelectionPopover(.None)
+                if actionValue == 0 {
+                    owner.CopySelection()
+                }
+                if actionValue == 4 {
+                    owner.CommentSelection(page, area, pw2.base.AsWidget())
+                }
+                if actionValue != 0 && actionValue != 4 {
+                    owner.View().MarkupSelection(MarkupKindOf(actionValue - 1))
+                }
+            })
+            row.Append(btn)
+        }
+        pop.SetChild(row)
+        self.SetSelectionPopover(.Some(pop))
+        self.ShowPopover(pop, pw.base.AsWidget(), area)
+    }
+
+    fn CommentSelection(self, page i32, area poppler.Rectangle, widget sit.WidgetRef) void {
+        const lineStarts = cells.Ints()
+        const glyphs = AnnotationsSelectedGlyphs(self.View().Document(), page, area, poppler.SelectionStyle.Glyph, lineStarts)
+        const prompt = NewTextPrompt(i18n.Tr("Comment"), "", i18n.Tr("Add"))
+        const owner = self.Clone()
+        const glyphs2 = glyphs.Clone()
+        const lineStarts2 = lineStarts.Clone()
+        discard prompt.OnSubmitted(fn(text String) void capture($owner, page, $glyphs2, $lineStarts2) {
+            const annot = AnnotationsMarkup(owner.View().Document(), page, glyphs2, MarkupKind.Highlight, owner.App().Settings().GetString("highlight-color"), owner.App().Settings().GetDouble("highlight-opacity"), owner.App().Settings().GetString("author"), lineStarts2)
+            if !annot.IsNull() {
+                AnnotationsSetText(owner.View().Document(), page, annot, text)
+            }
+            owner.View().ClearSelection()
+        })
+        self.ShowPopover(prompt.base(), widget, area)
+    }
+
+    fn CopySelection(self) void {
+        const text = self.View().SelectionText()
+        if text != "" {
+            self.base().Window.GetClipboard().SetText(text)
+        }
+    }
+
+    fn OnKey(self, keyval u32, code u32, stateValue u32) bool {
+        if self.Document().IsNull() return false
+        if !values.Must(self.base().Window.GetFocus()).AsEditable().IsNone() || !values.Must(self.base().Window.GetFocus()).AsTextView().IsNone() return false
+        const ctrl = (stateValue & sit.ModifierTypeControlMask()) != 0
+        if keyval == sit.KeyEscape() {
+            self.View().ClearSelection()
+            self.View().DeselectAnnotation()
+            self.SetTool(Tool.Select)
+            return true
+        }
+        if keyval == sit.KeyHome() {
+            if ctrl {
+                self.View().GoTo(0, -1.0)
+                return true
+            }
+            return false
+        }
+        if keyval == sit.KeyEnd() {
+            if ctrl {
+                self.View().GoTo(self.Document().NPages() - 1, -1.0)
+                return true
+            }
+            return false
+        }
+        if keyval == sit.KeyPage_Down() || keyval == sit.Keyn() {
+            if keyval == sit.Keyn() && ctrl return false
+            self.View().GoTo(self.View().CurrentPage() + 1, -1.0)
+            return true
+        }
+        if keyval == sit.KeyPage_Up() || keyval == sit.Keyp() {
+            if keyval == sit.Keyp() && ctrl return false
+            self.View().GoTo(self.View().CurrentPage() - 1, -1.0)
+            return true
+        }
+        return false
+    }
+
+    fn InstallActions(self) void {
+        const actions Option<sit.ActionGroup> = .Some(self.base().Window)
+        const owner2 = self.Clone()
+        self.AddActionEntry(values.Must(actions), "save", NewActionHandler(fn() void capture($owner2) {
+            const owner = owner2.Clone()
+            fibers.Start(fn() void capture($owner) {
+                discard owner.Save()
+            })
+        }))
+        const owner4 = self.Clone()
+        self.AddActionEntry(values.Must(actions), "save-as", NewActionHandler(fn() void capture($owner4) {
+            const owner3 = owner4.Clone()
+            fibers.Start(fn() void capture($owner3) {
+                discard owner3.SaveAs(.None)
+            })
+        }))
+        const owner5 = self.Clone()
+        self.AddActionEntry(values.Must(actions), "save-online", NewActionHandler(fn() void capture($owner5) {
+            CloudActionsSaveDocument(owner5)
+        }))
+        const owner6 = self.Clone()
+        self.AddActionEntry(values.Must(actions), "print", NewActionHandler(fn() void capture($owner6) { owner6.PrintDocument() }))
+        unported("window:1253", "function Singularity.Share.add_action")
+        const owner7 = self.Clone()
+        self.AddActionEntry(values.Must(actions), "copy", NewActionHandler(fn() void capture($owner7) { owner7.CopySelection() }))
+        const owner8 = self.Clone()
+        self.AddActionEntry(values.Must(actions), "zoom-in", NewActionHandler(fn() void capture($owner8) {
+            owner8.View().ZoomTo(owner8.View().Zoom() * 1.2)
+        }))
+        const owner9 = self.Clone()
+        self.AddActionEntry(values.Must(actions), "zoom-out", NewActionHandler(fn() void capture($owner9) {
+            owner9.View().ZoomTo(owner9.View().Zoom() / 1.2)
+        }))
+        const owner10 = self.Clone()
+        self.AddActionEntry(values.Must(actions), "zoom-fit", NewActionHandler(fn() void capture($owner10) {
+            owner10.View().FitWidth()
+        }))
+        const owner11 = self.Clone()
+        self.AddActionEntry(values.Must(actions), "zoom-page", NewActionHandler(fn() void capture($owner11) {
+            owner11.View().FitPage()
+        }))
+        const owner12 = self.Clone()
+        self.AddActionEntry(values.Must(actions), "zoom-reset", NewActionHandler(fn() void capture($owner12) {
+            owner12.View().ZoomTo(1.0)
+        }))
+        const owner13 = self.Clone()
+        self.AddActionEntry(values.Must(actions), "sidebar", NewActionHandler(fn() void capture($owner13) {
+            owner13.base().SetSidebarVisible(!owner13.base().SidebarVisible())
+            discard owner13.App().Settings().SetBoolean("show-sidebar", owner13.base().SidebarVisible())
+        }))
+        const owner14 = self.Clone()
+        self.AddActionEntry(values.Must(actions), "find", NewActionHandler(fn() void capture($owner14) {
+            owner14.OpenFind()
+        }))
+        const owner15 = self.Clone()
+        self.AddActionEntry(values.Must(actions), "tools", NewActionHandler(fn() void capture($owner15) {
+            if !owner15.Document().IsNull() {
+                owner15.SetToolsVisible(!owner15.ToolsOpen())
+            }
+        }))
+        const owner16 = self.Clone()
+        self.AddActionEntry(values.Must(actions), "find-next", NewActionHandler(fn() void capture($owner16) {
+            owner16.View().NextHit()
+        }))
+        const owner17 = self.Clone()
+        self.AddActionEntry(values.Must(actions), "find-previous", NewActionHandler(fn() void capture($owner17) {
+            owner17.View().PreviousHit()
+        }))
+        const owner18 = self.Clone()
+        self.AddActionEntry(values.Must(actions), "tool-select", NewActionHandler(fn() void capture($owner18) {
+            owner18.SetTool(Tool.Select)
+        }))
+        const owner19 = self.Clone()
+        self.AddActionEntry(values.Must(actions), "tool-highlight", NewActionHandler(fn() void capture($owner19) {
+            owner19.View().SetMarkupKind(MarkupKind.Highlight)
+            owner19.SetTool(Tool.Markup)
+        }))
+        const owner20 = self.Clone()
+        self.AddActionEntry(values.Must(actions), "tool-underline", NewActionHandler(fn() void capture($owner20) {
+            owner20.View().SetMarkupKind(MarkupKind.Underline)
+            owner20.SetTool(Tool.Markup)
+        }))
+        const owner21 = self.Clone()
+        self.AddActionEntry(values.Must(actions), "tool-strikeout", NewActionHandler(fn() void capture($owner21) {
+            owner21.View().SetMarkupKind(MarkupKind.Strikeout)
+            owner21.SetTool(Tool.Markup)
+        }))
+        const owner22 = self.Clone()
+        self.AddActionEntry(values.Must(actions), "tool-squiggly", NewActionHandler(fn() void capture($owner22) {
+            owner22.View().SetMarkupKind(MarkupKind.Squiggly)
+            owner22.SetTool(Tool.Markup)
+        }))
+        const owner23 = self.Clone()
+        self.AddActionEntry(values.Must(actions), "tool-note", NewActionHandler(fn() void capture($owner23) {
+            owner23.SetTool(Tool.Note)
+        }))
+        const owner24 = self.Clone()
+        self.AddActionEntry(values.Must(actions), "tool-text", NewActionHandler(fn() void capture($owner24) {
+            owner24.SetTool(Tool.Text)
+        }))
+        const owner25 = self.Clone()
+        self.AddActionEntry(values.Must(actions), "tool-pen", NewActionHandler(fn() void capture($owner25) {
+            if AnnotationsInkSupported() {
+                owner25.SetTool(Tool.Pen)
+            }
+        }))
+        const owner26 = self.Clone()
+        self.AddActionEntry(values.Must(actions), "tool-highlighter-pen", NewActionHandler(fn() void capture($owner26) {
+            if AnnotationsInkSupported() {
+                owner26.SetTool(Tool.Highlighter)
+            }
+        }))
+        const owner27 = self.Clone()
+        self.AddActionEntry(values.Must(actions), "sign", NewActionHandler(fn() void capture($owner27) {
+            owner27.ShowSignatures(owner27.SignBubble().AsWidget())
+        }))
+        const owner28 = self.Clone()
+        self.AddActionEntry(values.Must(actions), "close-document", NewActionHandler(fn() void capture($owner28) {
+            owner28.CloseDocument()
+        }))
+        const owner29 = self.Clone()
+        self.AddActionEntry(values.Must(actions), "close", NewActionHandler(fn() void capture($owner29) {
+            owner29.base().Window.Close()
+        }))
+        const owner30 = self.Clone()
+        self.AddActionEntry(values.Must(actions), "next-page", NewActionHandler(fn() void capture($owner30) {
+            owner30.View().GoTo(owner30.View().CurrentPage() + 1, -1.0)
+        }))
+        const owner31 = self.Clone()
+        self.AddActionEntry(values.Must(actions), "previous-page", NewActionHandler(fn() void capture($owner31) {
+            owner31.View().GoTo(owner31.View().CurrentPage() - 1, -1.0)
+        }))
+        const owner32 = self.Clone()
+        self.AddActionEntry(values.Must(actions), "first-page", NewActionHandler(fn() void capture($owner32) {
+            owner32.View().GoTo(0, -1.0)
+        }))
+        const owner33 = self.Clone()
+        self.AddActionEntry(values.Must(actions), "last-page", NewActionHandler(fn() void capture($owner33) {
+            if !owner33.Document().IsNull() {
+                owner33.View().GoTo(owner33.Document().NPages() - 1, -1.0)
+            }
+        }))
+        const owner34 = self.Clone()
+        self.AddActionEntry(values.Must(actions), "go-to-page", NewActionHandler(fn() void capture($owner34) {
+            owner34.ShowPageJump()
+        }))
+        self.SyncActions()
+    }
+
+    fn SyncActions(self) void {
+        const open = !self.Document().IsNull()
+        const docActions = cells.TextsOf(["save", "tools", "save-as", "save-online", "print", "find", "find-next", "find-previous", "zoom-in", "zoom-out", "zoom-fit", "zoom-page", "zoom-reset", "sidebar", "tool-select", "tool-highlight", "tool-underline", "tool-strikeout", "tool-squiggly", "tool-note", "tool-text", "sign", "close-document", "next-page", "previous-page", "first-page", "last-page", "go-to-page"])
+        for name in docActions.Items() {
+            self.EnableAction(name, open)
+        }
+        self.EnableAction("tool-pen", open && AnnotationsInkSupported())
+        self.EnableAction("tool-highlighter-pen", open && AnnotationsInkSupported())
+        if !open {
+            self.EnableAction("copy", false)
+        }
+        self.EnableAction("share", open && self.Document().File().QueryExists())
+    }
+
+    fn EnableAction(self, name String, on bool) void {
+        const a = values.Must(self.base().Window.AsApplicationWindow()).LookupAction(name)
+        if !a.IsNone() {
+            values.Must(a).SetEnabled(on)
+        }
+    }
+
+    fn AddActionEntry(self, group sit.ActionGroup, name String, handler ActionHandler) void {
+        const actionValue = sit.NewSimpleAction(name, .None)
+        const handler2 = handler.Clone()
+        const chosen = fn(parameter appcore.Variant) void capture($handler2) {
+            handler2.Call()
+        }
+        discard actionValue.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantFrom(value)) })
+        group.AddAction(actionValue)
+    }
+
+    fn ShowDocument(self, doc ReaderDocument) void {
+        self.PresentDocument(doc, self.App().History().PageFor(doc.File()))
+        self.Recovery().Offer(self, doc)
+    }
+
+    fn PresentDocument(self, doc ReaderDocument, page i32) void {
+        self.View().Load(doc, page)
+        self.Sidebar().Load(doc)
+        self.ContentStack().SetVisibleChildName("document")
+        self.PageTotal().SetLabel(format.I32(page + 1) + " / " + format.I32(doc.NPages()))
+        self.SetDocBubblesVisible(true)
+        self.base().SetSidebarVisible(self.App().Settings().GetBoolean("show-sidebar"))
+        const owner = self.Clone()
+        discard doc.OnNotify("modified", fn() void capture($owner) { discard owner.UpdateTitle() })
+        const doc2 = doc.Clone()
+        const owner2 = self.Clone()
+        discard doc.OnNotify("modified", fn() void capture($doc2, $owner2) {
+            if doc2.Modified() {
+                owner2.Recovery().Schedule(doc2)
+            }
+        })
+        const owner3 = self.Clone()
+        const doc3 = doc.Clone()
+        discard doc.OnPageChanged(fn(index i32) void capture($owner3, $doc3) {
+            owner3.Recovery().Schedule(doc3)
+        })
+        const owner4 = self.Clone()
+        const doc4 = doc.Clone()
+        discard self.View().OnPageChanged(fn(p i32) void capture($owner4, $doc4) {
+            owner4.App().History().Remember(doc4.File(), p)
+            owner4.ScheduleRecent(doc4.File(), p)
+        })
+        self.UpdateTitle()
+        ReaderWindowAddRecent(doc.File(), page)
+    }
+
+    fn ScheduleRecent(self, file platform.File, page i32) void {
+        if self.RecentTimeout() != 0 {
+            discard sit.RemoveSource(self.RecentTimeout())
+        }
+        const owner = self.Clone()
+        const file2 = file.Clone()
+        self.SetRecentTimeout(sit.AddTimeoutSeconds(0, 1, fn() bool capture($owner, $file2, page) {
+            owner.SetRecentTimeout(0)
+            ReaderWindowAddRecent(file2, page)
+            return false
+        }))
+    }
+
+    fn UpdateTitle(self) void {
+        self.SyncActions()
+        if self.Document().IsNull() {
+            self.base().SetTitle(i18n.Tr("Reader"))
+            return
+        }
+        self.base().SetTitle(("• " if self.Document().Modified() else "") + self.Document().Title())
+        if self.Document().Modified() {
+            self.SaveButton().AddCssClass("reader-unsaved")
+        } else {
+            self.SaveButton().RemoveCssClass("reader-unsaved")
+        }
+    }
+
+    fn Save(self) bool {
+        if self.Document().IsNull() return true
+        if !self.Document().File().QueryExists() return self.SaveAs(.None)
+        if !self.Document().CanOverwrite() return self.SaveAs(.Some(i18n.Fill1(i18n.Tr("\"%s\" is read-only here. Choose where to save your copy."), self.Document().Title())))
+        var failure Option<values.Fault> = .None
+        while true {
+            const done = self.Document().Save(self.Document().File()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            self.Recovery().Discard(self.Document().File())
+            self.UpdateTitle()
+            CloudActionsSyncBack(self.base().Window, self.Document().File())
+            return true
+        }
+        match failure {
+            Some(e): {
+                self.ShowError(i18n.Tr("Couldn't save the document"), e.Message)
+                return false
+            }
+            None: {}
+        }
+        panic("not reached")
+    }
+
+    fn SaveAs(self, reason Option<String>) bool {
+        if self.Document().IsNull() return true
+        const dialog = sit.NewFileDialog()
+        dialog.SetTitle(cells.Or(reason, i18n.Tr("Save Document")))
+        const folder = self.Document().File().GetParent()
+        if !folder.IsNull() && folder.QueryExists() {
+            dialog.SetInitialFolder(folder)
+        }
+        var name = cells.Or(self.Document().File().GetBasename(), "document.pdf")
+        if !reason.IsNone() && strings.EndsWith(values.Down(name), ".pdf") {
+            name = i18n.Fill1(i18n.Tr("%s (annotated).pdf"), cells.Substring(name, 0, cells.Length(name) - 4))
+        }
+        dialog.SetInitialName(name)
+        var failure Option<values.Fault> = .None
+        while true {
+            const target = dialog.Save(.Some(self.Clone()), .None)
+            if target.IsNull() return false
+            const done = self.Document().Save(target) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            self.Recovery().Discard(target)
+            self.UpdateTitle()
+            CloudActionsSyncBack(self.base().Window, target)
+            return true
+        }
+        match failure {
+            Some(e): {
+                if !e.Matches("Sit.DialogError.DISMISSED") {
+                    self.ShowError(i18n.Tr("Couldn't save the document"), e.Message)
+                }
+                return false
+            }
+            None: {}
+        }
+        panic("not reached")
+    }
+
+    fn ShowError(self, title String, detail String) void {
+        const dlg = unported("window:1432", "new Singularity.Widgets.ConfirmDialog (Singularity.Widgets.ConfirmDialog.message)")
+        dlg.Dialog.Window.SetTransientFor(self.Clone())
+        dlg.Present()
+    }
+
+    fn PrintDocument(self) void {
+        if self.Document().IsNull() return
+        const op = unported("window:1439", "new Sit.PrintOperation (Sit.PrintOperation)")
+        unported("window:1440", "assignment to Sit.PrintOperation.n_pages")
+        unported("window:1441", "assignment to Sit.PrintOperation.job_name")
+        unported("window:1442", "assignment to Sit.PrintOperation.current_page")
+        const setup = unported("window:1443", "new Sit.PageSetup (Sit.PageSetup)")
+        const firstW = self.Document().Width(0)
+        const firstH = self.Document().Height(0)
+        unported("window:1445", "call Sit.PageSetup.set_paper_size on Sit.PageSetup")
+        unported("window:1446", "call Sit.PageSetup.set_orientation on Sit.PageSetup")
+        unported("window:1447", "assignment to Sit.PrintOperation.default_page_setup")
+        unported("window:1448", "signal Sit.PrintOperation.draw_page")
+        fibers.Start(fn() void {
+            unported("window:1456", "function Singularity.Print.run")
+        })
+    }
+
+    fn OnCloseRequest(self) bool {
+        if self.ClosingConfirmed() || self.Document().IsNull() || !self.Document().Modified() return false
+        const dlg = sinty.NewConfirmDialog(self.App(), i18n.Tr("Save Changes?"), "application-pdf", i18n.Fill1(i18n.Tr("Unsaved annotations to \"%s\" will be lost."), self.Document().Title()), i18n.Tr("Save"), sinty.ConfirmActionStyle.Suggested)
+        dlg.Dialog.Window.SetTransientFor(self.Clone())
+        dlg.SetSecondary(i18n.Tr("Discard"), sinty.ConfirmActionStyle.Destructive)
+        const owner2 = self.Clone()
+        discard dlg.OnResponse(fn(r sinty.ConfirmResponse) void capture($owner2) {
+            if r.Same(sinty.ConfirmResponse.Secondary) {
+                owner2.SetClosingConfirmed(true)
+                if !owner2.Document().IsNull() {
+                    owner2.Recovery().Discard(owner2.Document().File())
+                }
+                owner2.base().Window.Close()
+            } else {
+                if r.Same(sinty.ConfirmResponse.Primary) {
+                    const owner = owner2.Clone()
+                    fibers.Start(fn() void capture($owner) {
+                        const outcome = owner.Save()
+                        if outcome {
+                            owner.SetClosingConfirmed(true)
+                            owner.base().Window.Close()
+                        }
+                    })
+                }
+            }
+        })
+        dlg.Present()
+        return true
+    }
+}
+
+fn NoReaderWindow() ReaderWindow { ReaderWindow { native = .None cell = cells.NullCell<readerWindowData>() } }
+
+fn readerWindowFields() readerWindowData {
+
+    readerWindowData {
+        mainBox = .None
+        contentStack = .None
+        popoverHost = .None
+        app = NoReaderApp()
+        viewValue = NoDocumentView()
+        sidebar = NoReaderSidebar()
+        signatures = NoSignatureStore()
+        pageTotal = .None
+        togetherLabel = .None
+        together = NoReadTogether()
+        togetherPageId = 0
+        searchStatus = .None
+        saveButton = .None
+        colorButton = .None
+        colorDot = .None
+        colorProvider = .None
+        recentList = .None
+        recentEmpty = .None
+        selectionPopover = .None
+        closingConfirmed = false
+        pageGrid = NoPageGrid()
+        toolPanel = NoToolPanel()
+        toolPane = sinty.DetailPane { Widget = sit.NoWidget() }
+        toolsOpen = false
+        pro = NoProContext()
+        reflow = NoReflowView()
+        recovery = NoRecovery()
+        docBubbles = cells.NewList<sit.WidgetRef>(fn(value sit.WidgetRef) sit.WidgetRef { value }, fn(left sit.WidgetRef, right sit.WidgetRef) bool { false })
+        toolBubble = .None
+        zoomBubble = .None
+        modeBubble = .None
+        findBubble = .None
+        signBubble = .None
+        findPopover = .None
+        togetherPending = NoReadTogether()
+        togetherViewOnly = false
+        recentTimeout = 0
+    }
+}
+
+fn freshReaderWindow() ReaderWindow {
+    const base = unported("src_window.vala", "base widget Singularity.Widgets.Window")
+    ReaderWindow { native = .Some(base) cell = cells.NewCell(readerWindowFields()) }
+}
+
+fn NewReaderWindow(app ReaderApp) ReaderWindow {
+    const made = freshReaderWindow()
+    made.base().Window.SetApplication(app.Clone())
+    made.SetApp(app.Clone())
+    made.base().Window.SetDefaultSize(1180, 860)
+    made.base().SetTitle(i18n.Tr("Reader"))
+    made.SetSignatures(app.Signatures())
+    made.SetView(NewDocumentView(app.Settings()))
+    made.SetSidebar(NewReaderSidebar(made.View()))
+    discard made.ContentStack().AddNamed(made.BuildWelcome(), "welcome")
+    discard made.ContentStack().AddNamed(made.View().base(), "document")
+    made.SetPageGrid(NewPageGrid())
+    discard made.ContentStack().AddNamed(made.PageGrid().base(), "organize")
+    made.SetReflow(NewReflowView())
+    const owner = made.Clone()
+    discard made.Reflow().OnClosed(fn() void capture($owner) {
+        owner.ShowDocumentView()
+    })
+    discard made.ContentStack().AddNamed(made.Reflow().base(), "reflow")
+    made.ContentStack().SetVisibleChildName("welcome")
+    made.SetPro(NewProContext(made, app, made.View()))
+    made.SetRecovery(NewRecovery())
+    made.SetToolPanel(NewToolPanel(made.Pro()))
+    made.RegisterTools()
+    const owner2 = made.Clone()
+    discard made.ToolPanel().OnCloseRequested(fn() void capture($owner2) {
+        owner2.SetToolsVisible(false)
+    })
+    made.MainBox().Remove(made.ContentStack())
+    const split = sit.NewBox(sit.Orientation.Horizontal, 0)
+    made.SetPopoverHost(split)
+    split.SetVexpand(true)
+    made.ContentStack().SetHexpand(true)
+    made.SetToolPane(sinty.NewDetailPane(made.ContentStack()))
+    made.ToolPane().Widget.SetHexpand(true)
+    made.ToolPane().SetPanelWidth(ToolPanelWidth())
+    made.ToolPane().SetPanel(.Some(made.ToolPanel()))
+    made.ToolPane().AttachBackBubble(made.Clone())
+    const owner3 = made.Clone()
+    discard made.ToolPane().OnPanelClosed(fn() void capture($owner3) {
+        if owner3.ToolsOpen() {
+            owner3.SetToolsVisible(false)
+        }
+    })
+    split.Append(made.ToolPane().Widget)
+    made.MainBox().Append(split)
+    const owner4 = made.Clone()
+    discard made.View().OnReloaded(fn() void capture($owner4) {
+        if owner4.Document().IsNull() return
+        owner4.Sidebar().Load(owner4.Document())
+        owner4.PageTotal().SetLabel(format.I32(owner4.View().CurrentPage() + 1) + " / " + format.I32(owner4.Document().NPages()))
+        if owner4.ContentStack().GetVisibleChildName() == "organize" {
+            owner4.PageGrid().Load(owner4.Document())
+        }
+        owner4.ToolPanel().DocumentChanged()
+        owner4.Recovery().Schedule(owner4.Document())
+        owner4.UpdateTitle()
+    })
+    made.BuildBubbles()
+    made.base().SetContent(made.MainBox())
+    made.base().SetSidebar(made.Sidebar().base().Root)
+    made.base().SetSidebarWidth(220)
+    made.base().SetSidebarVisible(false)
+    const owner5 = made.Clone()
+    discard made.View().OnPageChanged(fn(page i32) void capture($owner5) {
+        if !owner5.Document().IsNull() {
+            owner5.PageTotal().SetLabel(format.I32(page + 1) + " / " + format.I32(owner5.Document().NPages()))
+        }
+    })
+    const owner6 = made.Clone()
+    discard made.View().OnZoomChanged(fn() void capture($owner6) {
+        owner6.ZoomBubble().SetTooltipText(i18n.Fill1(i18n.Tr("Zoom %d%%"), format.I32(values.IntOfF64(numeric.Round(owner6.View().Zoom() * 100.0)))))
+    })
+    const owner7 = made.Clone()
+    discard made.View().OnSearchUpdated(fn(count i32, current i32) void capture($owner7) {
+        owner7.SearchStatus().SetVisible(true)
+        owner7.SearchStatus().SetLabel(i18n.Tr("No results") if count == 0 else format.I32(current + 1) + " / " + format.I32(count))
+    })
+    const owner9 = made.Clone()
+    discard made.View().OnLinkActivated(fn(uri String) void capture($owner9) {
+        const launcher = sit.NewUriLauncher(uri)
+        const owner8 = owner9.Clone()
+        fibers.Start(fn() void capture(launcher, $owner8) {
+            discard launcher.Launch(.Some(owner8.Clone()), .None)
+        })
+    })
+    const owner10 = made.Clone()
+    discard made.View().OnEdited(fn() void capture($owner10) { discard owner10.UpdateTitle() })
+    const owner11 = made.Clone()
+    discard made.View().OnSelectionChanged(fn(value1 bool, value2 i32, value3 poppler.Rectangle) void capture($owner11) { discard owner11.OnSelectionChanged(value1, value2, value3) })
+    const owner12 = made.Clone()
+    discard made.View().OnAnnotationSelected(fn(page i32, annot poppler.Annot, area poppler.Rectangle, widget sit.WidgetRef) void capture($owner12) {
+        const pop = NewAnnotationPopover(owner12.View().Document(), owner12.View(), page, annot, area)
+        owner12.ShowPopover(pop.base(), widget, area)
+    })
+    const app3 = app.Clone()
+    const owner14 = made.Clone()
+    discard made.View().OnNoteRequested(fn(page i32, x f64, y f64, widget sit.WidgetRef) void capture($app3, $owner14) {
+        const prompt = NewTextPrompt(i18n.Tr("New Note"), "", i18n.Tr("Add"))
+        const owner13 = owner14.Clone()
+        const app2 = app3.Clone()
+        discard prompt.OnSubmitted(fn(text String) void capture($owner13, page, x, y, $app2) {
+            discard AnnotationsNote(owner13.View().Document(), page, x, y, text, app2.Settings().GetString("note-color"), app2.Settings().GetString("author"))
+        })
+        owner14.ShowPopover(prompt.base(), widget, GeometryRect(x, y, x + 1.0, y + 1.0))
+    })
+    const app5 = app.Clone()
+    const owner17 = made.Clone()
+    discard made.View().OnTextRequested(fn(page i32, area poppler.Rectangle, widget sit.WidgetRef) void capture($app5, $owner17) {
+        const prompt = NewTextPrompt(i18n.Tr("Text"), "", i18n.Tr("Add"))
+        const owner15 = owner17.Clone()
+        const app4 = app5.Clone()
+        discard prompt.OnSubmitted(fn(text String) void capture(area, $owner15, page, $app4) {
+            const size = numeric.Max(9.0, numeric.Min(28.0, (area.Y2 - area.Y1) * 0.45))
+            discard AnnotationsTextBox(owner15.View().Document(), page, area, text, app4.Settings().GetString("text-color"), size, app4.Settings().GetString("author"))
+        })
+        const owner16 = owner17.Clone()
+        discard prompt.base().OnClosed(fn() void capture($owner16, page) {
+            owner16.View().ClearGhost(page)
+        })
+        owner17.ShowPopover(prompt.base(), widget, area)
+    })
+    const owner18 = made.Clone()
+    discard made.View().OnNotify("tool", fn() void capture($owner18) { discard owner18.SyncToolButtons() })
+    const owner19 = made.Clone()
+    discard made.View().OnFormFieldActivated(fn(value1 i32, value2 String, value3 poppler.FieldType, value4 poppler.Rectangle, value5 sit.WidgetRef) void capture($owner19) { discard owner19.EditFormField(value1, value2, value3, value4, value5) })
+    const keys = sit.NewEventControllerKey()
+    const owner20 = made.Clone()
+    discard keys.OnKeyPressed(fn(value1 u32, value2 u32, value3 u32) bool capture($owner20) { owner20.OnKey(value1, value2, value3) })
+    unported("window:132", "cast from Singularity.Apps.Reader.ReaderWindow to Sit.Widget").AddController(keys)
+    const drop = sit.NewDropTarget(unported("window:134", "typeof"), sit.DragActionCopy())
+    const app6 = app.Clone()
+    const owner21 = made.Clone()
+    discard drop.OnDrop(fn(valueValue sit.ContentValue, x f64, y f64) bool capture($app6, $owner21) {
+        const list = valueValue
+        for file in unported("window:137", "call Sit.FileList.get_files on Sit.FileList").Items() {
+            app6.OpenFile(file, owner21, .None)
+            break
+        }
+        return true
+    })
+    unported("window:143", "cast from Singularity.Apps.Reader.ReaderWindow to Sit.Widget").AddController(drop)
+    const owner22 = made.Clone()
+    discard made.base().Window.OnCloseRequest(fn() bool capture($owner22) { owner22.OnCloseRequest() })
+    made.InstallActions()
+    made.UpdateTitle()
+    made
+}
+
+fn ReaderWindowFriendlyFolder(file platform.File) String {
+    const parent = file.GetParent()
+    if parent.IsNull() return ""
+    const path = cells.Or(parent.GetPath(), parent.GetParseName())
+    const home = values.HomeDirectory()
+    const sandbox = cells.IndexOf(path, "/application-data/", 0)
+    if sandbox >= 0 {
+        const inner = cells.IndexOf(path, "/home", sandbox + 18)
+        if inner >= 0 return "~" + cells.Substring(path, inner + 5, -1)
+    }
+    if path == home return "~"
+    if strings.StartsWith(path, home + "/") return "~" + cells.Substring(path, cells.Length(home), -1)
+    return path
+}
+
+fn ReaderWindowRecentDate(dt platform.DateTime) String {
+    const now = platform.DateTimeNowLocal()
+    const diff = now.Difference(dt)
+    if diff < 86400000000 && now.GetDayOfMonth() == dt.GetDayOfMonth() return i18n.Tr("Today")
+    if diff < i64.From(2) * 86400000000 return i18n.Tr("Yesterday")
+    if diff < i64.From(7) * 86400000000 return dt.Format("%A")
+    return dt.Format("%d %b %Y")
+}
+
+fn ReaderWindowAddRecent(file platform.File, page i32) void {
+    discard values.Must(sit.RecentManagerGetDefault()).AddFull(file.GetUri(), sit.RecentData { DisplayName = file.GetBasename() Description = .Some(i18n.Fill1(i18n.Tr("page %d"), format.I32(page + 1))) MimeType = "application/pdf" AppName = "Reader" AppExec = "singularity-reader %u" Groups = unported("", "no empty value for #collections.Vec<String>") IsPrivate = false })
+}

@@ -1,0 +1,523 @@
+package reader
+
+import sinty
+import sinty.cells
+import sinty.fibers
+import sinty.i18n
+import sinty.numeric
+import sinty.pdfengine
+import sinty.poppler
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+enum Mode {
+    None
+    Text
+    AddText
+    Image
+    AddImage
+}
+
+methods Mode {
+    fn Value(self) i32 {
+        match self {
+            None: 0
+            Text: 1
+            AddText: 2
+            Image: 3
+            AddImage: 4
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn ModeOf(value i32) Mode {
+    if value == 1 return Mode.Text
+    if value == 2 return Mode.AddText
+    if value == 3 return Mode.Image
+    if value == 4 return Mode.AddImage
+    Mode.None
+}
+
+struct editPageData {
+    mode Mode
+    pointHandler u64
+    areaHandler u64
+    selectedImage pdfengine.ImageInfo
+    selectedImagePage i32
+    imageActions Option<sinty.PreferencesGroup>
+    editTextRow Option<sinty.ActionRow>
+    addTextRow Option<sinty.ActionRow>
+    selectImageRow Option<sinty.ActionRow>
+    familyRow Option<sinty.EntryRow>
+    sizeRow Option<sinty.SpinRow>
+    pendingImage Option<String>
+}
+
+struct EditPage implements cells.Handle<EditPage> {
+    base ToolPage
+    cell cells.Cell<editPageData>
+
+    fn Clone(self) EditPage { EditPage { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other EditPage) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Mode(self) Mode { cells.Read(self.cell, fn(data editPageData) Mode { data.mode }) }
+
+    fn SetMode(self, value Mode) void { self.cell.Edit(fn(&data editPageData) void capture(value) { data.mode = value }) }
+
+    fn PointHandler(self) u64 { cells.Read(self.cell, fn(data editPageData) u64 { data.pointHandler }) }
+
+    fn SetPointHandler(self, value u64) void { self.cell.Edit(fn(&data editPageData) void capture(value) { data.pointHandler = value }) }
+
+    fn AreaHandler(self) u64 { cells.Read(self.cell, fn(data editPageData) u64 { data.areaHandler }) }
+
+    fn SetAreaHandler(self, value u64) void { self.cell.Edit(fn(&data editPageData) void capture(value) { data.areaHandler = value }) }
+
+    fn SelectedImage(self) pdfengine.ImageInfo { cells.Read(self.cell, fn(data editPageData) pdfengine.ImageInfo { data.selectedImage.Clone() }) }
+
+    fn SetSelectedImage(self, value pdfengine.ImageInfo) void { self.cell.Edit(fn(&data editPageData) void capture(value) { data.selectedImage = value.Clone() }) }
+
+    fn SelectedImagePage(self) i32 { cells.Read(self.cell, fn(data editPageData) i32 { data.selectedImagePage }) }
+
+    fn SetSelectedImagePage(self, value i32) void { self.cell.Edit(fn(&data editPageData) void capture(value) { data.selectedImagePage = value }) }
+
+    fn ImageActions(self) sinty.PreferencesGroup { cells.Read(self.cell, fn(data editPageData) sinty.PreferencesGroup { values.Must(data.imageActions) }) }
+
+    fn SetImageActions(self, value sinty.PreferencesGroup) void { self.cell.Edit(fn(&data editPageData) void capture(value) { data.imageActions = .Some(value) }) }
+
+    fn EditTextRow(self) sinty.ActionRow { cells.Read(self.cell, fn(data editPageData) sinty.ActionRow { values.Must(data.editTextRow) }) }
+
+    fn SetEditTextRow(self, value sinty.ActionRow) void { self.cell.Edit(fn(&data editPageData) void capture(value) { data.editTextRow = .Some(value) }) }
+
+    fn AddTextRow(self) sinty.ActionRow { cells.Read(self.cell, fn(data editPageData) sinty.ActionRow { values.Must(data.addTextRow) }) }
+
+    fn SetAddTextRow(self, value sinty.ActionRow) void { self.cell.Edit(fn(&data editPageData) void capture(value) { data.addTextRow = .Some(value) }) }
+
+    fn SelectImageRow(self) sinty.ActionRow { cells.Read(self.cell, fn(data editPageData) sinty.ActionRow { values.Must(data.selectImageRow) }) }
+
+    fn SetSelectImageRow(self, value sinty.ActionRow) void { self.cell.Edit(fn(&data editPageData) void capture(value) { data.selectImageRow = .Some(value) }) }
+
+    fn FamilyRow(self) sinty.EntryRow { cells.Read(self.cell, fn(data editPageData) sinty.EntryRow { values.Must(data.familyRow) }) }
+
+    fn SetFamilyRow(self, value sinty.EntryRow) void { self.cell.Edit(fn(&data editPageData) void capture(value) { data.familyRow = .Some(value) }) }
+
+    fn SizeRow(self) sinty.SpinRow { cells.Read(self.cell, fn(data editPageData) sinty.SpinRow { values.Must(data.sizeRow) }) }
+
+    fn SetSizeRow(self, value sinty.SpinRow) void { self.cell.Edit(fn(&data editPageData) void capture(value) { data.sizeRow = .Some(value) }) }
+
+    fn PendingImage(self) Option<String> { cells.Read(self.cell, fn(data editPageData) Option<String> { cells.CopyOption(data.pendingImage) }) }
+
+    fn SetPendingImage(self, value Option<String>) void { self.cell.Edit(fn(&data editPageData) void capture(value) { data.pendingImage = cells.CopyOption(value) }) }
+
+    fn Build(self) void {
+        const text = self.base.AddGroup(i18n.Tr("Text"), .Some(i18n.Tr("Edited paragraphs reflow inside their own box. When the embedded font lacks a character a similar installed font is used, and you are told which one. For long rewrites, export to Write.")))
+        self.SetEditTextRow(self.base.ModeRow(i18n.Tr("Edit Text"), .Some(i18n.Tr("Click a paragraph to change it")), "insert-text-symbolic"))
+        const owner = self.Clone()
+        discard self.EditTextRow().OnActivated(fn() void capture($owner) {
+            owner.ApplyMode(Mode.Text)
+        })
+        text.AddRow(self.EditTextRow().AsWidget())
+        self.SetAddTextRow(self.base.ModeRow(i18n.Tr("Add Text"), .Some(i18n.Tr("Click where the new text starts")), "list-add-symbolic"))
+        const owner2 = self.Clone()
+        discard self.AddTextRow().OnActivated(fn() void capture($owner2) {
+            owner2.ApplyMode(Mode.AddText)
+        })
+        text.AddRow(self.AddTextRow().AsWidget())
+        self.SetFamilyRow(sinty.NewEntryRow(i18n.Tr("Font for New Text"), ""))
+        self.FamilyRow().Entry.SetText("Sans")
+        text.AddRow(self.FamilyRow().AsWidget())
+        self.SetSizeRow(sinty.NewSpinRow(i18n.Tr("Size"), "", 4.0, 144.0, 0.5, 12.0))
+        text.AddRow(self.SizeRow().AsWidget())
+        const images = self.base.AddGroup(i18n.Tr("Images"), .None)
+        self.SetSelectImageRow(self.base.ModeRow(i18n.Tr("Select Image"), .Some(i18n.Tr("Click an image on the page")), "image-x-generic-symbolic"))
+        const owner3 = self.Clone()
+        discard self.SelectImageRow().OnActivated(fn() void capture($owner3) {
+            owner3.ApplyMode(Mode.Image)
+        })
+        images.AddRow(self.SelectImageRow().AsWidget())
+        const row = sinty.NewActionRow(i18n.Tr("Add Image…"), i18n.Tr("Choose a picture, then drag its place"))
+        row.SetIconName("insert-object-symbolic")
+        const add = row
+        const owner5 = self.Clone()
+        discard add.OnActivated(fn() void capture($owner5) {
+            const owner4 = owner5.Clone()
+            fibers.Start(fn() void capture($owner4) {
+                owner4.AddImage()
+            })
+        })
+        images.AddRow(add.AsWidget())
+        self.SetImageActions(self.base.AddGroup(i18n.Tr("Selected Image"), .None))
+        self.ImageActions().Root.SetVisible(false)
+        const row2 = sinty.NewActionRow(i18n.Tr("Move or Resize"), i18n.Tr("Drag the new position on the page"))
+        row2.SetIconName("view-fullscreen-symbolic")
+        const move = row2
+        const owner6 = self.Clone()
+        discard move.OnActivated(fn() void capture($owner6) {
+            owner6.SetMode(Mode.Image)
+            owner6.base.Ctx().View().SetTool(Tool.Area)
+            owner6.ConnectArea()
+            owner6.base.Ctx().Toast(i18n.Tr("Drag the new position of the image"))
+        })
+        self.ImageActions().AddRow(move.AsWidget())
+        const row3 = sinty.NewActionRow(i18n.Tr("Replace…"), "")
+        row3.SetIconName("document-open-symbolic")
+        const replaceValue = row3
+        const owner8 = self.Clone()
+        discard replaceValue.OnActivated(fn() void capture($owner8) {
+            const owner7 = owner8.Clone()
+            fibers.Start(fn() void capture($owner7) {
+                owner7.ReplaceImage()
+            })
+        })
+        self.ImageActions().AddRow(replaceValue.AsWidget())
+        const row4 = sinty.NewActionRow(i18n.Tr("Delete Image"), "")
+        row4.SetIconName("user-trash-symbolic")
+        const remove = row4
+        const owner10 = self.Clone()
+        discard remove.OnActivated(fn() void capture($owner10) {
+            const info = owner10.SelectedImage()
+            const page = owner10.SelectedImagePage()
+            if info.IsNull() return
+            const owner9 = owner10.Clone()
+            const info2 = info.Clone()
+            discard owner10.base.Ctx().Run(i18n.Tr("Image deleted"), NewEngineOp(fn(e pdfengine.Document) void capture(page, $owner9, $info2) {
+                discard pdfengine.EditorDeleteImage(e, page, owner9.FindImage(e, page, info2))
+            }), pdfengine.NoSaveOptions())
+            owner10.ClearImage()
+        })
+        self.ImageActions().AddRow(remove.AsWidget())
+    }
+
+    fn FindImage(self, e pdfengine.Document, page i32, old pdfengine.ImageInfo) pdfengine.ImageInfo {
+        for i in pdfengine.ImagesList(e, page).Items() {
+            if numeric.Abs(i.Item().Box().X1 - old.Item().Box().X1) < 0.5 && numeric.Abs(i.Item().Box().Y1 - old.Item().Box().Y1) < 0.5 return i
+        }
+        return old.Clone()
+    }
+
+    fn ApplyMode(self, m Mode) void {
+        self.SetMode(m)
+        self.DisconnectAll()
+        self.base.Ctx().View().ClearOverlays()
+        if m == Mode.None {
+            self.base.Ctx().View().SetTool(Tool.Select)
+            return
+        }
+        self.base.Ctx().View().SetTool(Tool.Point)
+        self.base.SetActiveMode(.Some(self.EditTextRow() if m == Mode.Text else self.AddTextRow() if m == Mode.AddText else self.SelectImageRow()))
+        self.base.Ctx().View().SetPickCursor("text" if m == Mode.AddText else "pointer")
+        const owner = self.Clone()
+        self.SetPointHandler(self.base.Ctx().View().OnPointPicked(fn(value1 i32, value2 f64, value3 f64, value4 sit.WidgetRef) void capture($owner) { discard owner.OnPoint(value1, value2, value3, value4) }))
+        if m == Mode.Text {
+            self.ShowBlocks()
+        }
+    }
+
+    fn ShowBlocks(self) void {
+        const e = self.base.Ctx().Engine()
+        if e.IsNull() return
+        const p = self.base.Ctx().CurrentPage()
+        for b in pdfengine.EditorBlocks(e, p).Items() {
+            if b.InForm() continue
+            self.base.Ctx().View().AddOverlay(p, PageMapToView(e, p, b.Box()), "#3584e4", false, "")
+        }
+    }
+
+    fn DisconnectAll(self) void {
+        if self.PointHandler() != 0 {
+            self.base.Ctx().View().DisconnectHandler(self.PointHandler())
+        }
+        if self.AreaHandler() != 0 {
+            self.base.Ctx().View().DisconnectHandler(self.AreaHandler())
+        }
+        self.SetAreaHandler(0)
+        self.SetPointHandler(self.AreaHandler())
+    }
+
+    fn ConnectArea(self) void {
+        if self.AreaHandler() != 0 {
+            self.base.Ctx().View().DisconnectHandler(self.AreaHandler())
+        }
+        const owner = self.Clone()
+        self.SetAreaHandler(self.base.Ctx().View().OnAreaPicked(fn(value1 i32, value2 poppler.Rectangle, value3 sit.WidgetRef) void capture($owner) { discard owner.OnArea(value1, value2, value3) }))
+    }
+
+    fn OnPoint(self, page i32, x f64, y f64, widget sit.WidgetRef) void {
+        const e = self.base.Ctx().Engine()
+        if e.IsNull() return
+        const px = values.NewRealVar(0.0)
+        const py = values.NewRealVar(0.0)
+        var result f64 = 0.0
+        var result2 f64 = 0.0
+        PageMapPointToPdf(e, page, x, y, &result, &result2)
+        px.Set(result)
+        py.Set(result2)
+        const subject = self.Mode()
+        match subject {
+            Text: {
+                for b in pdfengine.EditorBlocks(e, page).Items() {
+                    const grow = pdfengine.RectOf(b.Box().X1 - 2.0, b.Box().Y1 - 2.0, b.Box().X2 + 2.0, b.Box().Y2 + 2.0)
+                    if !grow.ContainsPoint(px.Get(), py.Get()) continue
+                    if b.InForm() {
+                        self.base.Ctx().Toast(i18n.Tr("This text is inside a reusable graphic and cannot be edited here"))
+                        return
+                    }
+                    self.EditBlock(page, b, widget, PageMapToView(e, page, b.Box()))
+                    return
+                }
+                self.base.Ctx().Toast(i18n.Tr("No text here"))
+            }
+            AddText: {
+                const prompt = NewTextPrompt(i18n.Tr("New Text"), "", i18n.Tr("Add"))
+                const family = cells.Strip(self.FamilyRow().Entry.GetText()) if cells.Strip(self.FamilyRow().Entry.GetText()) != "" else "Sans"
+                const size = self.SizeRow().Spin.GetValue()
+                const owner = self.Clone()
+                const px3 = px.Clone()
+                const py3 = py.Clone()
+                const family3 = strings.Copy(family)
+                discard prompt.OnSubmitted(fn(text String) void capture($owner, page, $px3, $py3, size, $family3) {
+                    const r = values.NewVar<pdfengine.EditResult>(pdfengine.NoEditResult(), fn(value pdfengine.EditResult) pdfengine.EditResult { value.Clone() })
+                    const color = pdfengine.AnnotationsRgb(owner.base.Ctx().App().Settings().GetString("text-color"))
+                    const r2 = r.Clone()
+                    const px2 = px3.Clone()
+                    const py2 = py3.Clone()
+                    const text2 = strings.Copy(text)
+                    const family2 = strings.Copy(family3)
+                    const color2 = color.Clone()
+                    discard owner.base.Ctx().Run(i18n.Tr("Text added"), NewEngineOp(fn(en pdfengine.Document) void capture($r2, page, $px2, $py2, size, $text2, $family2, $color2) {
+                        r2.Set(pdfengine.EditorAddText(en, page, px2.Get(), py2.Get() - size, text2, family2, size, color2, 0.0))
+                    }), pdfengine.NoSaveOptions())
+                    if !r.Get().IsNull() && r.Get().FontFamily() != "" {
+                        owner.base.Ctx().Toast(i18n.Fill1(i18n.Tr("Font used: %s"), r.Get().FontFamily()))
+                    }
+                })
+                self.base.Ctx().Window().ShowPopoverAt(prompt.base(), widget, GeometryRect(x, y, x + 1.0, y + 1.0))
+            }
+            Image: {
+                self.ClearImage()
+                for info in pdfengine.ImagesList(e, page).Items() {
+                    if info.Item().Box().ContainsPoint(px.Get(), py.Get()) {
+                        self.SetSelectedImage(info.Clone())
+                        self.SetSelectedImagePage(page)
+                        self.base.Ctx().View().AddOverlay(page, PageMapToView(e, page, info.Item().Box()), "#e66100", false, i18n.Tr("Image"))
+                        self.ImageActions().Root.SetVisible(true)
+                        self.ImageActions().SetDescription(i18n.Fill3(i18n.Tr("%d by %d pixels, %d dpi"), format.I32(info.PixelWidth()), format.I32(info.PixelHeight()), format.I32(values.IntOfF64(numeric.Min(info.DpiX(), info.DpiY())))))
+                        return
+                    }
+                }
+                self.base.Ctx().Toast(i18n.Tr("No image here"))
+            }
+            _: {
+            }
+        }
+    }
+
+    fn ClearImage(self) void {
+        self.SetSelectedImage(pdfengine.NoImageInfo())
+        self.SetSelectedImagePage(-1)
+        self.ImageActions().Root.SetVisible(false)
+        self.base.Ctx().View().ClearOverlays()
+    }
+
+    fn OnArea(self, page i32, area poppler.Rectangle, widget sit.WidgetRef) void {
+        if !self.PendingImage().IsNone() {
+            const path = self.PendingImage()
+            self.SetPendingImage(.None)
+            self.base.Ctx().View().SetTool(Tool.Select)
+            self.DisconnectAll()
+            const path2 = cells.CopyOption(path)
+            discard self.base.Ctx().Run(i18n.Tr("Image added"), NewEngineOp(fn(e pdfengine.Document) void capture($path2, page, area) {
+                var w = 0
+                var h = 0
+                const got = pdfengine.ImagesFromFile(e, cells.OrEmpty(path2), &w, &h) else fault { panic(fault.Message) }
+                const img = got.Clone()
+                const r = PageMapToPdf(e, page, area)
+                const s = numeric.Min(r.Width() / numeric.Max(1.0, f64.From(w)), r.Height() / numeric.Max(1.0, f64.From(h)))
+                const dw = f64.From(w) * s
+                const dh = f64.From(h) * s
+                discard pdfengine.EditorAddImage(e, page, img, pdfengine.RectOf(r.X1, r.Y2 - dh, r.X1 + dw, r.Y2))
+            }), pdfengine.NoSaveOptions())
+            return
+        }
+        const info = self.SelectedImage()
+        const srcPage = self.SelectedImagePage()
+        if info.IsNull() || srcPage != page return
+        const owner = self.Clone()
+        const info2 = info.Clone()
+        discard self.base.Ctx().Run(i18n.Tr("Image moved"), NewEngineOp(fn(e pdfengine.Document) void capture(page, area, $owner, $info2) {
+            const r = PageMapToPdf(e, page, area)
+            discard pdfengine.EditorMoveImage(e, page, owner.FindImage(e, page, info2), r)
+        }), pdfengine.NoSaveOptions())
+        self.ClearImage()
+        self.ApplyMode(Mode.Image)
+    }
+
+    fn EditBlock(self, page i32, block pdfengine.TextBlock, widget sit.WidgetRef, viewArea poppler.Rectangle) void {
+        const pop = sit.NewPopover()
+        const box = sit.NewBox(sit.Orientation.Vertical, 8)
+        box.SetMarginTop(10)
+        box.SetMarginBottom(10)
+        box.SetMarginStart(10)
+        box.SetMarginEnd(10)
+        const tv = sit.NewTextView()
+        tv.SetWrapMode(sit.WrapMode.WordChar)
+        tv.GetBuffer().SetText(values.Replaced(block.Text(), "\n", " "), -1)
+        tv.SetSizeRequest(320, 110)
+        const sw = sit.NewScrolledWindow()
+        sw.SetChild(tv)
+        sw.SetMinContentHeight(110)
+        box.Append(sw)
+        const row = sit.NewBox(sit.Orientation.Horizontal, 8)
+        const size = sit.NewSpinButtonWithRange(4.0, 144.0, 0.5)
+        size.SetValue(numeric.Round(block.Size() * 2.0) / 2.0)
+        size.SetTooltipText(i18n.Tr("Size"))
+        row.Append(sit.NewLabel(i18n.Tr("Size")))
+        row.Append(size)
+        const font = sit.NewEntry()
+        font.SetPlaceholderText(i18n.Tr("Keep font"))
+        font.SetHexpand(true)
+        row.Append(font)
+        box.Append(row)
+        const buttons = sit.NewBox(sit.Orientation.Horizontal, 8)
+        buttons.SetHalign(sit.Align.End)
+        const delete = sit.NewButtonWithLabel(i18n.Tr("Delete"))
+        delete.AddCssClass("destructive-action")
+        const apply = sit.NewButtonWithLabel(i18n.Tr("Apply"))
+        apply.AddCssClass("suggested-action")
+        buttons.Append(delete)
+        buttons.Append(apply)
+        box.Append(buttons)
+        pop.SetChild(box)
+        const owner = self.Clone()
+        const block3 = block.Clone()
+        discard delete.OnClicked(fn() void capture(pop, $owner, page, $block3) {
+            pop.Popdown()
+            const block2 = block3.Clone()
+            discard owner.base.Ctx().Run(i18n.Tr("Text deleted"), NewEngineOp(fn(e pdfengine.Document) void capture(page, $block2) {
+                pdfengine.EditorDeleteBlock(e, page, block2)
+            }), pdfengine.NoSaveOptions())
+        })
+        const block5 = block.Clone()
+        const owner2 = self.Clone()
+        discard apply.OnClicked(fn() void capture(pop, tv, font, size, $block5, $owner2, page) {
+            pop.Popdown()
+            const text = sit.TextBufferText(tv.GetBuffer())
+            const family Option<String> = .Some(cells.Strip(font.GetText())) if cells.Strip(font.GetText()) != "" else .None
+            const sz = size.GetValue() if numeric.Abs(size.GetValue() - block5.Size()) > 0.2 else 0.0
+            const r = values.NewVar<pdfengine.EditResult>(pdfengine.NoEditResult(), fn(value pdfengine.EditResult) pdfengine.EditResult { value.Clone() })
+            const r2 = r.Clone()
+            const block4 = block5.Clone()
+            const text2 = strings.Copy(text)
+            const family2 = cells.CopyOption(family)
+            discard owner2.base.Ctx().Run(i18n.Tr("Text updated"), NewEngineOp(fn(e pdfengine.Document) void capture($r2, page, $block4, $text2, $family2, sz) {
+                r2.Set(pdfengine.EditorReplaceBlock(e, page, block4, text2, family2, sz))
+                if r2.Get().Message() != "" {
+                    return .Err(values.NewFault("GLib.IOError.FAILED", r2.Get().Message()))
+                }
+            }), pdfengine.NoSaveOptions())
+            if !r.Get().IsNull() && r.Get().Substituted() && family.IsNone() {
+                owner2.base.Ctx().Toast(i18n.Fill1(i18n.Tr("The original font lacked some characters, so %s was used."), r.Get().FontFamily()))
+            }
+            if owner2.Mode() == Mode.Text {
+                owner2.ShowBlocks()
+            }
+        })
+        self.base.Ctx().Window().ShowPopoverAt(pop, widget, viewArea)
+    }
+
+    fn AddImage(self) void {
+        const file = self.base.Ctx().ChooseOpen(i18n.Tr("Add Image"), .Some("image/*"), .None)
+        if file.IsNull() return
+        self.SetPendingImage(file.GetPath())
+        self.DisconnectAll()
+        self.base.Ctx().View().SetTool(Tool.Area)
+        self.ConnectArea()
+        self.base.Ctx().Toast(i18n.Tr("Drag on the page where the image goes"))
+    }
+
+    fn ReplaceImage(self) void {
+        const info = self.SelectedImage()
+        const page = self.SelectedImagePage()
+        if info.IsNull() return
+        const file = self.base.Ctx().ChooseOpen(i18n.Tr("Replace Image"), .Some("image/*"), .None)
+        if file.IsNull() return
+        const file2 = file.Clone()
+        const owner = self.Clone()
+        const info2 = info.Clone()
+        discard self.base.Ctx().Run(i18n.Tr("Image replaced"), NewEngineOp(fn(e pdfengine.Document) void capture($file2, page, $owner, $info2) {
+            var w = 0
+            var h = 0
+            const got = pdfengine.ImagesFromFile(e, cells.OrEmpty(file2.GetPath()), &w, &h) else fault { panic(fault.Message) }
+            const img = got.Clone()
+            discard pdfengine.EditorReplaceImage(e, page, owner.FindImage(e, page, info2), img)
+        }), pdfengine.NoSaveOptions())
+        self.ClearImage()
+    }
+
+    fn Leave(self) void {
+        self.DisconnectAll()
+        self.SetMode(Mode.None)
+        self.SetPendingImage(.None)
+        self.base.Ctx().View().ClearOverlays()
+        if self.base.Ctx().View().Tool() == Tool.Point || self.base.Ctx().View().Tool() == Tool.Area {
+            self.base.Ctx().View().SetTool(Tool.Select)
+        }
+    }
+
+    fn DocumentChanged(self) void {
+        if self.Mode() == Mode.Text {
+            self.base.Ctx().View().ClearOverlays()
+            self.ShowBlocks()
+        }
+    }
+}
+
+fn NoEditPage() EditPage { EditPage { base = NoToolPage() cell = cells.NullCell<editPageData>() } }
+
+fn editPageFields() editPageData {
+
+    editPageData {
+        mode = Mode.None
+        pointHandler = 0
+        areaHandler = 0
+        selectedImage = pdfengine.NoImageInfo()
+        selectedImagePage = -1
+        imageActions = .None
+        editTextRow = .None
+        addTextRow = .None
+        selectImageRow = .None
+        familyRow = .None
+        sizeRow = .None
+        pendingImage = .None
+    }
+}
+
+fn freshEditPage() EditPage {
+    const cell0 = cells.NewCell(editPageFields())
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    EditPage { base = ToolPage { native = .Some(base) cell = cells.NewCell(toolPageFields()) sort = .EditPage(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewEditPage() EditPage {
+    const made = freshEditPage()
+    const title = i18n.Tr("Edit PDF")
+    const icon = "document-edit-symbolic"
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(18)
+    made.base.SetTitle(strings.Copy(title))
+    made.base.SetIcon(strings.Copy(icon))
+    made.base.base().SetMarginTop(6)
+    made.base.base().SetMarginBottom(24)
+    made.base.base().SetMarginStart(14)
+    made.base.base().SetMarginEnd(14)
+    made.base.SetFooter(sit.NewBox(sit.Orientation.Horizontal, 8))
+    made.base.Footer().SetHalign(sit.Align.End)
+    made
+}

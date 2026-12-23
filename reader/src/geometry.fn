@@ -1,0 +1,210 @@
+package reader
+
+import sinty.cells
+import sinty.numeric
+import sinty.poppler
+import sinty.values
+import std.text as strings
+
+struct geometryData {
+    made bool
+}
+
+struct Geometry implements cells.Handle<Geometry> {
+    cell cells.Cell<geometryData>
+
+    fn Clone(self) Geometry { Geometry { cell = self.cell.Clone() } }
+
+    fn Same(self, other Geometry) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoGeometry() Geometry { Geometry { cell = cells.NullCell<geometryData>() } }
+
+fn geometryFields() geometryData {
+
+    geometryData {
+        made = true
+    }
+}
+
+fn freshGeometry() Geometry {
+
+    Geometry { cell = cells.NewCell(geometryFields()) }
+}
+
+fn NewGeometry() Geometry {
+    const made = freshGeometry()
+    made
+}
+
+fn GeometryRect(x1 f64, y1 f64, x2 f64, y2 f64) poppler.Rectangle {
+    var r = poppler.NoRectangle()
+    r.X1 = numeric.Min(x1, x2)
+    r.Y1 = numeric.Min(y1, y2)
+    r.X2 = numeric.Max(x1, x2)
+    r.Y2 = numeric.Max(y1, y2)
+    return r
+}
+
+fn GeometryToPdf(viewValue poppler.Rectangle, pageHeight f64) poppler.Rectangle {
+    return GeometryRect(viewValue.X1, pageHeight - viewValue.Y2, viewValue.X2, pageHeight - viewValue.Y1)
+}
+
+fn GeometryToView(pdf poppler.Rectangle, pageHeight f64) poppler.Rectangle {
+    return GeometryRect(pdf.X1, pageHeight - pdf.Y2, pdf.X2, pageHeight - pdf.Y1)
+}
+
+fn GeometryContains(r poppler.Rectangle, x f64, y f64) bool {
+    return x >= r.X1 && x <= r.X2 && y >= r.Y1 && y <= r.Y2
+}
+
+fn GeometryUnrotate(rotation i32, width f64, height f64, &x f64, &y f64) void {
+    var t = 0.0
+    if rotation == 90 {
+        t = (x * 1.0)
+        x = height - y
+        y = t
+    }
+    if rotation == 180 {
+        x = width - x
+        y = height - y
+    }
+    if rotation == 270 {
+        t = (x * 1.0)
+        x = (y * 1.0)
+        y = width - t
+    }
+}
+
+fn GeometryPoint(x f64, y f64) poppler.Point {
+    var p = poppler.Point { X = 0.0 Y = 0.0 }
+    p.X = x
+    p.Y = y
+    return p
+}
+
+fn GeometryQuadFor(glyphs cells.List<poppler.Rectangle>, first i32, last i32, pageHeight f64) poppler.Quadrilateral {
+    var bounds = glyphs.At(first)
+    for i in range(first + 1, last + 1, 1) {
+        bounds.X1 = numeric.Min(bounds.X1, glyphs.At(i).X1)
+        bounds.Y1 = numeric.Min(bounds.Y1, glyphs.At(i).Y1)
+        bounds.X2 = numeric.Max(bounds.X2, glyphs.At(i).X2)
+        bounds.Y2 = numeric.Max(bounds.Y2, glyphs.At(i).Y2)
+    }
+    const left = bounds.X1
+    const right = bounds.X2
+    const bottom = pageHeight - bounds.Y2
+    const top = pageHeight - bounds.Y1
+    const dx = glyphs.At(last).X1 + glyphs.At(last).X2 - (glyphs.At(first).X1 + glyphs.At(first).X2)
+    const dy = glyphs.At(last).Y1 + glyphs.At(last).Y2 - (glyphs.At(first).Y1 + glyphs.At(first).Y2)
+    var q = poppler.NoQuadrilateral()
+    if numeric.Abs(dx) >= numeric.Abs(dy) && dx >= 0.0 {
+        q.P1 = GeometryPoint(left, top)
+        q.P2 = GeometryPoint(right, top)
+        q.P3 = GeometryPoint(left, bottom)
+        q.P4 = GeometryPoint(right, bottom)
+    } else {
+        if numeric.Abs(dx) >= numeric.Abs(dy) {
+            q.P1 = GeometryPoint(right, bottom)
+            q.P2 = GeometryPoint(left, bottom)
+            q.P3 = GeometryPoint(right, top)
+            q.P4 = GeometryPoint(left, top)
+        } else {
+            if dy > 0.0 {
+                q.P1 = GeometryPoint(right, top)
+                q.P2 = GeometryPoint(right, bottom)
+                q.P3 = GeometryPoint(left, top)
+                q.P4 = GeometryPoint(left, bottom)
+            } else {
+                q.P1 = GeometryPoint(left, bottom)
+                q.P2 = GeometryPoint(left, top)
+                q.P3 = GeometryPoint(right, bottom)
+                q.P4 = GeometryPoint(right, top)
+            }
+        }
+    }
+    return q
+}
+
+fn GeometryOverlaps(a1 f64, a2 f64, b1 f64, b2 f64) bool {
+    const overlap = numeric.Min(a2, b2) - numeric.Max(a1, b1)
+    const smallest = numeric.Min(a2 - a1, b2 - b1)
+    return false if smallest <= 0.0 else overlap >= smallest * 0.5
+}
+
+fn GeometryLineBreaks(glyphs cells.List<poppler.Rectangle>) cells.List<i32> {
+    const starts = cells.Ints()
+    if glyphs.Size() == 0 return starts
+    starts.Add(0)
+    var lineStart = 0
+    for i in range(1, glyphs.Size(), 1) {
+        const prev = glyphs.At(i - 1)
+        const cur = glyphs.At(i)
+        var dx = prev.X1 + prev.X2 - (glyphs.At(lineStart).X1 + glyphs.At(lineStart).X2)
+        var dy = prev.Y1 + prev.Y2 - (glyphs.At(lineStart).Y1 + glyphs.At(lineStart).Y2)
+        if dx == 0.0 && dy == 0.0 {
+            dx = cur.X1 + cur.X2 - (prev.X1 + prev.X2)
+            dy = cur.Y1 + cur.Y2 - (prev.Y1 + prev.Y2)
+        }
+        const horizontal = numeric.Abs(dx) >= numeric.Abs(dy)
+        const same = GeometryOverlaps(prev.Y1, prev.Y2, cur.Y1, cur.Y2) if horizontal else GeometryOverlaps(prev.X1, prev.X2, cur.X1, cur.X2)
+        if !same {
+            starts.Add(i)
+            lineStart = i
+        }
+    }
+    return starts
+}
+
+fn GeometryQuads(glyphs cells.List<poppler.Rectangle>, pageHeight f64, &bounds poppler.Rectangle, lineStarts cells.List<i32>) cells.List<poppler.Quadrilateral> {
+    const result = cells.NewList<poppler.Quadrilateral>(fn(value poppler.Quadrilateral) poppler.Quadrilateral { value }, fn(left poppler.Quadrilateral, right poppler.Quadrilateral) bool { false })
+    bounds = GeometryRect(0.0, 0.0, 0.0, 0.0)
+    if glyphs.Size() == 0 return result
+    const found = lineStarts.Clone()
+    const starts = found.Clone() if !found.IsNull() else GeometryLineBreaks(glyphs)
+    var first = true
+    for i in range(0, starts.Size(), 1) {
+        const a = starts.At(i)
+        const b = starts.At(i + 1) - 1 if i + 1 < starts.Size() else glyphs.Size() - 1
+        const q = GeometryQuadFor(glyphs, a, b, pageHeight)
+        result.Add(q)
+        const qx1 = numeric.Min(numeric.Min(q.P1.X, q.P2.X), numeric.Min(q.P3.X, q.P4.X))
+        const qx2 = numeric.Max(numeric.Max(q.P1.X, q.P2.X), numeric.Max(q.P3.X, q.P4.X))
+        const qy1 = numeric.Min(numeric.Min(q.P1.Y, q.P2.Y), numeric.Min(q.P3.Y, q.P4.Y))
+        const qy2 = numeric.Max(numeric.Max(q.P1.Y, q.P2.Y), numeric.Max(q.P3.Y, q.P4.Y))
+        if first {
+            bounds = GeometryRect(qx1, qy1, qx2, qy2)
+            first = false
+        } else {
+            bounds = GeometryRect(numeric.Min(bounds.X1, qx1), numeric.Min(bounds.Y1, qy1), numeric.Max(bounds.X2, qx2), numeric.Max(bounds.Y2, qy2))
+        }
+    }
+    return result
+}
+
+fn GeometryColor(hex String) poppler.Color {
+    var text = cells.Strip(hex)
+    if strings.StartsWith(text, "#") {
+        text = cells.Substring(text, 1, -1)
+    }
+    if cells.Length(text) == 3 {
+        text = values.ByteText(cells.ByteAt(text, 0)) + values.ByteText(cells.ByteAt(text, 0)) + values.ByteText(cells.ByteAt(text, 1)) + values.ByteText(cells.ByteAt(text, 1)) + values.ByteText(cells.ByteAt(text, 2)) + values.ByteText(cells.ByteAt(text, 2))
+    }
+    var valueValue u64 = 0
+    if cells.Length(text) != 6 || !values.TryUlongIn(text, 16, &valueValue) {
+        valueValue = 0xf5c211
+    }
+    var c = poppler.Color { Red = 0 Green = 0 Blue = 0 }
+    c.Red = values.UshortOfU64(values.MulU64((valueValue >> 16) & 0xff, 257))
+    c.Green = values.UshortOfU64(values.MulU64((valueValue >> 8) & 0xff, 257))
+    c.Blue = values.UshortOfU64(values.MulU64(valueValue & 0xff, 257))
+    return c
+}
+
+fn GeometryHex(c poppler.Color) String {
+    return "#" + values.Hex(values.UlongOfI32(c.Red >> 8), 2) + values.Hex(values.UlongOfI32(c.Green >> 8), 2) + values.Hex(values.UlongOfI32(c.Blue >> 8), 2)
+}

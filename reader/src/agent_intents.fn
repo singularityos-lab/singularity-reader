@@ -1,0 +1,274 @@
+package reader
+
+import sinty
+import sinty.cells
+import sinty.jsondoc
+import sinty.numeric
+import sinty.platform
+import sinty.poppler
+import sinty.values
+import sit
+import std.format
+
+fn ReaderIntentsNone() String { "{\"type\":\"object\",\"properties\":{}}" }
+
+fn ReaderIntentsModes() cells.List<String> { cells.TextsOf(["normal", "dim", "dark", "sepia", "night"]) }
+
+fn ReaderIntentsTextLimit() i32 { 40000 }
+
+fn ReaderIntentsText(args jsondoc.Object, key String) String {
+    return args.GetStringMember(key) if args.HasMember(key) else ""
+}
+
+fn ReaderIntentsWindow(app ReaderApp) Result<ReaderWindow, values.Fault> {
+    var w = app.ActiveWindow()
+    if w.IsNull() {
+        const all = app.Windows()
+        if all.Size() > 0 { w = all.At(0) }
+    }
+    if w.IsNull() || w.Document().IsNull() {
+        return .Err(values.NewFault("GLib.IOError.NOT_FOUND", "no document is open; use reader_open first"))
+    }
+    return .Ok(w)
+}
+
+fn ReaderIntentsDescribe(app ReaderApp, w ReaderWindow) jsondoc.Node {
+    const b = jsondoc.NewBuilder()
+    b.BeginObject()
+    const doc = w.Document()
+    b.SetMemberName("path")
+    b.AddStringValue(cells.Or(doc.File().GetPath(), doc.File().GetUri()))
+    b.SetMemberName("title")
+    b.AddStringValue(doc.Title())
+    b.SetMemberName("pages")
+    b.AddIntValue(i64.From(doc.NPages()))
+    b.SetMemberName("page")
+    b.AddIntValue(i64.From(w.DocumentView().CurrentPage() + 1))
+    b.SetMemberName("zoom_percent")
+    b.AddIntValue(i64.From(values.IntOfF64(numeric.Round(w.DocumentView().Zoom() * 100.0))))
+    b.SetMemberName("page_mode")
+    b.AddStringValue(app.Settings().GetString("page-mode"))
+    b.SetMemberName("modified")
+    b.AddBooleanValue(doc.Modified())
+    b.EndObject()
+    return b.GetRoot()
+}
+
+fn ReaderIntentsPageArg(args jsondoc.Object, key String, fallback i32) i32 {
+    return values.IntOfI64(args.GetIntMember(key)) if args.HasMember(key) else fallback
+}
+
+fn intentArguments(call sinty.AgentCall) jsondoc.Object {
+    const parsed = jsondoc.Parse(call.Arguments) else { return jsondoc.NewObject() }
+    const found = parsed.GetObject()
+    if found.IsNull() return jsondoc.NewObject()
+    found
+}
+
+fn answerNode(call sinty.AgentCall, node jsondoc.Node) void { sinty.ReplyIntent(call, jsondoc.ToString(node, false)) }
+
+fn answerFault(call sinty.AgentCall, fault values.Fault) void {
+    if fault.Matches("GLib.IOError.NOT_FOUND") {
+        sinty.FailIntent(call, .NotFound, fault.Message)
+        return
+    }
+    sinty.FailIntent(call, .InvalidArgument, fault.Message)
+}
+
+fn verifiedNode(ok bool, reason String) jsondoc.Node {
+    const b = jsondoc.NewBuilder()
+    b.BeginObject()
+    b.SetMemberName("verified")
+    b.AddBooleanValue(ok)
+    if reason != "" {
+        b.SetMemberName("reason")
+        b.AddStringValue(reason)
+    }
+    b.EndObject()
+    b.GetRoot()
+}
+
+fn answerDocuments(app ReaderApp, call sinty.AgentCall) void {
+    const all = jsondoc.NewArray()
+    for w in app.Windows().Items() { if !w.Document().IsNull() { all.AddElement(ReaderIntentsDescribe(app, w)) } }
+    answerNode(call, jsondoc.ArrayNode(all))
+}
+
+fn answerOpen(app ReaderApp, call sinty.AgentCall) void {
+    const path = ReaderIntentsText(intentArguments(call), "path")
+    const file = platform.FileForPath(path)
+    if !file.QueryExists() {
+        sinty.FailIntent(call, .NotFound, path + " does not exist")
+        return
+    }
+    app.OpenFile(file, NoReaderWindow(), .None)
+    for w in app.Windows().Items() {
+        if !w.Document().IsNull() && w.Document().File().Equal(file) {
+            const node = ReaderIntentsDescribe(app, w)
+            node.GetObject().SetBooleanMember("verified", true)
+            answerNode(call, node)
+            return
+        }
+    }
+    answerNode(call, verifiedNode(false, "the document did not open, it may be damaged or need a password"))
+}
+
+fn clampPage(value i32, low i32, high i32) i32 { numeric.MaxInt(low, numeric.MinInt(value, high)) }
+
+fn answerRead(app ReaderApp, call sinty.AgentCall) void {
+    const w = ReaderIntentsWindow(app) else fault {
+        answerFault(call, fault)
+        return
+    }
+    const args = intentArguments(call)
+    const doc = w.Document()
+    const from = clampPage(ReaderIntentsPageArg(args, "from", 1), 1, doc.NPages())
+    const to = clampPage(ReaderIntentsPageArg(args, "to", doc.NPages()), from, doc.NPages())
+    const all = jsondoc.NewArray()
+    var used = 0
+    var last = from - 1
+    var page = from
+    while page <= to && used < ReaderIntentsTextLimit() {
+        var content = doc.FlowingText(page - 1)
+        if used + cells.Length(content) > ReaderIntentsTextLimit() { content = cells.Substring(content, 0, ReaderIntentsTextLimit() - used) }
+        used += cells.Length(content)
+        const entry = jsondoc.NewObject()
+        entry.SetIntMember("page", i64.From(page))
+        entry.SetStringMember("text", content)
+        all.AddObjectElement(entry)
+        last = page
+        page += 1
+    }
+    const node = ReaderIntentsDescribe(app, w)
+    node.GetObject().SetArrayMember("text", all)
+    if last < to { node.GetObject().SetIntMember("continue_from", i64.From(last + 1)) }
+    answerNode(call, node)
+}
+
+fn answerFind(app ReaderApp, call sinty.AgentCall) void {
+    const w = ReaderIntentsWindow(app) else fault {
+        answerFault(call, fault)
+        return
+    }
+    const query = ReaderIntentsText(intentArguments(call), "text")
+    if query == "" {
+        sinty.FailIntent(call, .InvalidArgument, "text is empty")
+        return
+    }
+    const all = jsondoc.NewArray()
+    var total = 0
+    for index in range(0, w.Document().NPages(), 1) {
+        const count = w.Document().Page(index).FindTextWithOptions(query, poppler.FindMultiline()).Size()
+        if count == 0 continue
+        const entry = jsondoc.NewObject()
+        entry.SetIntMember("page", i64.From(index + 1))
+        entry.SetIntMember("count", i64.From(count))
+        all.AddObjectElement(entry)
+        total += count
+    }
+    const node = ReaderIntentsDescribe(app, w)
+    node.GetObject().SetIntMember("total", i64.From(total))
+    node.GetObject().SetArrayMember("matches", all)
+    answerNode(call, node)
+}
+
+fn answerGoTo(app ReaderApp, call sinty.AgentCall) void {
+    const w = ReaderIntentsWindow(app) else fault {
+        answerFault(call, fault)
+        return
+    }
+    const target = ReaderIntentsPageArg(intentArguments(call), "page", 1)
+    if target < 1 || target > w.Document().NPages() {
+        sinty.FailIntent(call, .InvalidArgument, "no page " + format.I32(target) + ", the document has " + format.I32(w.Document().NPages()))
+        return
+    }
+    w.DocumentView().GoTo(target - 1, -1.0)
+    const kept = sinty.KeepAgentCall(call)
+    const owner = app.Clone()
+    const shown = w.Clone()
+    discard sit.AddTimeout(sit.PriorityDefault(), 400, fn() bool capture($kept, $owner, $shown, target) {
+        const node = ReaderIntentsDescribe(owner, shown)
+        node.GetObject().SetBooleanMember("verified", shown.DocumentView().CurrentPage() == target - 1)
+        answerNode(kept, node)
+        false
+    })
+}
+
+fn answerZoom(app ReaderApp, call sinty.AgentCall) void {
+    const w = ReaderIntentsWindow(app) else fault {
+        answerFault(call, fault)
+        return
+    }
+    const args = intentArguments(call)
+    const shown = w.DocumentView()
+    const mode = ReaderIntentsText(args, "mode")
+    var want = -1.0
+    if mode == "fit-width" { shown.FitWidth() }
+    if mode == "fit-page" { shown.FitPage() }
+    if mode == "actual" { want = 1.0 }
+    if mode != "fit-width" && mode != "fit-page" && mode != "actual" {
+        if !args.HasMember("percent") {
+            sinty.FailIntent(call, .InvalidArgument, "give mode or percent")
+            return
+        }
+        want = f64.From(values.IntOfI64(args.GetIntMember("percent"))) / 100.0
+    }
+    if want >= 0.0 || (mode != "fit-width" && mode != "fit-page") { shown.ZoomTo(want) }
+    const node = ReaderIntentsDescribe(app, w)
+    node.GetObject().SetBooleanMember("verified", want < 0.0 || numeric.Abs(shown.Zoom() - want) < 0.02)
+    answerNode(call, node)
+}
+
+fn answerPageColors(app ReaderApp, call sinty.AgentCall) void {
+    const mode = ReaderIntentsText(intentArguments(call), "mode")
+    if mode != "" {
+        if !ReaderIntentsModes().Contains(mode) {
+            sinty.FailIntent(call, .InvalidArgument, "mode must be one of " + cells.Join(", ", ReaderIntentsModes()))
+            return
+        }
+        app.Settings().SetString("page-mode", mode)
+    }
+    const now = app.Settings().GetString("page-mode")
+    const b = jsondoc.NewBuilder()
+    b.BeginObject()
+    b.SetMemberName("page_mode")
+    b.AddStringValue(now)
+    if mode != "" {
+        b.SetMemberName("verified")
+        b.AddBooleanValue(now == mode)
+    }
+    b.EndObject()
+    answerNode(call, b.GetRoot())
+}
+
+/// Offers what the system agent can do with documents.
+fn ReaderIntentsInstall(app ReaderApp) void {
+    const host = app.Host()
+    const documents = app.Clone()
+    host.AddIntent("reader_documents", "List the open PDF documents with their path, title, page count, current page (from 1), zoom and page colors.", ReaderIntentsNone(),
+        .Read, fn(call sinty.AgentCall) void capture($documents) { answerDocuments(documents, call) })
+    const opening = app.Clone()
+    host.AddIntent("reader_open", "Open a PDF file in Reader.",
+        "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}",
+        .Read, fn(call sinty.AgentCall) void capture($opening) { answerOpen(opening, call) })
+    const reading = app.Clone()
+    host.AddIntent("reader_read", "Read the text of pages of the open document, from and to counted from 1. Long documents are cut, read them in ranges.",
+        "{\"type\":\"object\",\"properties\":{\"from\":{\"type\":\"integer\"},\"to\":{\"type\":\"integer\"}}}",
+        .Read, fn(call sinty.AgentCall) void capture($reading) { answerRead(reading, call) })
+    const finding = app.Clone()
+    host.AddIntent("reader_find", "Find text in the open document. Answers the pages that contain it and how many times.",
+        "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"]}",
+        .Read, fn(call sinty.AgentCall) void capture($finding) { answerFind(finding, call) })
+    const going = app.Clone()
+    host.AddIntent("reader_go_to", "Show a page of the open document, counted from 1. Answers the page read back from the view.",
+        "{\"type\":\"object\",\"properties\":{\"page\":{\"type\":\"integer\"}},\"required\":[\"page\"]}",
+        .Read, fn(call sinty.AgentCall) void capture($going) { answerGoTo(going, call) })
+    const zooming = app.Clone()
+    host.AddIntent("reader_zoom", "Zoom the open document: mode fit-width, fit-page or actual, or percent for a value such as 150.",
+        "{\"type\":\"object\",\"properties\":{\"mode\":{\"type\":\"string\",\"enum\":[\"fit-width\",\"fit-page\",\"actual\"]},\"percent\":{\"type\":\"integer\"}}}",
+        .Read, fn(call sinty.AgentCall) void capture($zooming) { answerZoom(zooming, call) })
+    const colors = app.Clone()
+    host.AddIntent("reader_page_colors", "Read or set how pages are tinted while reading: normal, dim (lower brightness), dark (dark page with light text, colors keep their hue), sepia or night (dark and warm). Without mode it only reads the current one.",
+        "{\"type\":\"object\",\"properties\":{\"mode\":{\"type\":\"string\",\"enum\":[\"normal\",\"dim\",\"dark\",\"sepia\",\"night\"]}}}",
+        .Undoable, fn(call sinty.AgentCall) void capture($colors) { answerPageColors(colors, call) })
+}

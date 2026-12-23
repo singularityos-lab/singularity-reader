@@ -1,0 +1,205 @@
+package reader
+
+import sinty.cells
+import sinty.drawing
+import sinty.pdfengine
+import sinty.platform
+import sinty.values
+import std.text as strings
+
+@threadlocal
+var dirKept String = ""
+
+fn Dir() String { dirKept.With(fn(value String) String { strings.Copy(value) }) }
+
+fn SetDir(fresh String) void {
+    dirKept.Edit(fn(&value String) void capture(fresh) { value = strings.Copy(fresh) })
+}
+
+fn Check(condition bool, what String) void {
+    if !condition {
+        values.PrintError("FAIL: " + what + "\n")
+        unported("tests_cert_encryption_test:8", "function GLib.Process.exit")
+    }
+    values.Print("ok " + what + "\n")
+}
+
+fn Run(cmd String) Result<bool, values.Fault> {
+    var status = 0
+    var output Option<String> = .None
+    var errors Option<String> = .None
+    unported("tests_cert_encryption_test:16", "function GLib.Process.spawn_command_line_sync")
+    if status != 0 {
+        return .Err(values.NewFault("GLib.IOError.FAILED", cmd + ": " + cells.OrEmpty(errors)))
+    }
+    .Ok(true)
+}
+
+fn MakeIdentity(name String) Result<bool, values.Fault> {
+    const b = values.JoinPath([Dir(), strings.Copy(name)])
+    const done = Run("openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj /CN=" + name + " -keyout " + b + ".key -out " + b + ".pem") else fault { return .Err(fault) }
+    discard done
+    const done2 = Run("openssl pkcs12 -export -inkey " + b + ".key -in " + b + ".pem -out " + b + ".p12 -passout pass:pw -certpbe AES-256-CBC -keypbe AES-256-CBC -macalg sha256") else fault { return .Err(fault) }
+    discard done2
+    .Ok(true)
+}
+
+fn Sample() String {
+    const path = values.JoinPath([Dir(), "doc.pdf"])
+    const surface = drawing.NewPdfPicture(path, 595.0, 842.0)
+    const cr = surface.Canvas()
+    unported("tests_cert_encryption_test:30", "call Cairo.Context.select_font_face on Cairo.Context")
+    cr.SetFontSize(16.0)
+    cr.MoveTo(60.0, 100.0)
+    cr.ShowText("Secret quarterly figures")
+    cr.ShowPage()
+    surface.Surface().Finish()
+    return path
+}
+
+fn Main(args cells.List<String>) i32 {
+    const got = platform.MakeTemporaryFolder("cert-enc-XXXXXX") else fault { panic(fault.Message) }
+    SetDir(strings.Copy(got))
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = MakeIdentity("alice") else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        const done2 = MakeIdentity("bob") else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done2
+        const got2 = pdfengine.DocumentOpenFile(Sample(), "") else fault {
+            failure = .Some(fault)
+            break
+        }
+        const doc = got2.Clone()
+        const got3 = CertEncryptionEncryptFor(doc, cells.TextsOf([values.JoinPath([Dir(), "alice.pem"])]), pdfengine.PermissionsPrint() | pdfengine.PermissionsCopy()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const bytes = got3.Clone()
+        const outPath = values.JoinPath([Dir(), "enc.pdf"])
+        const done3 = values.WriteFile(outPath, bytes) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done3
+        Check(CertEncryptionNeedsCertificate(bytes), "detects certificate encryption")
+        CertEncryptionRemoveUnlocker()
+        var refused = false
+        var failure2 Option<values.Fault> = .None
+        while true {
+            const got4 = pdfengine.DocumentOpenBytes(bytes, "") else fault {
+                failure2 = .Some(fault)
+                break
+            }
+            break
+        }
+        match failure2 {
+            Some(raised): {
+                if raised.Matches("Singularity.Pdf.PdfError") {
+                    const e = raised.Clone()
+                    refused = e.Matches("Singularity.Pdf.PdfError.PASSWORD")
+                } else {
+                    failure = .Some(raised.Clone())
+                    break
+                }
+            }
+            None: {}
+        }
+        Check(refused, "cannot open without a certificate")
+        CertEncryptionInstallUnlocker(values.JoinPath([Dir(), "bob.p12"]), "pw")
+        refused = false
+        var failure3 Option<values.Fault> = .None
+        while true {
+            const got4 = pdfengine.DocumentOpenBytes(bytes, "") else fault {
+                failure3 = .Some(fault)
+                break
+            }
+            break
+        }
+        match failure3 {
+            Some(raised): {
+                if raised.Matches("Singularity.Pdf.PdfError") {
+                    const e = raised.Clone()
+                    refused = e.Matches("Singularity.Pdf.PdfError.PASSWORD")
+                } else {
+                    failure = .Some(raised.Clone())
+                    break
+                }
+            }
+            None: {}
+        }
+        Check(refused, "an unrelated certificate cannot open it")
+        CertEncryptionInstallUnlocker(values.JoinPath([Dir(), "alice.p12"]), "pw")
+        const got4 = pdfengine.DocumentOpenBytes(bytes, "") else fault {
+            failure = .Some(fault)
+            break
+        }
+        const opened = got4.Clone()
+        const it = pdfengine.NewInterpreter(opened)
+        it.RunPage(0)
+        Check(strings.Contains(it.PageText(), "Secret quarterly figures"), "recipient reads the text")
+        const opts = pdfengine.NewSaveOptions()
+        opts.SetRemoveSecurity(true)
+        const got5 = opened.Save(opts) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const got6 = pdfengine.DocumentOpenBytes(got5, "") else fault {
+            failure = .Some(fault)
+            break
+        }
+        const plain = got6.Clone()
+        Check(plain.Security().IsNull() && plain.PageCount() == 1, "decrypted copy is plain")
+        const got7 = pdfengine.DocumentOpenBytes(bytes, "") else fault {
+            failure = .Some(fault)
+            break
+        }
+        const reopened = got7.Clone()
+        const encrypt = reopened.Resolve(reopened.Trailer().Get("Encrypt"))
+        const recipients = reopened.Lookup(reopened.Lookup(reopened.Lookup(encrypt, "CF"), "DefaultCryptFilter"), "Recipients")
+        const envPath = values.JoinPath([Dir(), "env.der"])
+        const done4 = values.WriteFile(envPath, recipients.At(0).Bytes()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done4
+        const outContent = values.JoinPath([Dir(), "content.bin"])
+        const done5 = Run("openssl cms -decrypt -inform DER -in " + envPath + " -recip " + Dir() + "/alice.pem -inkey " + Dir() + "/alice.key -out " + outContent) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done5
+        const key = unported("tests_cert_encryption_test:81", "function Singularity.Apps.Reader.SigningNative.SignKey.pkcs12")
+        const content = unported("tests_cert_encryption_test:82", "function Singularity.Apps.Reader.SigningNative.envelope_decrypt").Copy()
+        var oracle = values.NoOctets()
+        const got8 = values.ReadFile(outContent) else fault {
+            failure = .Some(fault)
+            break
+        }
+        oracle = got8.Clone()
+        var same = oracle.Size() == 24 && content.Size() == 24
+        var i = 0
+        while same && i < 24 {
+            if i32.From(oracle.At(i)) != i32.From(content.At(i)) {
+                same = false
+            }
+            i += 1
+        }
+        Check(same, "openssl cms decrypts the same 24 bytes")
+        break
+    }
+    match failure {
+        Some(e): {
+            values.PrintError("FAIL: " + e.Message + "\n")
+            return 1
+        }
+        None: {}
+    }
+    return 0
+}

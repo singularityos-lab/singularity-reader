@@ -1,0 +1,981 @@
+package reader
+
+import sinty
+import sinty.cells
+import sinty.fibers
+import sinty.i18n
+import sinty.numeric
+import sinty.pdfengine
+import sinty.platform
+import sinty.poppler
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct fillFormPageData {
+    fieldsBox Option<sit.Box>
+    layoutKey String
+    currentValues cells.Map<String, String>
+    rows cells.Map<String, formRow>
+}
+
+struct FillFormPage implements cells.Handle<FillFormPage> {
+    base ToolPage
+    cell cells.Cell<fillFormPageData>
+
+    fn Clone(self) FillFormPage { FillFormPage { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other FillFormPage) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn FieldsBox(self) sit.Box { cells.Read(self.cell, fn(data fillFormPageData) sit.Box { values.Must(data.fieldsBox) }) }
+
+    fn SetFieldsBox(self, value sit.Box) void { self.cell.Edit(fn(&data fillFormPageData) void capture(value) { data.fieldsBox = .Some(value) }) }
+
+    fn LayoutKey(self) String { cells.Read(self.cell, fn(data fillFormPageData) String { strings.Copy(data.layoutKey) }) }
+
+    fn SetLayoutKey(self, value String) void { self.cell.Edit(fn(&data fillFormPageData) void capture(value) { data.layoutKey = strings.Copy(value) }) }
+
+    fn CurrentValues(self) cells.Map<String, String> { cells.Read(self.cell, fn(data fillFormPageData) cells.Map<String, String> { data.currentValues.Clone() }) }
+
+    fn SetCurrentValues(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data fillFormPageData) void capture(value) { data.currentValues = value.Clone() }) }
+
+    fn Rows(self) cells.Map<String, formRow> { cells.Read(self.cell, fn(data fillFormPageData) cells.Map<String, formRow> { data.rows.Clone() }) }
+
+    fn SetRows(self, value cells.Map<String, formRow>) void { self.cell.Edit(fn(&data fillFormPageData) void capture(value) { data.rows = value.Clone() }) }
+
+    fn Build(self) void {
+        self.SetFieldsBox(sit.NewBox(sit.Orientation.Vertical, 18))
+        self.base.base().Append(self.FieldsBox())
+        const data = self.base.AddGroup(i18n.Tr("Form Data"), .None)
+        const row = sinty.NewActionRow(i18n.Tr("Reset All Fields"), "")
+        row.SetIconName("edit-clear-all-symbolic")
+        const reset = row
+        const owner = self.Clone()
+        discard reset.OnActivated(fn() void capture($owner) {
+            discard owner.base.Ctx().Run(i18n.Tr("Form reset"), NewEngineOp(fn(e pdfengine.Document) void {
+                for f in pdfengine.FormsList(e).Items() {
+                    pdfengine.FormsSetValue(e, f, f.DefaultValue())
+                }
+            }), pdfengine.NoSaveOptions())
+        })
+        data.AddRow(reset.AsWidget())
+        const row2 = sinty.NewActionRow(i18n.Tr("Export Data as XFDF…"), "")
+        row2.SetIconName("document-send-symbolic")
+        const exportXfdf = row2
+        const owner3 = self.Clone()
+        discard exportXfdf.OnActivated(fn() void capture($owner3) {
+            const owner2 = owner3.Clone()
+            fibers.Start(fn() void capture($owner2) {
+                owner2.ExportData("xfdf")
+            })
+        })
+        data.AddRow(exportXfdf.AsWidget())
+        const row3 = sinty.NewActionRow(i18n.Tr("Export Data as FDF…"), "")
+        row3.SetIconName("document-send-symbolic")
+        const exportFdf = row3
+        const owner5 = self.Clone()
+        discard exportFdf.OnActivated(fn() void capture($owner5) {
+            const owner4 = owner5.Clone()
+            fibers.Start(fn() void capture($owner4) {
+                owner4.ExportData("fdf")
+            })
+        })
+        data.AddRow(exportFdf.AsWidget())
+        const row4 = sinty.NewActionRow(i18n.Tr("Export Data as CSV…"), "")
+        row4.SetIconName("x-office-spreadsheet-symbolic")
+        const exportCsv = row4
+        const owner7 = self.Clone()
+        discard exportCsv.OnActivated(fn() void capture($owner7) {
+            const owner6 = owner7.Clone()
+            fibers.Start(fn() void capture($owner6) {
+                owner6.ExportData("csv")
+            })
+        })
+        data.AddRow(exportCsv.AsWidget())
+        const row5 = sinty.NewActionRow(i18n.Tr("Import Data…"), "")
+        row5.SetIconName("document-open-symbolic")
+        const importValue = row5
+        const owner9 = self.Clone()
+        discard importValue.OnActivated(fn() void capture($owner9) {
+            const owner8 = owner9.Clone()
+            fibers.Start(fn() void capture($owner8) {
+                owner8.ImportData()
+            })
+        })
+        data.AddRow(importValue.AsWidget())
+        const sign = self.base.AddGroup(i18n.Tr("Signature"), .None)
+        const row6 = sinty.NewActionRow(i18n.Tr("Place a Hand-Drawn Signature"), i18n.Tr("Draw or import, then click on the page"))
+        row6.SetIconName("reader-signature-symbolic")
+        const draw = row6
+        const owner10 = self.Clone()
+        discard draw.OnActivated(fn() void capture($owner10) {
+            discard owner10.base.Ctx().Window().base().Window.ActivateActionVariant("win.sign", .None)
+        })
+        sign.AddRow(draw.AsWidget())
+        const row7 = sinty.NewActionRow(i18n.Tr("Flatten Signatures and Form"), i18n.Tr("Turn stamps and fields into page content"))
+        row7.SetIconName("image-x-generic-symbolic")
+        const flatten = row7
+        const owner11 = self.Clone()
+        discard flatten.OnActivated(fn() void capture($owner11) {
+            discard owner11.base.Ctx().Run(i18n.Tr("Flattened"), NewEngineOp(fn(e pdfengine.Document) void {
+                pdfengine.FormsFlatten(e)
+                FillFormPageFlattenStamps(e)
+            }), pdfengine.NoSaveOptions())
+        })
+        sign.AddRow(flatten.AsWidget())
+    }
+
+    fn Enter(self) void {
+        self.Refresh()
+    }
+
+    fn DocumentChanged(self) void {
+        self.Refresh()
+    }
+
+    fn UpdateInPlace(self, fields cells.List<pdfengine.FieldInfo>) bool {
+        const key = cells.NewWriter()
+        for f in fields.Items() {
+            key.Append(f.Name() + ":" + format.I32(f.Type().Value()) + ";")
+        }
+        if key.Text() != self.LayoutKey() || self.LayoutKey() == "" {
+            self.SetLayoutKey(key.Text())
+            return false
+        }
+        for f2 in fields.Items() {
+            self.CurrentValues().Set(f2.Name(), f2.Value())
+            if !self.Rows().Has(f2.Name()) continue
+            refreshRow(self.Rows().Get(f2.Name()), f2)
+        }
+        return true
+    }
+
+    fn Refresh(self) void {
+        if self.FieldsBox().IsNull() return
+        const e = self.base.Ctx().Engine()
+        if e.IsNull() return
+        const listed = pdfengine.FormsList(e)
+        if !pdfengine.FormsHasXfa(e) && self.UpdateInPlace(listed) return
+        for f in listed.Items() {
+            self.CurrentValues().Set(f.Name(), f.Value())
+        }
+        self.Rows().Clear()
+        var child Option<sit.WidgetRef> = .None
+        while true {
+            child = self.FieldsBox().GetFirstChild()
+            if !(!child.IsNone()) break
+            self.FieldsBox().Remove(values.Must(child))
+        }
+        if pdfengine.FormsHasXfa(e) {
+            const valuesValue = pdfengine.FormsXfaValues(e)
+            const g = sinty.NewDescribedPreferencesGroup(i18n.Tr("XFA"), i18n.Fill1(i18n.Tr("This form also contains XFA data (%d values). Its static form fields are shown below; dynamic XFA layouts are not supported."), format.I32(valuesValue.Size())))
+            if valuesValue.Size() > 0 {
+                const row = sinty.NewActionRow(i18n.Tr("Copy XFA Values into the Fields"), "")
+                row.SetIconName("edit-paste-symbolic")
+                const xfa = row
+                const owner = self.Clone()
+                discard xfa.OnActivated(fn() void capture($owner) {
+                    discard owner.base.Ctx().Run(i18n.Tr("XFA values applied"), NewEngineOp(fn(en pdfengine.Document) void {
+                        discard pdfengine.FormsApplyXfaToAcroform(en)
+                    }), pdfengine.NoSaveOptions())
+                })
+                g.AddRow(xfa.AsWidget())
+            }
+            self.FieldsBox().Append(g.AsWidget())
+        }
+        const fields = pdfengine.FormsList(e)
+        if fields.Size() == 0 {
+            const none = sinty.NewDescribedPreferencesGroup(i18n.Tr("Fields"), i18n.Tr("This document has no form fields."))
+            const row = sinty.NewActionRow(i18n.Tr("Prepare Form"), i18n.Tr("Add fields to fill in"))
+            row.SetIconName("insert-text-symbolic")
+            const prepare = row
+            const owner = self.Clone()
+            discard prepare.OnActivated(fn() void capture($owner) {
+                owner.base.Ctx().Window().OpenTool("prepare")
+            })
+            none.AddRow(prepare.AsWidget())
+            self.FieldsBox().Append(none.AsWidget())
+            return
+        }
+        const byPage = cells.IntMap<sinty.PreferencesGroup>(fn(value sinty.PreferencesGroup) sinty.PreferencesGroup { value }).Ordered(cells.CompareInts)
+        for f2 in fields.Items() {
+            if f2.Type() == pdfengine.FieldType.Pushbutton continue
+            const page = f2.Widgets().At(0).Page() if f2.Widgets().Size() > 0 else -1
+            if !byPage.Has(page) {
+                byPage.Set(page, sinty.NewPreferencesGroup(i18n.Fill1(i18n.Tr("Page %d"), format.I32(page + 1)) if page >= 0 else i18n.Tr("Other Fields")))
+            }
+            const widget = self.FieldRow(f2)
+            self.Rows().Set(f2.Name(), widget)
+            const home = byPage.Get(page) else { continue }
+            home.AddRow(widget.AsWidget())
+        }
+        for g in byPage.Values().Items() {
+            self.FieldsBox().Append(g.AsWidget())
+        }
+    }
+
+    fn FieldRow(self, f pdfengine.FieldInfo) formRow {
+        var label = f.Tooltip() if f.Tooltip() != "" else f.Name()
+        if f.Required() {
+            label += " *"
+        }
+        const name = f.Name()
+        const subject = f.Type()
+        if subject == pdfengine.FieldType.Checkbox {
+            const sw = sinty.NewSwitchRow(label, "", f.Value() != "" && f.Value() != "Off")
+            sw.Action.Row.SetSensitive(!f.ReadOnly())
+            const owner = self.Clone()
+            const name2 = strings.Copy(name)
+            discard sw.Switch.OnNotify("active", fn() void capture(sw, $owner, $name2) {
+                if !(cells.Or(sinty.WidgetData(sw.AsWidget(), "syncing"), "") == "1") {
+                    owner.SetValue(name2, "true" if sw.GetActive() else "")
+                }
+            })
+            return .Toggle(sw)
+        }
+        if subject == pdfengine.FieldType.Radio || subject == pdfengine.FieldType.Combo || subject == pdfengine.FieldType.List {
+            const opts = (f.Options() if f.Type() == pdfengine.FieldType.Radio else f.OptionLabels()).Copy()
+            const valuesValue = f.Options().Copy()
+            var current = f.Value()
+            var i = 0
+            while i < valuesValue.Size() && i < opts.Size() {
+                if valuesValue.At(i) == f.Value() {
+                    current = opts.At(i)
+                }
+                i += 1
+            }
+            if current == "" || current == "Off" {
+                current = i18n.Tr("None")
+            }
+            const sel = sinty.NewSelectionRow(label, values.PlainTexts(opts), current)
+            sel.AsWidget().SetSensitive(!f.ReadOnly())
+            const opts2 = opts.Clone()
+            const valuesValue2 = valuesValue.Clone()
+            const owner = self.Clone()
+            const name2 = strings.Copy(name)
+            discard sel.OnSelected(fn(item String) void capture(sel, $opts2, $valuesValue2, $owner, $name2) {
+                sel.SetCurrentValue(item)
+                sel.Expander.SetExpanded(false)
+                for i2 in range(0, opts2.Size(), 1) {
+                    if strings.Equal(opts2.At(i2), item) && i2 < valuesValue2.Size() {
+                        owner.SetValue(name2, valuesValue2.At(i2))
+                    }
+                }
+            })
+            return .Choice(sel)
+        }
+        if subject == pdfengine.FieldType.Signature {
+            const row = sinty.NewActionRow(label, i18n.Tr("Signed") if f.Value() != "" else i18n.Tr("Signature field, use Digital Signature"))
+            row.SetIconName("reader-signature-symbolic")
+            return .Signature(row)
+        }
+        const entry = sinty.NewEntryRow(label, "")
+        entry.Entry.SetText(f.Value())
+        entry.Row.SetSensitive(!f.ReadOnly())
+        const info = f.Clone()
+        const info2 = info.Clone()
+        const owner = self.Clone()
+        const name2 = strings.Copy(name)
+        discard entry.Entry.OnActivate(fn() void capture($info2, entry, $owner, $name2) {
+            var msg Option<String> = .None
+            var result String = ""
+            const outcome = pdfengine.FormsValidate(info2, entry.Entry.GetText(), &result)
+            msg = .Some(strings.Copy(result))
+            if !outcome {
+                owner.base.Ctx().Toast(cells.OrEmpty(msg))
+                return
+            }
+            owner.CurrentValues().Set(strings.Copy(name2), entry.Entry.GetText())
+            owner.SetValue(name2, entry.Entry.GetText())
+        })
+        const focus = sit.NewEventControllerFocus()
+        const owner2 = self.Clone()
+        const name3 = strings.Copy(name)
+        const info3 = info.Clone()
+        discard focus.OnLeave(fn() void capture($owner2, $name3, entry, $info3) {
+            const known = owner2.CurrentValues().Get(name3) if owner2.CurrentValues().Has(name3) else .Some("")
+            if !cells.IsText(known, entry.Entry.GetText()) {
+                var msg Option<String> = .None
+                var result String = ""
+                const outcome = pdfengine.FormsValidate(info3, entry.Entry.GetText(), &result)
+                msg = .Some(strings.Copy(result))
+                if outcome {
+                    owner2.CurrentValues().Set(strings.Copy(name3), entry.Entry.GetText())
+                    owner2.SetValue(name3, entry.Entry.GetText())
+                } else {
+                    owner2.base.Ctx().Toast(cells.OrEmpty(msg))
+                }
+            }
+        })
+        entry.Row.AddController(focus)
+        if f.Value() != "" && f.FormatJs() != "" {
+            entry.Action().SetSubtitle(pdfengine.FormsDisplayValue(f, f.Value()))
+        }
+        return .Entry(entry)
+    }
+
+    fn SetValue(self, name String, valueValue String) void {
+        const owner = self.Clone()
+        const name2 = strings.Copy(name)
+        const valueValue2 = strings.Copy(valueValue)
+        discard sit.AddIdle(200, fn() bool capture($owner, $name2, $valueValue2) {
+            owner.ApplyValue(name2, valueValue2)
+            return false
+        })
+    }
+
+    fn ApplyValue(self, name String, valueValue String) void {
+        const name2 = strings.Copy(name)
+        const valueValue2 = strings.Copy(valueValue)
+        discard self.base.Ctx().Run("", NewEngineOp(fn(e pdfengine.Document) void capture($name2, $valueValue2) {
+            const f = pdfengine.FormsFind(e, name2)
+            if f.IsNull() return
+            pdfengine.FormsSetValue(e, f, valueValue2)
+            discard pdfengine.FormsRecalculate(e)
+        }), pdfengine.NoSaveOptions())
+    }
+
+    fn ExportData(self, kind String) void {
+        const file = self.base.Ctx().ChooseSave(i18n.Tr("Export Form Data"), self.base.Ctx().BaseName() + "." + kind, .None, .None)
+        if file.IsNull() return
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.base.Ctx().Document().OpenEngine() else fault {
+                failure = .Some(fault)
+                break
+            }
+            const e = got.Clone()
+            const name = cells.Or(self.base.Ctx().Document().File().GetBasename(), "form.pdf")
+            if kind == "xfdf" {
+                const done = values.WriteFile(cells.OrEmpty(file.GetPath()), values.OctetsOfText(pdfengine.AnnotationsExportXfdf(e, name))) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                discard done
+            } else {
+                if kind == "fdf" {
+                    const done = values.WriteFile(cells.OrEmpty(file.GetPath()), pdfengine.AnnotationsExportFdf(e, name)) else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    discard done
+                } else {
+                    const done = values.WriteFile(cells.OrEmpty(file.GetPath()), values.OctetsOfText(pdfengine.FormsExportCsv(e))) else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    discard done
+                }
+            }
+            self.base.Ctx().Toast(i18n.Tr("Form data exported"))
+            break
+        }
+        match failure {
+            Some(err): {
+                self.base.Ctx().ErrorDialog(i18n.Tr("Couldn't export the form data"), err.Message)
+            }
+            None: {}
+        }
+    }
+
+    fn ImportData(self) void {
+        const file = self.base.Ctx().ChooseOpen(i18n.Tr("Import Form Data"), .None, .None)
+        if file.IsNull() return
+        const count = values.NewIntVar(0)
+        const file2 = file.Clone()
+        const count2 = count.Clone()
+        discard self.base.Ctx().Run("", NewEngineOp(fn(e pdfengine.Document) void capture($file2, $count2) {
+            var data = values.NoOctets()
+            const got = values.ReadFile(cells.OrEmpty(file2.GetPath())) else fault { panic(fault.Message) }
+            data = got.Clone()
+            const lower = values.Down(cells.Or(file2.GetBasename(), ""))
+            const text = values.NewOctets(data.Size() + 1)
+            text.Write(0, data, 0, data.Size())
+            if strings.EndsWith(lower, ".csv") {
+                count2.Set(pdfengine.FormsImportCsv(e, text.Text(), 0))
+            } else {
+                if strings.EndsWith(lower, ".xfdf") || strings.EndsWith(lower, ".xml") {
+                    const got2 = pdfengine.AnnotationsImportXfdf(e, text.Text()) else fault { panic(fault.Message) }
+                    count2.Set(got2)
+                } else {
+                    const got2 = pdfengine.AnnotationsImportFdf(e, data) else fault { panic(fault.Message) }
+                    count2.Set(got2)
+                }
+            }
+        }), pdfengine.NoSaveOptions())
+        self.base.Ctx().Toast(i18n.Fill1(i18n.TrN("%d item imported", "%d items imported", count.Get()), format.I32(count.Get())))
+    }
+}
+
+fn NoFillFormPage() FillFormPage { FillFormPage { base = NoToolPage() cell = cells.NullCell<fillFormPageData>() } }
+
+fn fillFormPageFields() fillFormPageData {
+
+    fillFormPageData {
+        fieldsBox = .None
+        layoutKey = ""
+        currentValues = cells.TextTable()
+        rows = cells.TextMap<formRow>(fn(value formRow) formRow { value })
+    }
+}
+
+fn freshFillFormPage() FillFormPage {
+    const cell0 = cells.NewCell(fillFormPageFields())
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    FillFormPage { base = ToolPage { native = .Some(base) cell = cells.NewCell(toolPageFields()) sort = .FillFormPage(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewFillFormPage() FillFormPage {
+    const made = freshFillFormPage()
+    const title = i18n.Tr("Fill and Sign")
+    const icon = "document-edit-symbolic"
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(18)
+    made.base.SetTitle(strings.Copy(title))
+    made.base.SetIcon(strings.Copy(icon))
+    made.base.base().SetMarginTop(6)
+    made.base.base().SetMarginBottom(24)
+    made.base.base().SetMarginStart(14)
+    made.base.base().SetMarginEnd(14)
+    made.base.SetFooter(sit.NewBox(sit.Orientation.Horizontal, 8))
+    made.base.Footer().SetHalign(sit.Align.End)
+    made
+}
+
+fn FillFormPageFlattenStamps(e pdfengine.Document) void {
+    var p = 0
+    while p < e.PageCount() {
+        const ops = cells.NewWriter()
+        const res = e.PageResources(p, true)
+        for a in pdfengine.AnnotationsList(e, p).Items() {
+            if a.Subtype() != "Stamp" && a.Subtype() != "Ink" continue
+            const ap = e.Lookup(a.Dict(), "AP")
+            const n = ap.Get("N") if ap.IsDict() else pdfengine.NoObj()
+            const stream = e.Resolve(n)
+            if !stream.IsStream() || n.IsNull() continue
+            const xo = e.SubDict(res, "XObject")
+            const name = pdfengine.EditorUniqueResource(xo, "Fs")
+            xo.Set(name, n.Clone() if n.IsRef() else e.AddRef(stream))
+            const bbox = e.Lookup(stream, "BBox")
+            const br = pdfengine.RectOf(bbox.At(0).AsNumber(0.0), bbox.At(1).AsNumber(0.0), bbox.At(2).AsNumber(0.0), bbox.At(3).AsNumber(0.0))
+            const sx = a.Rect().Width() / br.Width() if br.Width() > 0.0 else 1.0
+            const sy = a.Rect().Height() / br.Height() if br.Height() > 0.0 else 1.0
+            ops.Append("q " + pdfengine.ObjFormatNumber(sx) + " 0 0 " + pdfengine.ObjFormatNumber(sy) + " " + pdfengine.ObjFormatNumber(a.Rect().X1 - br.X1 * sx) + " " + pdfengine.ObjFormatNumber(a.Rect().Y1 - br.Y1 * sy) + " cm /" + name + " Do Q\n")
+            pdfengine.AnnotationsRemove(e, p, a.Reference())
+        }
+        if ops.Len() > 0 {
+            e.AppendPageContent(p, values.OctetsOfText(ops.Text()), false)
+        }
+        p += 1
+    }
+}
+
+struct prepareFormPageData {
+    pending pdfengine.FieldType
+    areaHandler u64
+    fieldsGroup Option<sinty.PreferencesGroup>
+    detect Option<sinty.PreferencesGroup>
+    detected cells.List<pdfengine.DetectedField>
+    createDetected Option<sit.Button>
+}
+
+struct PrepareFormPage implements cells.Handle<PrepareFormPage> {
+    base ToolPage
+    cell cells.Cell<prepareFormPageData>
+
+    fn Clone(self) PrepareFormPage { PrepareFormPage { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other PrepareFormPage) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Pending(self) pdfengine.FieldType { cells.Read(self.cell, fn(data prepareFormPageData) pdfengine.FieldType { data.pending }) }
+
+    fn SetPending(self, value pdfengine.FieldType) void { self.cell.Edit(fn(&data prepareFormPageData) void capture(value) { data.pending = value }) }
+
+    fn AreaHandler(self) u64 { cells.Read(self.cell, fn(data prepareFormPageData) u64 { data.areaHandler }) }
+
+    fn SetAreaHandler(self, value u64) void { self.cell.Edit(fn(&data prepareFormPageData) void capture(value) { data.areaHandler = value }) }
+
+    fn FieldsGroup(self) Option<sinty.PreferencesGroup> { cells.Read(self.cell, fn(data prepareFormPageData) Option<sinty.PreferencesGroup> { data.fieldsGroup }) }
+
+    fn SetFieldsGroup(self, value Option<sinty.PreferencesGroup>) void { self.cell.Edit(fn(&data prepareFormPageData) void capture(value) { data.fieldsGroup = value }) }
+
+    fn Detect(self) sinty.PreferencesGroup { cells.Read(self.cell, fn(data prepareFormPageData) sinty.PreferencesGroup { values.Must(data.detect) }) }
+
+    fn SetDetect(self, value sinty.PreferencesGroup) void { self.cell.Edit(fn(&data prepareFormPageData) void capture(value) { data.detect = .Some(value) }) }
+
+    fn Detected(self) cells.List<pdfengine.DetectedField> { cells.Read(self.cell, fn(data prepareFormPageData) cells.List<pdfengine.DetectedField> { data.detected.Clone() }) }
+
+    fn SetDetected(self, value cells.List<pdfengine.DetectedField>) void { self.cell.Edit(fn(&data prepareFormPageData) void capture(value) { data.detected = value.Clone() }) }
+
+    fn CreateDetected(self) sit.Button { cells.Read(self.cell, fn(data prepareFormPageData) sit.Button { values.Must(data.createDetected) }) }
+
+    fn SetCreateDetected(self, value sit.Button) void { self.cell.Edit(fn(&data prepareFormPageData) void capture(value) { data.createDetected = .Some(value) }) }
+
+    fn Build(self) void {
+        self.SetDetect(self.base.AddGroup(i18n.Tr("Automatic Detection"), .None))
+        const row = sinty.NewActionRow(i18n.Tr("Detect Fields on This Page"), i18n.Tr("Finds lines and boxes meant to be filled"))
+        row.SetIconName("edit-find-symbolic")
+        const run = row
+        const owner = self.Clone()
+        discard run.OnActivated(fn() void capture($owner) {
+            owner.DetectFields(false)
+        })
+        self.Detect().AddRow(run.AsWidget())
+        const row2 = sinty.NewActionRow(i18n.Tr("Detect Fields on All Pages"), "")
+        row2.SetIconName("edit-find-symbolic")
+        const runAll = row2
+        const owner2 = self.Clone()
+        discard runAll.OnActivated(fn() void capture($owner2) {
+            owner2.DetectFields(true)
+        })
+        self.Detect().AddRow(runAll.AsWidget())
+        self.SetCreateDetected(self.base.HeaderButton(self.Detect(), i18n.Tr("Create"), true))
+        self.CreateDetected().SetVisible(false)
+        const owner3 = self.Clone()
+        discard self.CreateDetected().OnClicked(fn() void capture($owner3) {
+            const list = owner3.Detected()
+            const list2 = list.Clone()
+            discard owner3.base.Ctx().Run(i18n.Fill1(i18n.TrN("%d field created", "%d fields created", list.Size()), format.I32(list.Size())), NewEngineOp(fn(e pdfengine.Document) void capture($list2) {
+                for d in list2.Items() {
+                    discard pdfengine.FormsCreateField(e, d.Page(), d.Type(), d.Name() if d.Name() != "" else "Field", d.Rect(), cells.Texts(), "", 0)
+                }
+            }), pdfengine.NoSaveOptions())
+            owner3.SetDetected(cells.Handles<pdfengine.DetectedField>())
+            owner3.CreateDetected().SetVisible(false)
+            owner3.Detect().SetDescription("")
+            owner3.base.Ctx().View().ClearOverlays()
+        })
+        const add = self.base.AddGroup(i18n.Tr("Add Field"), .Some(i18n.Tr("Pick a field type, then drag on the page where it goes.")))
+        const labels = cells.TextsOf([i18n.Tr("Text Field"), i18n.Tr("Check Box"), i18n.Tr("Radio Button"), i18n.Tr("Drop-Down List"), i18n.Tr("List Box"), i18n.Tr("Signature Field"), i18n.Tr("Button")])
+        const items = cells.NewList<pdfengine.FieldType>(fn(value pdfengine.FieldType) pdfengine.FieldType { value }, fn(left pdfengine.FieldType, right pdfengine.FieldType) bool { left == right })
+        items.Add(pdfengine.FieldType.Text)
+        items.Add(pdfengine.FieldType.Checkbox)
+        items.Add(pdfengine.FieldType.Radio)
+        items.Add(pdfengine.FieldType.Combo)
+        items.Add(pdfengine.FieldType.List)
+        items.Add(pdfengine.FieldType.Signature)
+        items.Add(pdfengine.FieldType.Pushbutton)
+        const types = items.Clone()
+        for i in range(0, labels.Size(), 1) {
+            const t = types.At(i)
+            const row3 = self.base.ModeRow(labels.At(i), .None, "list-add-symbolic")
+            const owner4 = self.Clone()
+            discard row3.OnActivated(fn() void capture($owner4, t, row3) {
+                owner4.StartAdd(t)
+                owner4.base.SetActiveMode(.Some(row3))
+            })
+            add.AddRow(row3.AsWidget())
+        }
+        self.SetFieldsGroup(.Some(self.base.AddGroup(i18n.Tr("Fields"), .None)))
+        values.Must(self.FieldsGroup()).Root.SetVisible(false)
+    }
+
+    fn StartAdd(self, t pdfengine.FieldType) void {
+        self.SetPending(t)
+        if self.AreaHandler() != 0 {
+            self.base.Ctx().View().DisconnectHandler(self.AreaHandler())
+        }
+        self.base.Ctx().View().SetTool(Tool.Area)
+        const owner = self.Clone()
+        self.SetAreaHandler(self.base.Ctx().View().OnAreaPicked(fn(page i32, area poppler.Rectangle, widget sit.WidgetRef) void capture($owner) {
+            const typeValue = owner.Pending()
+            discard owner.base.Ctx().Run(i18n.Tr("Field added"), NewEngineOp(fn(e pdfengine.Document) void capture(page, area, typeValue) {
+                const r = PageMapToPdf(e, page, area)
+                const baseName = "Group" if typeValue == pdfengine.FieldType.Radio else ("Check" if typeValue == pdfengine.FieldType.Checkbox else "Field")
+                var opts = cells.Texts()
+                if typeValue == pdfengine.FieldType.Combo || typeValue == pdfengine.FieldType.List {
+                    opts = cells.TextsOf([i18n.Tr("Option 1"), i18n.Tr("Option 2"), i18n.Tr("Option 3")])
+                }
+                discard pdfengine.FormsCreateField(e, page, typeValue, baseName, r, opts, "", 0)
+            }), pdfengine.NoSaveOptions())
+        }))
+    }
+
+    fn DetectFields(self, all bool) void {
+        const e = self.base.Ctx().Engine()
+        if e.IsNull() return
+        self.base.Ctx().View().ClearOverlays()
+        self.SetDetected(cells.Handles<pdfengine.DetectedField>())
+        const first = 0 if all else self.base.Ctx().CurrentPage()
+        const last = e.PageCount() - 1 if all else self.base.Ctx().CurrentPage()
+        for p in range(first, last + 1, 1) {
+            for d in pdfengine.FormsDetect(e, p).Items() {
+                self.Detected().Add(d.Clone())
+                self.base.Ctx().View().AddOverlay(p, PageMapToView(e, p, d.Rect()), "#26a269", true, d.Name())
+            }
+        }
+        self.CreateDetected().SetTooltipText(i18n.Fill1(i18n.TrN("Create %d Detected Field", "Create %d Detected Fields", self.Detected().Size()), format.I32(self.Detected().Size())))
+        self.Detect().SetDescription(i18n.Fill1(i18n.TrN("%d field found", "%d fields found", self.Detected().Size()), format.I32(self.Detected().Size())) if self.Detected().Size() > 0 else "")
+        self.CreateDetected().SetVisible(self.Detected().Size() > 0)
+        if self.Detected().Size() == 0 {
+            self.base.Ctx().Toast(i18n.Tr("No fillable areas were found"))
+        }
+    }
+
+    fn Enter(self) void {
+        self.Refresh()
+    }
+
+    fn Leave(self) void {
+        if self.AreaHandler() != 0 {
+            self.base.Ctx().View().DisconnectHandler(self.AreaHandler())
+        }
+        self.SetAreaHandler(0)
+        if self.base.Ctx().View().Tool() == Tool.Area {
+            self.base.Ctx().View().SetTool(Tool.Select)
+        }
+        self.base.Ctx().View().ClearOverlays()
+    }
+
+    fn DocumentChanged(self) void {
+        self.Refresh()
+    }
+
+    fn Refresh(self) void {
+        if self.FieldsGroup().IsNone() return
+        values.Must(self.FieldsGroup()).Clear()
+        const e = self.base.Ctx().Engine()
+        if e.IsNull() return
+        const fields = pdfengine.FormsList(e)
+        values.Must(self.FieldsGroup()).Root.SetVisible(fields.Size() > 0)
+        for f in fields.Items() {
+            values.Must(self.FieldsGroup()).AddRow(self.FieldEditor(f))
+        }
+    }
+
+    fn FieldEditor(self, f pdfengine.FieldInfo) sit.WidgetRef {
+        const name = f.Name()
+        const exp = sinty.NewExpanderRow(f.Name(), PrepareFormPageTypeName(f.Type()), "")
+        const rename = sinty.NewEntryRow(i18n.Tr("Name"), "")
+        rename.Entry.SetText(f.Partial())
+        exp.AddRow(rename.AsWidget())
+        const tip = sinty.NewEntryRow(i18n.Tr("Tooltip"), "")
+        tip.Entry.SetText(f.Tooltip())
+        exp.AddRow(tip.AsWidget())
+        const required = sinty.NewSwitchRow(i18n.Tr("Required"), "", f.Required())
+        exp.AddRow(required.AsWidget())
+        const readonly = sinty.NewSwitchRow(i18n.Tr("Read Only"), "", f.ReadOnly())
+        exp.AddRow(readonly.AsWidget())
+        const multi = values.NewVar<Option<sinty.SwitchRow>>(.None, fn(value Option<sinty.SwitchRow>) Option<sinty.SwitchRow> { value })
+        const maxlen = values.NewVar<Option<sinty.SpinRow>>(.None, fn(value Option<sinty.SpinRow>) Option<sinty.SpinRow> { value })
+        const options = values.NewVar<Option<sinty.EntryRow>>(.None, fn(value Option<sinty.EntryRow>) Option<sinty.EntryRow> { value })
+        const calc = values.NewVar<Option<sinty.EntryRow>>(.None, fn(value Option<sinty.EntryRow>) Option<sinty.EntryRow> { value })
+        const formatValue = values.NewVar<Option<sinty.SelectionRow>>(.None, fn(value Option<sinty.SelectionRow>) Option<sinty.SelectionRow> { value })
+        if f.Type() == pdfengine.FieldType.Text {
+            multi.Set(.Some(sinty.NewSwitchRow(i18n.Tr("Multiple Lines"), "", f.Multiline())))
+            exp.AddRow(values.Must(multi.Get()).AsWidget())
+            maxlen.Set(.Some(sinty.NewSpinRow(i18n.Tr("Maximum Characters"), i18n.Tr("0 means no limit"), 0.0, 10000.0, 1.0, f64.From(f.MaxLen()))))
+            exp.AddRow(values.Must(maxlen.Get()).AsWidget())
+            formatValue.Set(.Some(sinty.NewSelectionRow(i18n.Tr("Format"), values.PlainTexts(cells.TextsOf([i18n.Tr("None"), i18n.Tr("Number"), i18n.Tr("Currency"), i18n.Tr("Percent"), i18n.Tr("Date")])), PrepareFormPageFormatLabel(f.FormatJs()))))
+            exp.AddRow(values.Must(formatValue.Get()).AsWidget())
+            calc.Set(.Some(NewHintEntryRow(i18n.Tr("Calculation"), i18n.Tr("For example Qty * Price")).base().AsWidget()))
+            values.Must(calc.Get()).Entry.SetText(PrepareFormPageCalcSummary(f.CalculateJs()))
+            exp.AddRow(values.Must(calc.Get()).AsWidget())
+        }
+        if f.Type() == pdfengine.FieldType.Combo || f.Type() == pdfengine.FieldType.List {
+            options.Set(.Some(NewHintEntryRow(i18n.Tr("Options"), i18n.Tr("Separated by commas")).base().AsWidget()))
+            values.Must(options.Get()).Entry.SetText(cells.Join(", ", f.OptionLabels()))
+            exp.AddRow(values.Must(options.Get()).AsWidget())
+        }
+        const row = sinty.NewActionRow(i18n.Tr("Apply Changes"), "")
+        row.SetIconName("object-select-symbolic")
+        const apply = row
+        const multi2 = multi.Clone()
+        const maxlen2 = maxlen.Clone()
+        const options2 = options.Clone()
+        const formatValue3 = formatValue.Clone()
+        const calc3 = calc.Clone()
+        const owner = self.Clone()
+        const name3 = strings.Copy(name)
+        discard apply.OnActivated(fn() void capture(rename, tip, required, readonly, $multi2, $maxlen2, $options2, $formatValue3, $calc3, $owner, $name3) {
+            const newName = cells.Strip(rename.Entry.GetText())
+            const tooltip = tip.Entry.GetText()
+            const req = required.GetActive()
+            const ro = readonly.GetActive()
+            const ml = values.Must(multi2.Get()).GetActive() if !multi2.Get().IsNone() else .None
+            const mlLen = values.IntOfF64(values.Must(maxlen2.Get()).Spin.GetValue()) if !maxlen2.Get().IsNone() else -1
+            const opts = values.NewVar<cells.List<String>>(cells.NullList<String>(), fn(value cells.List<String>) cells.List<String> { value.Clone() })
+            if !options2.Get().IsNone() {
+                var parts = cells.Texts()
+                for p in cells.Split(values.Must(options2.Get()).Entry.GetText(), ",", 0).Items() {
+                    if cells.Strip(p) != "" {
+                        parts.Add(cells.Strip(p))
+                    }
+                }
+                opts.Set(parts.Copy())
+            }
+            const fmt = values.Must(formatValue3.Get()).CurrentValue() if !formatValue3.Get().IsNone() else ""
+            const formula = cells.Strip(values.Must(calc3.Get()).Entry.GetText()) if !calc3.Get().IsNone() else ""
+            const name2 = strings.Copy(name3)
+            const newName2 = strings.Copy(newName)
+            const tooltip2 = strings.Copy(tooltip)
+            const opts2 = opts.Clone()
+            const formatValue2 = formatValue3.Clone()
+            const fmt2 = strings.Copy(fmt)
+            const calc2 = calc3.Clone()
+            const formula2 = strings.Copy(formula)
+            discard owner.base.Ctx().Run(i18n.Tr("Field updated"), NewEngineOp(fn(e pdfengine.Document) void capture($name2, $newName2, $tooltip2, req, ro, ml, mlLen, $opts2, $formatValue2, $fmt2, $calc2, $formula2) {
+                const fi = pdfengine.FormsFind(e, name2)
+                if fi.IsNull() return
+                pdfengine.FormsSetProperties(e, fi, .Some(strings.Copy(newName2)) if !strings.Equal(newName2, fi.Partial()) else .None, .Some(strings.Copy(tooltip2)), req, ro, ml, mlLen, opts2.Get())
+                if !formatValue2.Get().IsNone() {
+                    pdfengine.FormsSetScript(e, fi, "F", PrepareFormPageFormatJs(fmt2))
+                }
+                if !calc2.Get().IsNone() {
+                    pdfengine.FormsSetScript(e, fi, "C", "" if formula2 == "" else PrepareFormPageCalcJs(formula2))
+                }
+                const refreshed = pdfengine.FormsFind(e, PrepareFormPageRenameFull(name2, newName2) if newName2 != "" else strings.Copy(name2))
+                if !refreshed.IsNull() {
+                    pdfengine.FormsGenerateAppearance(e, refreshed)
+                }
+                discard pdfengine.FormsRecalculate(e)
+            }), pdfengine.NoSaveOptions())
+        })
+        exp.AddRow(apply.AsWidget())
+        const row2 = sinty.NewActionRow(i18n.Tr("Delete Field"), "")
+        row2.SetIconName("user-trash-symbolic")
+        const del = row2
+        const owner2 = self.Clone()
+        const name5 = strings.Copy(name)
+        discard del.OnActivated(fn() void capture($owner2, $name5) {
+            const name4 = strings.Copy(name5)
+            discard owner2.base.Ctx().Run(i18n.Tr("Field deleted"), NewEngineOp(fn(e pdfengine.Document) void capture($name4) {
+                const fi = pdfengine.FormsFind(e, name4)
+                if !fi.IsNull() {
+                    pdfengine.FormsRemoveField(e, fi)
+                }
+            }), pdfengine.NoSaveOptions())
+        })
+        exp.AddRow(del.AsWidget())
+        return exp.AsWidget()
+    }
+}
+
+fn NoPrepareFormPage() PrepareFormPage { PrepareFormPage { base = NoToolPage() cell = cells.NullCell<prepareFormPageData>() } }
+
+fn prepareFormPageFields() prepareFormPageData {
+
+    prepareFormPageData {
+        pending = pdfengine.FieldType.Text
+        areaHandler = 0
+        fieldsGroup = .None
+        detect = .None
+        detected = cells.Handles<pdfengine.DetectedField>()
+        createDetected = .None
+    }
+}
+
+fn freshPrepareFormPage() PrepareFormPage {
+    const cell0 = cells.NewCell(prepareFormPageFields())
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    PrepareFormPage { base = ToolPage { native = .Some(base) cell = cells.NewCell(toolPageFields()) sort = .PrepareFormPage(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewPrepareFormPage() PrepareFormPage {
+    const made = freshPrepareFormPage()
+    const title = i18n.Tr("Prepare Form")
+    const icon = "insert-text-symbolic"
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(18)
+    made.base.SetTitle(strings.Copy(title))
+    made.base.SetIcon(strings.Copy(icon))
+    made.base.base().SetMarginTop(6)
+    made.base.base().SetMarginBottom(24)
+    made.base.base().SetMarginStart(14)
+    made.base.base().SetMarginEnd(14)
+    made.base.SetFooter(sit.NewBox(sit.Orientation.Horizontal, 8))
+    made.base.Footer().SetHalign(sit.Align.End)
+    made
+}
+
+fn PrepareFormPageRenameFull(oldFull String, partial String) String {
+    const dot = values.LastIndexOfChar(oldFull, 46, 0)
+    return cells.Substring(oldFull, 0, dot + 1) + partial if dot >= 0 else strings.Copy(partial)
+}
+
+fn PrepareFormPageTypeName(t pdfengine.FieldType) String {
+    match t {
+        Text: {
+            return i18n.Tr("Text Field")
+        }
+        Checkbox: {
+            return i18n.Tr("Check Box")
+        }
+        Radio: {
+            return i18n.Tr("Radio Buttons")
+        }
+        Combo: {
+            return i18n.Tr("Drop-Down List")
+        }
+        List: {
+            return i18n.Tr("List Box")
+        }
+        Signature: {
+            return i18n.Tr("Signature Field")
+        }
+        Pushbutton: {
+            return i18n.Tr("Button")
+        }
+        _: {
+            return i18n.Tr("Field")
+        }
+    }
+}
+
+fn PrepareFormPageFormatLabel(js String) String {
+    if strings.Contains(js, "AFPercent_Format") return i18n.Tr("Percent")
+    if strings.Contains(js, "AFDate") return i18n.Tr("Date")
+    if strings.Contains(js, "AFNumber_Format") && strings.Contains(js, "\"€\"") return i18n.Tr("Currency")
+    if strings.Contains(js, "AFNumber_Format") return i18n.Tr("Number")
+    return i18n.Tr("None")
+}
+
+fn PrepareFormPageFormatJs(label String) String {
+    if label == i18n.Tr("Number") return "AFNumber_Format(2, 0, 0, 0, \"\", true);"
+    if label == i18n.Tr("Currency") return "AFNumber_Format(2, 0, 0, 0, \"€\", true);"
+    if label == i18n.Tr("Percent") return "AFPercent_Format(0, 0);"
+    if label == i18n.Tr("Date") return "AFDate_FormatEx(\"dd/mm/yyyy\");"
+    return ""
+}
+
+fn PrepareFormPageCalcSummary(js String) String {
+    if js == "" return ""
+    const i = cells.IndexOf(js, "event.value =", 0)
+    if i < 0 return strings.Copy(js)
+    var expr = cells.Strip(cells.Substring(js, i + 13, -1))
+    if strings.EndsWith(expr, ";") {
+        expr = cells.Substring(expr, 0, cells.Length(expr) - 1)
+    }
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = platform.NewRegex("this\\.getField\\(\"([^\"]+)\"\\)\\.value", 0) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const re = got.Clone()
+        const got2 = re.Replace(expr, 0, "\\1") else fault {
+            failure = .Some(fault)
+            break
+        }
+        expr = strings.Copy(got2)
+        break
+    }
+    match failure {
+        Some(raised): {
+            if raised.Matches("GLib.RegexError") {
+            } else {
+            }
+        }
+        None: {}
+    }
+    return expr
+}
+
+fn PrepareFormPageCalcJs(formula String) String {
+    const f = cells.Strip(formula)
+    const up = values.Up(f)
+    for fnValue in cells.TextsOf(["SUM", "AVG", "PRD", "MIN", "MAX"]).Items() {
+        if strings.StartsWith(up, fnValue + "(") && strings.EndsWith(f, ")") {
+            const inner = cells.Substring(f, cells.Length(fnValue) + 1, cells.Length(f) - cells.Length(fnValue) - 2)
+            var names = cells.Texts()
+            for p in cells.Split(inner, ",", 0).Items() {
+                names.Add("\"" + values.Replaced(cells.Strip(p), "\"", "") + "\"")
+            }
+            return "AFSimple_Calculate(\"" + fnValue + "\", new Array(" + cells.Join(", ", names) + "));"
+        }
+    }
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = platform.NewRegex("([A-Za-z_][A-Za-z0-9_.]*)", 0) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const re = got.Clone()
+        const got2 = re.ReplaceWith(f, 0, fn(info platform.MatchInfo, result cells.Writer) bool {
+            const word = info.Fetch(1)
+            if strings.StartsWith(cells.OrEmpty(word), "Math.") {
+                result.Append(cells.OrEmpty(word))
+            } else {
+                result.Append("this.getField(\"" + cells.OrEmpty(word) + "\").value")
+            }
+            return false
+        }) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const expr = strings.Copy(got2)
+        return "event.value = " + expr + ";"
+    }
+    match failure {
+        Some(raised): {
+            if raised.Matches("GLib.RegexError") {
+                const e = raised.Clone()
+                return ""
+            } else {
+            }
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+enum formRow {
+    Entry(sinty.EntryRow)
+    Choice(sinty.SelectionRow)
+    Toggle(sinty.SwitchRow)
+    Signature(sinty.ActionRow)
+}
+
+methods formRow {
+    fn AsWidget(self) sit.WidgetRef {
+        match self {
+            Entry(row): row.AsWidget()
+            Choice(row): row.AsWidget()
+            Toggle(row): row.AsWidget()
+            Signature(row): row.AsWidget()
+        }
+    }
+}
+
+fn hasFocusInside(row sinty.EntryRow) bool {
+    const root = row.Row.GetRoot() else { return false }
+    const window = root.AsWindow() else { return false }
+    const focus = window.GetFocus() else { return false }
+    focus.IsAncestor(row.AsWidget())
+}
+
+fn refreshRow(found Option<formRow>, field pdfengine.FieldInfo) void {
+    const row = found else { return }
+    const now = field.Value()
+    match row {
+        Entry(entry): {
+            if !hasFocusInside(entry) && entry.Entry.GetText() != now { entry.Entry.SetText(now) }
+            entry.Action().SetSubtitle(pdfengine.FormsDisplayValue(field, now) if now != "" && field.FormatJs() != "" else "")
+        }
+        Choice(choice): {
+            const labels = field.Options() if field.Type() == pdfengine.FieldType.Radio else field.OptionLabels()
+            const options = field.Options()
+            var shown = strings.Copy(now)
+            for i in range(0, numeric.MinInt(options.Size(), labels.Size()), 1) { if options.At(i) == now { shown = labels.At(i) } }
+            if shown == "" || shown == "Off" { shown = i18n.Tr("None") }
+            if choice.CurrentValue() != shown { choice.SetCurrentValue(shown) }
+        }
+        Toggle(toggle): {
+            const active = now != "" && now != "Off"
+            if toggle.GetActive() == active return
+            sinty.SetWidgetData(toggle.AsWidget(), "syncing", "1")
+            toggle.SetActive(active)
+            sinty.SetWidgetData(toggle.AsWidget(), "syncing", "")
+        }
+        Signature(_): {}
+    }
+}

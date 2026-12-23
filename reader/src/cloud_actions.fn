@@ -1,0 +1,163 @@
+package reader
+
+import sinty
+import sinty.cells
+import sinty.drawing
+import sinty.fibers
+import sinty.i18n
+import sinty.platform
+import sinty.services
+import sinty.values
+import sit
+import std.text as strings
+import texts
+
+struct cloudFileFuncData {
+    run fn(platform.File) void
+}
+
+struct CloudFileFunc implements cells.Handle<CloudFileFunc> {
+    cell cells.Cell<cloudFileFuncData>
+
+    fn Clone(self) CloudFileFunc { CloudFileFunc { cell = self.cell.Clone() } }
+
+    fn Same(self, other CloudFileFunc) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, file platform.File) void { self.cell.With(fn(data cloudFileFuncData) void capture(file) { runCloudFileFunc(data.run, file) }) }
+}
+
+fn NoCloudFileFunc() CloudFileFunc { CloudFileFunc { cell = cells.NullCell<cloudFileFuncData>() } }
+
+fn NewCloudFileFunc($run fn(platform.File) void) CloudFileFunc { CloudFileFunc { cell = cells.NewCell<cloudFileFuncData>(cloudFileFuncData { run = run }) } }
+
+fn runCloudFileFunc(call fn(platform.File) void, file platform.File) void { call(file) }
+
+fn CloudActionsMimeTypes() texts.List {
+    var types = texts.NewList()
+    types.Append("application/pdf")
+    types
+}
+
+/// Asks for a document of an online account and opens its local copy.
+fn CloudActionsOpen(window sit.Window, openFile CloudFileFunc) void {
+    const opening = openFile.Clone()
+    services.OpenCloudFile(window, CloudActionsMimeTypes(), fn(chosen Option<services.CloudFile>) void capture($opening) {
+        const file = chosen else { return }
+        opening.Call(platform.FileForPath(file.Local))
+    })
+}
+
+fn CloudActionsSave(window sinty.AppWindow, name String, write CloudFileFunc, adopt CloudFileFunc) void {
+    var dir Option<String> = .None
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = platform.MakeTemporaryFolder("singularity-reader-XXXXXX") else fault {
+            failure = .Some(fault)
+            break
+        }
+        dir = .Some(strings.Copy(got))
+        break
+    }
+    match failure {
+        Some(e): {
+            window.AddLiveToast(sinty.NewLiveToast(e.Message))
+            return
+        }
+        None: {}
+    }
+    const source = platform.FileForPath(values.JoinPath([cells.OrEmpty(dir), strings.Copy(name)]))
+    write.Call(source)
+    var cloud Option<services.CloudFile> = .None
+    if source.QueryExists() {
+        const local = cells.OrEmpty(source.GetPath())
+        cloud = fibers.Await<Option<services.CloudFile>>(fn(answer fibers.Answer<Option<services.CloudFile>>) void capture(window, local, name) {
+            const reply = answer.Clone()
+            services.SaveCloudFile(window.Window, local, name, fn(uploaded Option<services.CloudFile>) void capture($reply) { reply.Give(uploaded) })
+        })
+    }
+    discard values.RemoveFile(cells.OrEmpty(source.GetPath()))
+    discard values.RemoveFile(cells.OrEmpty(dir))
+    const uploaded = cloud else { return }
+    const kept = platform.FileForPath(uploaded.Local)
+    adopt.Call(kept)
+    window.AddLiveToast(sinty.NewLiveToast(i18n.Fill1(i18n.Tr("Saved to %s"), CloudActionsAccountName(kept))))
+}
+
+fn CloudActionsSaveDocument(window ReaderWindow) void {
+    const document = window.Document()
+    if document.IsNull() return
+    const name = cells.Or(document.File().GetBasename(), "document.pdf")
+    const window4 = window.Clone()
+    const name2 = strings.Copy(name)
+    const document4 = document.Clone()
+    fibers.Start(fn() void capture($window4, $name2, $document4) {
+        const document2 = document4.Clone()
+        const window2 = window4.Clone()
+        const document3 = document4.Clone()
+        const window3 = window4.Clone()
+        CloudActionsSave(window4.base(), name2, NewCloudFileFunc(fn(f platform.File) void capture($document2, $window2) {
+            var failure Option<values.Fault> = .None
+            while true {
+                var i = 0
+                while i < document2.NPages() {
+                    const cr = drawing.NewPicture(1, 1).Canvas()
+                    cr.Scale(0.001, 0.001)
+                    document2.Doc().GetPage(i).RenderTo(cr)
+                    i += 1
+                }
+                const written = document2.Doc().Save(f.GetUri()) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                if !written { failure = .Some(values.NewFault("GLib.IOError.FAILED", i18n.Tr("Couldn't write the document."))) }
+                break
+            }
+            match failure {
+                Some(e): {
+                    window2.base().AddLiveToast(sinty.NewLiveToast(e.Message))
+                }
+                None: {}
+            }
+        }), NewCloudFileFunc(fn(f platform.File) void capture($document3, $window3) {
+            var failure Option<values.Fault> = .None
+            while true {
+                const done = document3.Save(f) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                discard done
+                document3.EmitNotice("modified")
+                break
+            }
+            match failure {
+                Some(e): {
+                    window3.base().AddLiveToast(sinty.NewLiveToast(e.Message))
+                }
+                None: {}
+            }
+        }))
+    })
+}
+
+/// Uploads the local copy of an online document again.
+fn CloudActionsSyncBack(window sinty.AppWindow, file platform.File) void {
+    const kept = file.Clone()
+    services.SyncCloudFileBack(cells.OrEmpty(file.GetPath()), fn(sent bool, problem Option<services.CloudError>) void capture(window, $kept) {
+        match problem {
+            Some(error): window.AddLiveToast(sinty.NewLiveToast(i18n.Fill2(i18n.Tr("Not saved to %s: %s"), CloudActionsAccountName(kept), error.Message)))
+            None: {
+                if sent { window.AddLiveToast(sinty.NewLiveToast(i18n.Fill1(i18n.Tr("Saved to %s"), CloudActionsAccountName(kept)))) }
+            }
+        }
+    })
+}
+
+fn CloudActionsAccountName(file platform.File) String {
+    const cloud = services.CloudFileFor(cells.OrEmpty(file.GetPath())) else { return i18n.Tr("Online Account") }
+    const account = sinty.AccountsManagerDefault().GetAccount(cloud.AccountId) else { return i18n.Tr("Online Account") }
+    account.DisplayName()
+}

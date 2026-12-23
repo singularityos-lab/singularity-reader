@@ -1,0 +1,192 @@
+package reader
+
+import sinty
+import sinty.cells
+import sinty.fibers
+import sinty.i18n
+import sinty.pdfengine
+import sinty.values
+import sit
+import sit.gio
+import std.format
+import std.text as strings
+
+struct optimizePageData {
+    result Option<sit.Label>
+}
+
+struct OptimizePage implements cells.Handle<OptimizePage> {
+    base ToolPage
+    cell cells.Cell<optimizePageData>
+
+    fn Clone(self) OptimizePage { OptimizePage { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other OptimizePage) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Result(self) sit.Label { cells.Read(self.cell, fn(data optimizePageData) sit.Label { values.Must(data.result) }) }
+
+    fn SetResult(self, value sit.Label) void { self.cell.Edit(fn(&data optimizePageData) void capture(value) { data.result = .Some(value) }) }
+
+    fn Build(self) void {
+        const preset = self.base.AddGroup(i18n.Tr("Size"), .None)
+        const quality = sinty.NewSelectionRow(i18n.Tr("Target"), values.PlainTexts(cells.TextsOf([i18n.Tr("Smallest File"), i18n.Tr("Balanced"), i18n.Tr("High Quality")])), i18n.Tr("Balanced"))
+        preset.AddRow(quality.AsWidget())
+        const downsample = sinty.NewSwitchRow(i18n.Tr("Reduce Image Resolution"), "", true)
+        preset.AddRow(downsample.AsWidget())
+        const dpi = sinty.NewSpinRow(i18n.Tr("Image Resolution (dpi)"), "", 50.0, 600.0, 10.0, 150.0)
+        preset.AddRow(dpi.AsWidget())
+        const jpeg = sinty.NewSpinRow(i18n.Tr("Photo Quality"), "", 20.0, 100.0, 5.0, 75.0)
+        preset.AddRow(jpeg.AsWidget())
+        discard quality.OnSelected(fn(v String) void capture(dpi, jpeg) {
+            if strings.Equal(v, i18n.Tr("Smallest File")) {
+                dpi.Spin.SetValue(96.0)
+                jpeg.Spin.SetValue(55.0)
+            } else {
+                if strings.Equal(v, i18n.Tr("High Quality")) {
+                    dpi.Spin.SetValue(300.0)
+                    jpeg.Spin.SetValue(90.0)
+                } else {
+                    dpi.Spin.SetValue(150.0)
+                    jpeg.Spin.SetValue(75.0)
+                }
+            }
+        })
+        const cleanup = self.base.AddGroup(i18n.Tr("Cleanup"), .None)
+        const dedupe = sinty.NewSwitchRow(i18n.Tr("Merge Duplicate Images and Fonts"), "", true)
+        const objstm = sinty.NewSwitchRow(i18n.Tr("Compress Document Structure"), i18n.Tr("Needs PDF 1.5 or later to open"), true)
+        const meta = sinty.NewSwitchRow(i18n.Tr("Remove Metadata and Private Data"), "", false)
+        const thumbs = sinty.NewSwitchRow(i18n.Tr("Remove Embedded Thumbnails"), "", true)
+        const items = cells.NewList<sinty.SwitchRow>(fn(value sinty.SwitchRow) sinty.SwitchRow { value }, fn(left sinty.SwitchRow, right sinty.SwitchRow) bool { false })
+        items.Add(dedupe)
+        items.Add(objstm)
+        items.Add(meta)
+        items.Add(thumbs)
+        for r in items.Items() {
+            cleanup.AddRow(r.AsWidget())
+        }
+        const web = self.base.AddGroup(i18n.Tr("Fast Web View"), .Some(i18n.Tr("Writes the file so its first page shows before the rest has downloaded.")))
+        const row = sinty.NewActionRow(i18n.Tr("Save for Fast Web View…"), "")
+        row.SetIconName("document-save-as-symbolic")
+        const webRow = row
+        const owner2 = self.Clone()
+        discard webRow.OnActivated(fn() void capture($owner2) {
+            const owner = owner2.Clone()
+            fibers.Start(fn() void capture($owner) {
+                owner.SaveLinearized()
+            })
+        })
+        web.AddRow(webRow.AsWidget())
+        const outcome = self.base.AddGroup(i18n.Tr("Result"), .None)
+        outcome.Root.SetVisible(false)
+        self.SetResult(self.base.TextRow(outcome, ""))
+        const go = self.base.FooterButton(i18n.Tr("Optimize"), true)
+        const owner3 = self.Clone()
+        discard go.OnClicked(fn() void capture($owner3, downsample, dpi, jpeg, dedupe, objstm, meta, thumbs, outcome) {
+            const engine = owner3.base.Ctx().Engine()
+            if engine.IsNull() return
+            const opts = pdfengine.NewOptimizeOptions()
+            opts.SetDownsample(downsample.GetActive())
+            opts.SetColorDpi(values.IntOfF64(dpi.Spin.GetValue()))
+            opts.SetJpegQuality(values.IntOfF64(jpeg.Spin.GetValue()))
+            opts.SetDeduplicate(dedupe.GetActive())
+            opts.SetObjectStreams(objstm.GetActive())
+            opts.SetRemoveMetadata(meta.GetActive())
+            opts.SetRemoveThumbnails(thumbs.GetActive())
+            const report = pdfengine.NewOptimizeReport()
+            var failure Option<values.Fault> = .None
+            while true {
+                const got = owner3.base.Ctx().Document().CurrentBytes() else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const before = i64.From(got.Size())
+                const got2 = pdfengine.OptimizerRun(engine, opts, report) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const bytes = got2.Clone()
+                const done = owner3.base.Ctx().Document().ReplaceBytes(bytes, .None) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                discard done
+                outcome.Root.SetVisible(true)
+                owner3.Result().SetLabel(i18n.Fill(i18n.Tr("%s before, %s after. %d images resampled, %d duplicates merged, %d streams compressed."), values.TextList([gio.FormatSize(values.UlongOfI64(before)), gio.FormatSize(values.UlongOfI32(bytes.Size())), format.I32(report.ImagesResampled()), format.I32(report.DuplicatesMerged()), format.I32(report.StreamsCompressed())])))
+                owner3.base.Ctx().Toast(i18n.Tr("Document optimized"))
+                break
+            }
+            match failure {
+                Some(e): {
+                    owner3.base.Ctx().ErrorDialog(i18n.Tr("The document could not be optimized"), e.Message)
+                }
+                None: {}
+            }
+        })
+    }
+
+    fn SaveLinearized(self) void {
+        const file = self.base.Ctx().ChooseSave(i18n.Tr("Save for Fast Web View"), i18n.Fill1(i18n.Tr("%s (web).pdf"), self.base.Ctx().BaseName()), .Some("application/pdf"), .None)
+        if file.IsNull() return
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.base.Ctx().Document().OpenEngine() else fault {
+                failure = .Some(fault)
+                break
+            }
+            const engine = got.Clone()
+            const got2 = pdfengine.LinearizerWrite(engine) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const done = self.base.Ctx().WriteFile(file, got2) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            self.base.Ctx().Toast(i18n.Tr("Saved for fast web view"))
+            break
+        }
+        match failure {
+            Some(e): {
+                self.base.Ctx().ErrorDialog(i18n.Tr("Couldn't save the document"), e.Message)
+            }
+            None: {}
+        }
+    }
+}
+
+fn NoOptimizePage() OptimizePage { OptimizePage { base = NoToolPage() cell = cells.NullCell<optimizePageData>() } }
+
+fn optimizePageFields() optimizePageData {
+
+    optimizePageData {
+        result = .None
+    }
+}
+
+fn freshOptimizePage() OptimizePage {
+    const cell0 = cells.NewCell(optimizePageFields())
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    OptimizePage { base = ToolPage { native = .Some(base) cell = cells.NewCell(toolPageFields()) sort = .OptimizePage(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewOptimizePage() OptimizePage {
+    const made = freshOptimizePage()
+    const title = i18n.Tr("Optimize")
+    const icon = "package-x-generic-symbolic"
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(18)
+    made.base.SetTitle(strings.Copy(title))
+    made.base.SetIcon(strings.Copy(icon))
+    made.base.base().SetMarginTop(6)
+    made.base.base().SetMarginBottom(24)
+    made.base.base().SetMarginStart(14)
+    made.base.base().SetMarginEnd(14)
+    made.base.SetFooter(sit.NewBox(sit.Orientation.Horizontal, 8))
+    made.base.Footer().SetHalign(sit.Align.End)
+    made
+}

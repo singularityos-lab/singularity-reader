@@ -1,0 +1,2068 @@
+package reader
+
+import sinty
+import sinty.appcore
+import sinty.cells
+import sinty.drawing
+import sinty.numeric
+import sinty.poppler
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct documentViewSelectionChanged {
+    hasSelection bool
+    page i32
+    area poppler.Rectangle
+}
+
+struct documentViewAnnotationSelected {
+    page i32
+    annot poppler.Annot
+    area poppler.Rectangle
+    pageWidget sit.WidgetRef
+}
+
+struct documentViewNoteRequested {
+    page i32
+    x f64
+    y f64
+    pageWidget sit.WidgetRef
+}
+
+struct documentViewTextRequested {
+    page i32
+    area poppler.Rectangle
+    pageWidget sit.WidgetRef
+}
+
+struct documentViewSearchUpdated {
+    count i32
+    current i32
+}
+
+struct documentViewAreaPicked {
+    page i32
+    area poppler.Rectangle
+    pageWidget sit.WidgetRef
+}
+
+struct documentViewPointPicked {
+    page i32
+    x f64
+    y f64
+    pageWidget sit.WidgetRef
+}
+
+struct documentViewPolylineDone {
+    page i32
+    points cells.List<f64>
+    pageWidget sit.WidgetRef
+}
+
+struct documentViewFormFieldActivated {
+    page i32
+    name String
+    typeValue poppler.FieldType
+    area poppler.Rectangle
+    pageWidget sit.WidgetRef
+}
+
+enum Tool {
+    Select
+    Markup
+    Pen
+    Highlighter
+    Note
+    Text
+    Signature
+    Area
+    Point
+    Polyline
+}
+
+methods Tool {
+    fn Value(self) i32 {
+        match self {
+            Select: 0
+            Markup: 1
+            Pen: 2
+            Highlighter: 3
+            Note: 4
+            Text: 5
+            Signature: 6
+            Area: 7
+            Point: 8
+            Polyline: 9
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn ToolOf(value i32) Tool {
+    if value == 1 return Tool.Markup
+    if value == 2 return Tool.Pen
+    if value == 3 return Tool.Highlighter
+    if value == 4 return Tool.Note
+    if value == 5 return Tool.Text
+    if value == 6 return Tool.Signature
+    if value == 7 return Tool.Area
+    if value == 8 return Tool.Point
+    if value == 9 return Tool.Polyline
+    Tool.Select
+}
+
+enum ZoomMode {
+    FitWidth
+    FitPage
+    Custom
+}
+
+methods ZoomMode {
+    fn Value(self) i32 {
+        match self {
+            FitWidth: 0
+            FitPage: 1
+            Custom: 2
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn ZoomModeOf(value i32) ZoomMode {
+    if value == 1 return ZoomMode.FitPage
+    if value == 2 return ZoomMode.Custom
+    ZoomMode.FitWidth
+}
+
+struct searchHitData {
+    page i32
+    rect poppler.Rectangle
+}
+
+struct SearchHit implements cells.Handle<SearchHit> {
+    cell cells.Cell<searchHitData>
+
+    fn Clone(self) SearchHit { SearchHit { cell = self.cell.Clone() } }
+
+    fn Same(self, other SearchHit) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Page(self) i32 { cells.Read(self.cell, fn(data searchHitData) i32 { data.page }) }
+
+    fn SetPage(self, value i32) void { self.cell.Edit(fn(&data searchHitData) void capture(value) { data.page = value }) }
+
+    fn Rect(self) poppler.Rectangle { cells.Read(self.cell, fn(data searchHitData) poppler.Rectangle { data.rect }) }
+
+    fn SetRect(self, value poppler.Rectangle) void { self.cell.Edit(fn(&data searchHitData) void capture(value) { data.rect = value }) }
+}
+
+fn NoSearchHit() SearchHit { SearchHit { cell = cells.NullCell<searchHitData>() } }
+
+fn searchHitFields() searchHitData {
+
+    searchHitData {
+        page = 0
+        rect = poppler.NoRectangle()
+    }
+}
+
+fn freshSearchHit() SearchHit {
+
+    SearchHit { cell = cells.NewCell(searchHitFields()) }
+}
+
+fn NewSearchHit(page i32, rect poppler.Rectangle) SearchHit {
+    const made = freshSearchHit()
+    made.SetPage(page)
+    made.SetRect(rect)
+    made
+}
+
+struct weakDocumentView {
+    native Option<sit.Box>
+    cell cells.Weak<documentViewData>
+
+    fn Clone(self) weakDocumentView { weakDocumentView { native = self.native cell = self.cell.Clone() } }
+
+    fn Get(self) DocumentView { DocumentView { native = self.native cell = self.cell.Get() } }
+}
+
+struct documentViewData {
+    settings appcore.Settings
+    scroll Option<sit.ScrolledWindow>
+    column Option<sit.Box>
+    pages cells.List<PageWidget>
+    pending cells.List<PageWidget>
+    worker RenderWorker
+    textureCache cells.Map<String, sit.Texture>
+    cacheOrder cells.List<String>
+    inFlight cells.Set<String>
+    renderSource u32
+    selectionPage i32
+    selectionRect poppler.Rectangle
+    selectionStyle poppler.SelectionStyle
+    dragging bool
+    dragMoved bool
+    dragX f64
+    dragY f64
+    stroke cells.List<f64>
+    selectedPage i32
+    selectedAnnot poppler.Annot
+    selectedRect poppler.Rectangle
+    stampMode i32
+    stampOrigin poppler.Rectangle
+    stampImages cells.Map<String, drawing.Picture>
+    hits cells.List<SearchHit>
+    hitIndex i32
+    searchSource u32
+    pendingPage i32
+    restoreValue f64
+    pendingAttempts i32
+    pendingOffset f64
+    zoomAnchorFraction f64
+    zoomAnchorPage i32
+    lastWidth i32
+    lastHeight i32
+    pickCursor String
+    polyLimit i32
+    pageTint Option<[16]f64>
+    pageTintOffset [4]f64
+    polyPage i32
+    document ReaderDocument
+    zoom f64
+    zoomMode ZoomMode
+    currentPage i32
+    tool Tool
+    markupKind MarkupKind
+    signature drawing.Picture
+    pageChangedEvent cells.Signal<i32>
+    zoomChangedEvent cells.Signal<bool>
+    selectionChangedEvent cells.Signal<documentViewSelectionChanged>
+    annotationSelectedEvent cells.Signal<documentViewAnnotationSelected>
+    noteRequestedEvent cells.Signal<documentViewNoteRequested>
+    textRequestedEvent cells.Signal<documentViewTextRequested>
+    searchUpdatedEvent cells.Signal<documentViewSearchUpdated>
+    searchFinishedEvent cells.Signal<cells.List<SearchHit>>
+    linkActivatedEvent cells.Signal<String>
+    editedEvent cells.Signal<bool>
+    pageTintChangedEvent cells.Signal<bool>
+    areaPickedEvent cells.Signal<documentViewAreaPicked>
+    pointPickedEvent cells.Signal<documentViewPointPicked>
+    polylineDoneEvent cells.Signal<documentViewPolylineDone>
+    reloadedEvent cells.Signal<bool>
+    formFieldActivatedEvent cells.Signal<documentViewFormFieldActivated>
+    noticeEvent cells.Signal<String>
+}
+
+struct DocumentView implements cells.Handle<DocumentView> {
+    native Option<sit.Box>
+    cell cells.Cell<documentViewData>
+
+    fn Clone(self) DocumentView { DocumentView { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other DocumentView) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sit.Box { values.Must(self.native) }
+
+    fn Weak(self) weakDocumentView { weakDocumentView { native = self.native cell = self.cell.Weak() } }
+
+    fn Settings(self) appcore.Settings { cells.Read(self.cell, fn(data documentViewData) appcore.Settings { data.settings.Clone() }) }
+
+    fn SetSettings(self, value appcore.Settings) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.settings = value.Clone() }) }
+
+    fn Scroll(self) sit.ScrolledWindow { cells.Read(self.cell, fn(data documentViewData) sit.ScrolledWindow { values.Must(data.scroll) }) }
+
+    fn SetScroll(self, value sit.ScrolledWindow) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.scroll = .Some(value) }) }
+
+    fn Column(self) sit.Box { cells.Read(self.cell, fn(data documentViewData) sit.Box { values.Must(data.column) }) }
+
+    fn SetColumn(self, value sit.Box) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.column = .Some(value) }) }
+
+    fn Pages(self) cells.List<PageWidget> { cells.Read(self.cell, fn(data documentViewData) cells.List<PageWidget> { data.pages.Clone() }) }
+
+    fn SetPages(self, value cells.List<PageWidget>) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.pages = value.Clone() }) }
+
+    fn Pending(self) cells.List<PageWidget> { cells.Read(self.cell, fn(data documentViewData) cells.List<PageWidget> { data.pending.Clone() }) }
+
+    fn SetPending(self, value cells.List<PageWidget>) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.pending = value.Clone() }) }
+
+    fn Worker(self) RenderWorker { cells.Read(self.cell, fn(data documentViewData) RenderWorker { data.worker.Clone() }) }
+
+    fn SetWorker(self, value RenderWorker) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.worker = value.Clone() }) }
+
+    fn TextureCache(self) cells.Map<String, sit.Texture> { cells.Read(self.cell, fn(data documentViewData) cells.Map<String, sit.Texture> { data.textureCache.Clone() }) }
+
+    fn SetTextureCache(self, value cells.Map<String, sit.Texture>) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.textureCache = value.Clone() }) }
+
+    fn CacheOrder(self) cells.List<String> { cells.Read(self.cell, fn(data documentViewData) cells.List<String> { data.cacheOrder.Clone() }) }
+
+    fn SetCacheOrder(self, value cells.List<String>) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.cacheOrder = value.Clone() }) }
+
+    fn InFlight(self) cells.Set<String> { cells.Read(self.cell, fn(data documentViewData) cells.Set<String> { data.inFlight.Clone() }) }
+
+    fn SetInFlight(self, value cells.Set<String>) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.inFlight = value.Clone() }) }
+
+    fn RenderSource(self) u32 { cells.Read(self.cell, fn(data documentViewData) u32 { data.renderSource }) }
+
+    fn SetRenderSource(self, value u32) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.renderSource = value }) }
+
+    fn SelectionPage(self) i32 { cells.Read(self.cell, fn(data documentViewData) i32 { data.selectionPage }) }
+
+    fn SetSelectionPage(self, value i32) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.selectionPage = value }) }
+
+    fn SelectionRect(self) poppler.Rectangle { cells.Read(self.cell, fn(data documentViewData) poppler.Rectangle { data.selectionRect }) }
+
+    fn SetSelectionRect(self, value poppler.Rectangle) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.selectionRect = value }) }
+
+    fn SelectionStyle(self) poppler.SelectionStyle { cells.Read(self.cell, fn(data documentViewData) poppler.SelectionStyle { data.selectionStyle }) }
+
+    fn SetSelectionStyle(self, value poppler.SelectionStyle) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.selectionStyle = value }) }
+
+    fn Dragging(self) bool { cells.Read(self.cell, fn(data documentViewData) bool { data.dragging }) }
+
+    fn SetDragging(self, value bool) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.dragging = value }) }
+
+    fn DragMoved(self) bool { cells.Read(self.cell, fn(data documentViewData) bool { data.dragMoved }) }
+
+    fn SetDragMoved(self, value bool) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.dragMoved = value }) }
+
+    fn DragX(self) f64 { cells.Read(self.cell, fn(data documentViewData) f64 { data.dragX }) }
+
+    fn SetDragX(self, value f64) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.dragX = value }) }
+
+    fn DragY(self) f64 { cells.Read(self.cell, fn(data documentViewData) f64 { data.dragY }) }
+
+    fn SetDragY(self, value f64) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.dragY = value }) }
+
+    fn Stroke(self) cells.List<f64> { cells.Read(self.cell, fn(data documentViewData) cells.List<f64> { data.stroke.Clone() }) }
+
+    fn SetStroke(self, value cells.List<f64>) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.stroke = value.Clone() }) }
+
+    fn SelectedPage(self) i32 { cells.Read(self.cell, fn(data documentViewData) i32 { data.selectedPage }) }
+
+    fn SetSelectedPage(self, value i32) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.selectedPage = value }) }
+
+    fn SelectedAnnot(self) poppler.Annot { cells.Read(self.cell, fn(data documentViewData) poppler.Annot { data.selectedAnnot.Clone() }) }
+
+    fn SetSelectedAnnot(self, value poppler.Annot) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.selectedAnnot = value.Clone() }) }
+
+    fn SelectedRect(self) poppler.Rectangle { cells.Read(self.cell, fn(data documentViewData) poppler.Rectangle { data.selectedRect }) }
+
+    fn SetSelectedRect(self, value poppler.Rectangle) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.selectedRect = value }) }
+
+    fn StampMode(self) i32 { cells.Read(self.cell, fn(data documentViewData) i32 { data.stampMode }) }
+
+    fn SetStampMode(self, value i32) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.stampMode = value }) }
+
+    fn StampOrigin(self) poppler.Rectangle { cells.Read(self.cell, fn(data documentViewData) poppler.Rectangle { data.stampOrigin }) }
+
+    fn SetStampOrigin(self, value poppler.Rectangle) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.stampOrigin = value }) }
+
+    fn StampImages(self) cells.Map<String, drawing.Picture> { cells.Read(self.cell, fn(data documentViewData) cells.Map<String, drawing.Picture> { data.stampImages.Clone() }) }
+
+    fn SetStampImages(self, value cells.Map<String, drawing.Picture>) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.stampImages = value.Clone() }) }
+
+    fn Hits(self) cells.List<SearchHit> { cells.Read(self.cell, fn(data documentViewData) cells.List<SearchHit> { data.hits.Clone() }) }
+
+    fn SetHits(self, value cells.List<SearchHit>) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.hits = value.Clone() }) }
+
+    fn HitIndex(self) i32 { cells.Read(self.cell, fn(data documentViewData) i32 { data.hitIndex }) }
+
+    fn SetHitIndex(self, value i32) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.hitIndex = value }) }
+
+    fn SearchSource(self) u32 { cells.Read(self.cell, fn(data documentViewData) u32 { data.searchSource }) }
+
+    fn SetSearchSource(self, value u32) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.searchSource = value }) }
+
+    fn PendingPage(self) i32 { cells.Read(self.cell, fn(data documentViewData) i32 { data.pendingPage }) }
+
+    fn SetPendingPage(self, value i32) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.pendingPage = value }) }
+
+    fn RestoreValue(self) f64 { cells.Read(self.cell, fn(data documentViewData) f64 { data.restoreValue }) }
+
+    fn SetRestoreValue(self, value f64) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.restoreValue = value }) }
+
+    fn PendingAttempts(self) i32 { cells.Read(self.cell, fn(data documentViewData) i32 { data.pendingAttempts }) }
+
+    fn SetPendingAttempts(self, value i32) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.pendingAttempts = value }) }
+
+    fn PendingOffset(self) f64 { cells.Read(self.cell, fn(data documentViewData) f64 { data.pendingOffset }) }
+
+    fn SetPendingOffset(self, value f64) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.pendingOffset = value }) }
+
+    fn ZoomAnchorFraction(self) f64 { cells.Read(self.cell, fn(data documentViewData) f64 { data.zoomAnchorFraction }) }
+
+    fn SetZoomAnchorFraction(self, value f64) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.zoomAnchorFraction = value }) }
+
+    fn ZoomAnchorPage(self) i32 { cells.Read(self.cell, fn(data documentViewData) i32 { data.zoomAnchorPage }) }
+
+    fn SetZoomAnchorPage(self, value i32) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.zoomAnchorPage = value }) }
+
+    fn LastWidth(self) i32 { cells.Read(self.cell, fn(data documentViewData) i32 { data.lastWidth }) }
+
+    fn SetLastWidth(self, value i32) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.lastWidth = value }) }
+
+    fn LastHeight(self) i32 { cells.Read(self.cell, fn(data documentViewData) i32 { data.lastHeight }) }
+
+    fn SetLastHeight(self, value i32) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.lastHeight = value }) }
+
+    fn PickCursor(self) String { cells.Read(self.cell, fn(data documentViewData) String { strings.Copy(data.pickCursor) }) }
+
+    fn SetPickCursor(self, value String) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.pickCursor = strings.Copy(value) }) }
+
+    fn PolyLimit(self) i32 { cells.Read(self.cell, fn(data documentViewData) i32 { data.polyLimit }) }
+
+    fn SetPolyLimit(self, value i32) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.polyLimit = value }) }
+
+    fn PageTint(self) Option<[16]f64> { cells.Read(self.cell, fn(data documentViewData) Option<[16]f64> { data.pageTint }) }
+
+    fn SetPageTint(self, value Option<[16]f64>) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.pageTint = value }) }
+
+    fn PageTintOffset(self) [4]f64 { cells.Read(self.cell, fn(data documentViewData) [4]f64 { data.pageTintOffset }) }
+
+    fn SetPageTintOffset(self, value [4]f64) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.pageTintOffset = value }) }
+
+    fn PolyPage(self) i32 { cells.Read(self.cell, fn(data documentViewData) i32 { data.polyPage }) }
+
+    fn SetPolyPage(self, value i32) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.polyPage = value }) }
+
+    fn Document(self) ReaderDocument { cells.Read(self.cell, fn(data documentViewData) ReaderDocument { data.document.Clone() }) }
+
+    fn SetDocument(self, value ReaderDocument) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.document = value.Clone() }) }
+
+    fn Zoom(self) f64 { cells.Read(self.cell, fn(data documentViewData) f64 { data.zoom }) }
+
+    fn SetZoom(self, value f64) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.zoom = value }) }
+
+    fn ZoomMode(self) ZoomMode { cells.Read(self.cell, fn(data documentViewData) ZoomMode { data.zoomMode }) }
+
+    fn SetZoomMode(self, value ZoomMode) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.zoomMode = value }) }
+
+    fn CurrentPage(self) i32 { cells.Read(self.cell, fn(data documentViewData) i32 { data.currentPage }) }
+
+    fn SetCurrentPage(self, value i32) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.currentPage = value }) }
+
+    fn Tool(self) Tool { cells.Read(self.cell, fn(data documentViewData) Tool { data.tool }) }
+
+    fn SetTool(self, value Tool) void {
+        if self.Tool() == value return
+        self.cell.Edit(fn(&data documentViewData) void capture(value) { data.tool = value })
+        self.EmitNotice("tool")
+    }
+
+    fn MarkupKind(self) MarkupKind { cells.Read(self.cell, fn(data documentViewData) MarkupKind { data.markupKind }) }
+
+    fn SetMarkupKind(self, value MarkupKind) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.markupKind = value }) }
+
+    fn Signature(self) drawing.Picture { cells.Read(self.cell, fn(data documentViewData) drawing.Picture { data.signature.Clone() }) }
+
+    fn SetSignature(self, value drawing.Picture) void { self.cell.Edit(fn(&data documentViewData) void capture(value) { data.signature = value.Clone() }) }
+
+    fn OnPageChanged(self, $handler fn(i32) void) u64 { cells.Read(self.cell, fn(data documentViewData) cells.Signal<i32> { data.pageChangedEvent.Clone() }).Connect($handler) }
+
+    fn EmitPageChanged(self, page i32) void { cells.Read(self.cell, fn(data documentViewData) cells.Signal<i32> { data.pageChangedEvent.Clone() }).Emit(page) }
+
+    fn ForgetPageChanged(self, id u64) void { cells.Read(self.cell, fn(data documentViewData) cells.Signal<i32> { data.pageChangedEvent.Clone() }).Disconnect(id) }
+
+    fn OnZoomChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data documentViewData) cells.Signal<bool> { data.zoomChangedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitZoomChanged(self) void { cells.Read(self.cell, fn(data documentViewData) cells.Signal<bool> { data.zoomChangedEvent.Clone() }).Emit(true) }
+
+    fn ForgetZoomChanged(self, id u64) void { cells.Read(self.cell, fn(data documentViewData) cells.Signal<bool> { data.zoomChangedEvent.Clone() }).Disconnect(id) }
+
+    fn OnSelectionChanged(self, $handler fn(bool, i32, poppler.Rectangle) void) u64 { cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewSelectionChanged> { data.selectionChangedEvent.Clone() }).Connect(fn(value documentViewSelectionChanged) void capture($handler) { handler(value.hasSelection, value.page, value.area) }) }
+
+    fn EmitSelectionChanged(self, hasSelection bool, page i32, area poppler.Rectangle) void { cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewSelectionChanged> { data.selectionChangedEvent.Clone() }).Emit(documentViewSelectionChanged { hasSelection = hasSelection page = page area = area }) }
+
+    fn ForgetSelectionChanged(self, id u64) void { cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewSelectionChanged> { data.selectionChangedEvent.Clone() }).Disconnect(id) }
+
+    fn OnAnnotationSelected(self, $handler fn(i32, poppler.Annot, poppler.Rectangle, sit.WidgetRef) void) u64 { cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewAnnotationSelected> { data.annotationSelectedEvent.Clone() }).Connect(fn(value documentViewAnnotationSelected) void capture($handler) { handler(value.page, value.annot, value.area, value.pageWidget) }) }
+
+    fn EmitAnnotationSelected(self, page i32, annot poppler.Annot, area poppler.Rectangle, pageWidget sit.WidgetRef) void { cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewAnnotationSelected> { data.annotationSelectedEvent.Clone() }).Emit(documentViewAnnotationSelected { page = page annot = annot.Clone() area = area pageWidget = pageWidget }) }
+
+    fn ForgetAnnotationSelected(self, id u64) void { cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewAnnotationSelected> { data.annotationSelectedEvent.Clone() }).Disconnect(id) }
+
+    fn OnNoteRequested(self, $handler fn(i32, f64, f64, sit.WidgetRef) void) u64 { cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewNoteRequested> { data.noteRequestedEvent.Clone() }).Connect(fn(value documentViewNoteRequested) void capture($handler) { handler(value.page, value.x, value.y, value.pageWidget) }) }
+
+    fn EmitNoteRequested(self, page i32, x f64, y f64, pageWidget sit.WidgetRef) void { cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewNoteRequested> { data.noteRequestedEvent.Clone() }).Emit(documentViewNoteRequested { page = page x = x y = y pageWidget = pageWidget }) }
+
+    fn ForgetNoteRequested(self, id u64) void { cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewNoteRequested> { data.noteRequestedEvent.Clone() }).Disconnect(id) }
+
+    fn OnTextRequested(self, $handler fn(i32, poppler.Rectangle, sit.WidgetRef) void) u64 { cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewTextRequested> { data.textRequestedEvent.Clone() }).Connect(fn(value documentViewTextRequested) void capture($handler) { handler(value.page, value.area, value.pageWidget) }) }
+
+    fn EmitTextRequested(self, page i32, area poppler.Rectangle, pageWidget sit.WidgetRef) void { cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewTextRequested> { data.textRequestedEvent.Clone() }).Emit(documentViewTextRequested { page = page area = area pageWidget = pageWidget }) }
+
+    fn ForgetTextRequested(self, id u64) void { cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewTextRequested> { data.textRequestedEvent.Clone() }).Disconnect(id) }
+
+    fn OnSearchUpdated(self, $handler fn(i32, i32) void) u64 { cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewSearchUpdated> { data.searchUpdatedEvent.Clone() }).Connect(fn(value documentViewSearchUpdated) void capture($handler) { handler(value.count, value.current) }) }
+
+    fn EmitSearchUpdated(self, count i32, current i32) void { cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewSearchUpdated> { data.searchUpdatedEvent.Clone() }).Emit(documentViewSearchUpdated { count = count current = current }) }
+
+    fn ForgetSearchUpdated(self, id u64) void { cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewSearchUpdated> { data.searchUpdatedEvent.Clone() }).Disconnect(id) }
+
+    fn OnSearchFinished(self, $handler fn(cells.List<SearchHit>) void) u64 { cells.Read(self.cell, fn(data documentViewData) cells.Signal<cells.List<SearchHit>> { data.searchFinishedEvent.Clone() }).Connect($handler) }
+
+    fn EmitSearchFinished(self, results cells.List<SearchHit>) void { cells.Read(self.cell, fn(data documentViewData) cells.Signal<cells.List<SearchHit>> { data.searchFinishedEvent.Clone() }).Emit(results) }
+
+    fn ForgetSearchFinished(self, id u64) void { cells.Read(self.cell, fn(data documentViewData) cells.Signal<cells.List<SearchHit>> { data.searchFinishedEvent.Clone() }).Disconnect(id) }
+
+    fn OnLinkActivated(self, $handler fn(String) void) u64 { cells.Read(self.cell, fn(data documentViewData) cells.Signal<String> { data.linkActivatedEvent.Clone() }).Connect($handler) }
+
+    fn EmitLinkActivated(self, uri String) void { cells.Read(self.cell, fn(data documentViewData) cells.Signal<String> { data.linkActivatedEvent.Clone() }).Emit(uri) }
+
+    fn ForgetLinkActivated(self, id u64) void { cells.Read(self.cell, fn(data documentViewData) cells.Signal<String> { data.linkActivatedEvent.Clone() }).Disconnect(id) }
+
+    fn OnEdited(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data documentViewData) cells.Signal<bool> { data.editedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitEdited(self) void { cells.Read(self.cell, fn(data documentViewData) cells.Signal<bool> { data.editedEvent.Clone() }).Emit(true) }
+
+    fn ForgetEdited(self, id u64) void { cells.Read(self.cell, fn(data documentViewData) cells.Signal<bool> { data.editedEvent.Clone() }).Disconnect(id) }
+
+    fn OnPageTintChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data documentViewData) cells.Signal<bool> { data.pageTintChangedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitPageTintChanged(self) void { cells.Read(self.cell, fn(data documentViewData) cells.Signal<bool> { data.pageTintChangedEvent.Clone() }).Emit(true) }
+
+    fn ForgetPageTintChanged(self, id u64) void { cells.Read(self.cell, fn(data documentViewData) cells.Signal<bool> { data.pageTintChangedEvent.Clone() }).Disconnect(id) }
+
+    fn OnAreaPicked(self, $handler fn(i32, poppler.Rectangle, sit.WidgetRef) void) u64 { cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewAreaPicked> { data.areaPickedEvent.Clone() }).Connect(fn(value documentViewAreaPicked) void capture($handler) { handler(value.page, value.area, value.pageWidget) }) }
+
+    fn EmitAreaPicked(self, page i32, area poppler.Rectangle, pageWidget sit.WidgetRef) void { cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewAreaPicked> { data.areaPickedEvent.Clone() }).Emit(documentViewAreaPicked { page = page area = area pageWidget = pageWidget }) }
+
+    fn ForgetAreaPicked(self, id u64) void { cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewAreaPicked> { data.areaPickedEvent.Clone() }).Disconnect(id) }
+
+    fn OnPointPicked(self, $handler fn(i32, f64, f64, sit.WidgetRef) void) u64 { cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewPointPicked> { data.pointPickedEvent.Clone() }).Connect(fn(value documentViewPointPicked) void capture($handler) { handler(value.page, value.x, value.y, value.pageWidget) }) }
+
+    fn EmitPointPicked(self, page i32, x f64, y f64, pageWidget sit.WidgetRef) void { cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewPointPicked> { data.pointPickedEvent.Clone() }).Emit(documentViewPointPicked { page = page x = x y = y pageWidget = pageWidget }) }
+
+    fn ForgetPointPicked(self, id u64) void { cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewPointPicked> { data.pointPickedEvent.Clone() }).Disconnect(id) }
+
+    fn OnPolylineDone(self, $handler fn(i32, cells.List<f64>, sit.WidgetRef) void) u64 { cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewPolylineDone> { data.polylineDoneEvent.Clone() }).Connect(fn(value documentViewPolylineDone) void capture($handler) { handler(value.page, value.points, value.pageWidget) }) }
+
+    fn EmitPolylineDone(self, page i32, points cells.List<f64>, pageWidget sit.WidgetRef) void { cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewPolylineDone> { data.polylineDoneEvent.Clone() }).Emit(documentViewPolylineDone { page = page points = points.Clone() pageWidget = pageWidget }) }
+
+    fn ForgetPolylineDone(self, id u64) void { cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewPolylineDone> { data.polylineDoneEvent.Clone() }).Disconnect(id) }
+
+    fn OnReloaded(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data documentViewData) cells.Signal<bool> { data.reloadedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitReloaded(self) void { cells.Read(self.cell, fn(data documentViewData) cells.Signal<bool> { data.reloadedEvent.Clone() }).Emit(true) }
+
+    fn ForgetReloaded(self, id u64) void { cells.Read(self.cell, fn(data documentViewData) cells.Signal<bool> { data.reloadedEvent.Clone() }).Disconnect(id) }
+
+    fn OnFormFieldActivated(self, $handler fn(i32, String, poppler.FieldType, poppler.Rectangle, sit.WidgetRef) void) u64 { cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewFormFieldActivated> { data.formFieldActivatedEvent.Clone() }).Connect(fn(value documentViewFormFieldActivated) void capture($handler) { handler(value.page, value.name, value.typeValue, value.area, value.pageWidget) }) }
+
+    fn EmitFormFieldActivated(self, page i32, name String, typeValue poppler.FieldType, area poppler.Rectangle, pageWidget sit.WidgetRef) void { cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewFormFieldActivated> { data.formFieldActivatedEvent.Clone() }).Emit(documentViewFormFieldActivated { page = page name = strings.Copy(name) typeValue = typeValue area = area pageWidget = pageWidget }) }
+
+    fn ForgetFormFieldActivated(self, id u64) void { cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewFormFieldActivated> { data.formFieldActivatedEvent.Clone() }).Disconnect(id) }
+
+    fn OnNotice(self, $handler fn(String) void) u64 { cells.Read(self.cell, fn(data documentViewData) cells.Signal<String> { data.noticeEvent.Clone() }).Connect($handler) }
+
+    fn EmitNotice(self, property String) void { cells.Read(self.cell, fn(data documentViewData) cells.Signal<String> { data.noticeEvent.Clone() }).Emit(property) }
+
+    fn ForgetNotice(self, id u64) void { cells.Read(self.cell, fn(data documentViewData) cells.Signal<String> { data.noticeEvent.Clone() }).Disconnect(id) }
+
+    /// Calls the handler each time this property is set.
+    fn OnNotify(self, name String, $handler fn() void) u64 {
+        const wanted = strings.Copy(name)
+        self.OnNotice(fn(property String) void capture($handler, $wanted) { if property == wanted { handler() } })
+    }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data documentViewData) cells.Signal<i32> { data.pageChangedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data documentViewData) cells.Signal<bool> { data.zoomChangedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewSelectionChanged> { data.selectionChangedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewAnnotationSelected> { data.annotationSelectedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewNoteRequested> { data.noteRequestedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewTextRequested> { data.textRequestedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewSearchUpdated> { data.searchUpdatedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data documentViewData) cells.Signal<cells.List<SearchHit>> { data.searchFinishedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data documentViewData) cells.Signal<String> { data.linkActivatedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data documentViewData) cells.Signal<bool> { data.editedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data documentViewData) cells.Signal<bool> { data.pageTintChangedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewAreaPicked> { data.areaPickedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewPointPicked> { data.pointPickedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewPolylineDone> { data.polylineDoneEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data documentViewData) cells.Signal<bool> { data.reloadedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data documentViewData) cells.Signal<documentViewFormFieldActivated> { data.formFieldActivatedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data documentViewData) cells.Signal<String> { data.noticeEvent.Clone() }).Disconnect(id)
+    }
+
+    fn StampImage(self, page i32, area poppler.Rectangle) drawing.Picture {
+        const key = DocumentViewStampKey(page, area)
+        return values.ValueOr<drawing.Picture>(self.StampImages().Get(key), drawing.NoPicture()) if self.StampImages().Has(key) else drawing.NoPicture()
+    }
+
+    fn ApplyPageMode(self) void {
+        const hue = cells.RealsOf([-0.5740000009536743, 0.4259999990463257, 0.4259999990463257, 1.4299999475479126, 0.4300000071525574, 1.4299999475479126, 0.14399999380111694, 0.14399999380111694, -0.8560000061988831])
+        const mode = self.Settings().GetString("page-mode")
+        const m = cells.RealsOf([1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0])
+        const off = cells.RealsOf([0.0, 0.0, 0.0, 0.0])
+        var tint = cells.RealsOf([1.0, 1.0, 1.0])
+        var baseLevel = 0.0
+        var span = 0.0
+        if mode == "dim" {
+            for i in range(0, 3, 1) {
+                m.Set(i * 5, 0.7200000286102295)
+            }
+        }
+        if mode == "sepia" {
+            const sepia = cells.RealsOf([0.3930000066757202, 0.3490000069141388, 0.2720000147819519, 0.7689999938011169, 0.6859999895095825, 0.5339999794960022, 0.1889999955892563, 0.1679999977350235, 0.13099999725818634])
+            for r in range(0, 3, 1) {
+                for c in range(0, 3, 1) {
+                    m.Set(r * 4 + c, values.Single(sepia.At(r * 3 + c) * 0.9399999976158142))
+                }
+            }
+        }
+        if mode == "dark" {
+            baseLevel = 0.11999999731779099
+            span = 0.7799999713897705
+        }
+        if mode == "night" {
+            baseLevel = 0.07000000029802322
+            span = 0.6600000262260437
+            tint = cells.RealsOf([1.0, 0.8600000143051147, 0.6800000071525574])
+        }
+        if mode != "dim" && mode != "sepia" && mode != "dark" && mode != "night" {
+            self.SetPageTint(.None)
+            self.QueuePages()
+            return
+        }
+        if span > 0.0 {
+            for r in range(0, 3, 1) {
+                for c in range(0, 3, 1) {
+                    m.Set(r * 4 + c, values.Single(values.Single(-span * hue.At(r * 3 + c)) * tint.At(c)))
+                }
+            }
+            for c in range(0, 3, 1) {
+                off.Set(c, values.Single(values.Single(baseLevel + span) * tint.At(c)))
+            }
+        }
+        const rows [16]f64 = [m.At(0), m.At(1), m.At(2), m.At(3), m.At(4), m.At(5), m.At(6), m.At(7), m.At(8), m.At(9), m.At(10), m.At(11), m.At(12), m.At(13), m.At(14), m.At(15)]
+        self.SetPageTint(.Some(rows))
+        const shift [4]f64 = [off.At(0), off.At(1), off.At(2), off.At(3)]
+        self.SetPageTintOffset(shift)
+        self.QueuePages()
+    }
+
+    fn QueuePages(self) void {
+        if self.Pages().IsNull() return
+        for pw in self.Pages().Items() {
+            pw.base.QueueDraw()
+        }
+        self.EmitPageTintChanged()
+    }
+
+    fn PageWidget(self, index i32) PageWidget {
+        return self.Pages().At(index) if index >= 0 && index < self.Pages().Size() else NoPageWidget()
+    }
+
+    fn RestartWorker(self) void {
+        if !self.Worker().IsNull() {
+            self.Worker().Stop()
+        }
+        self.SetWorker(NoRenderWorker())
+        self.TextureCache().Clear()
+        self.CacheOrder().Clear()
+        self.InFlight().Clear()
+        if self.Document().IsNull() return
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.Document().RenderSourceBytes() else fault {
+                failure = .Some(fault)
+                break
+            }
+            const got2 = NewRenderWorker(got, self.Document().Password()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            self.SetWorker(got2.Clone())
+            const owner = self.Clone()
+            discard self.Worker().OnRendered(fn(value1 RenderJob) void capture($owner) { discard owner.OnRendered(value1) })
+            break
+        }
+        match failure {
+            Some(e): {
+                self.SetWorker(NoRenderWorker())
+            }
+            None: {}
+        }
+    }
+
+    fn CacheKey(self, page i32, z f64) String {
+        return format.I32(page) + ":" + format.I32(values.IntOfF64(numeric.Round(z * 1000.0)))
+    }
+
+    fn RememberTexture(self, key String, texture sit.Texture) void {
+        if !self.TextureCache().Has(key) {
+            self.CacheOrder().Add(strings.Copy(key))
+        }
+        self.TextureCache().Set(strings.Copy(key), texture)
+        while self.CacheOrder().Size() > 48 {
+            discard self.TextureCache().Unset(self.CacheOrder().RemoveAt(0))
+        }
+    }
+
+    fn OnRendered(self, job RenderJob) void {
+        if self.Document().IsNull() || job.Pixels().IsNull() return
+        const factor = numeric.MaxInt(1, self.base().GetScaleFactor())
+        const z = job.Scale() / f64.From(factor)
+        const key = self.CacheKey(job.Page(), z)
+        discard self.InFlight().Remove(key)
+        const texture = sit.NewMemoryTexture(job.Width(), job.Height(), sit.MemoryFormat.B8G8R8A8_PREMULTIPLIED, job.Pixels().ToBytes(), job.Stride())
+        self.RememberTexture(key, texture)
+        if job.Page() >= self.Pages().Size() || self.Document().IsTouched(job.Page()) return
+        if numeric.Abs(z - self.Zoom()) > 0.0005 return
+        const pw = self.Pages().At(job.Page())
+        pw.SetTexture(.Some(texture))
+        pw.SetTextureZoom(self.Zoom())
+        pw.base.QueueDraw()
+    }
+
+    fn Unload(self) void {
+        if !self.Worker().IsNull() {
+            self.Worker().Stop()
+        }
+        self.SetWorker(NoRenderWorker())
+        self.TextureCache().Clear()
+        self.CacheOrder().Clear()
+        self.ClearSelection()
+        self.DeselectAnnotation()
+        self.Hits().Clear()
+        self.SetHitIndex(-1)
+        var child Option<sit.WidgetRef> = .None
+        while true {
+            child = self.Column().GetFirstChild()
+            if !(!child.IsNone()) break
+            self.Column().Remove(values.Must(child))
+        }
+        self.Pending().Clear()
+        self.SetPages(cells.Handles<PageWidget>())
+        self.SetDocument(NoReaderDocument())
+    }
+
+    fn Load(self, doc ReaderDocument, page i32) void {
+        self.ClearSelection()
+        self.DeselectAnnotation()
+        self.Hits().Clear()
+        self.SetHitIndex(-1)
+        var child Option<sit.WidgetRef> = .None
+        while true {
+            child = self.Column().GetFirstChild()
+            if !(!child.IsNone()) break
+            self.Column().Remove(values.Must(child))
+        }
+        self.Pending().Clear()
+        self.SetDocument(doc.Clone())
+        const items = cells.Handles<PageWidget>()
+        items.Resize(doc.NPages(), NoPageWidget())
+        self.SetPages(items.Clone())
+        var i = 0
+        while i < doc.NPages() {
+            const pw = NewPageWidget(self, i)
+            self.AttachInput(pw)
+            self.Pages().Set(i, pw.Clone())
+            self.Column().Append(pw.base)
+            i += 1
+        }
+        const owner = self.Clone()
+        discard doc.OnPageChanged(fn(index i32) void capture($owner) {
+            if index >= 0 && index < owner.Pages().Size() {
+                owner.Pages().At(index).Invalidate()
+            }
+            owner.EmitEdited()
+        })
+        const owner2 = self.Clone()
+        const doc2 = doc.Clone()
+        discard doc.OnSaved(fn() void capture($owner2, $doc2) {
+            if owner2.Document().Same(doc2) {
+                owner2.RestartWorker()
+            }
+        })
+        const owner3 = self.Clone()
+        const doc3 = doc.Clone()
+        discard doc.OnReloaded(fn() void capture($owner3, $doc3) {
+            if !owner3.Document().Same(doc3) return
+            const settling = owner3.PendingPage() >= 0 && owner3.RestoreValue() >= 0.0
+            const keep = owner3.PendingPage() if settling else owner3.CurrentPage()
+            const offset = owner3.RestoreValue() if settling else owner3.Scroll().GetVadjustment().GetValue()
+            const mode = owner3.ZoomMode()
+            const z = owner3.Zoom()
+            const count = owner3.Pages().Size()
+            owner3.Load(doc3, numeric.ClampInt(keep, 0, doc3.NPages() - 1))
+            if count == doc3.NPages() {
+                if mode == ZoomMode.Custom {
+                    owner3.ChangeZoom(z, mode)
+                } else {
+                    if mode == ZoomMode.FitPage {
+                        owner3.FitPage()
+                    }
+                }
+                owner3.SetRestoreValue(offset)
+            }
+            owner3.EmitReloaded()
+            owner3.EmitEdited()
+        })
+        self.RestartWorker()
+        self.SetZoomMode(ZoomMode.FitWidth)
+        self.ApplyFit()
+        self.GoTo(numeric.ClampInt(page, 0, doc.NPages() - 1), -1.0)
+    }
+
+    fn OnViewportChanged(self) void {
+        const width = values.IntOfF64(self.Scroll().GetHadjustment().GetPageSize())
+        const height = values.IntOfF64(self.Scroll().GetVadjustment().GetPageSize())
+        if width == self.LastWidth() && height == self.LastHeight() return
+        self.SetLastWidth(width)
+        self.SetLastHeight(height)
+        if self.ZoomMode() != ZoomMode.Custom {
+            self.ApplyFit()
+        }
+    }
+
+    fn ApplyFit(self) void {
+        if self.Document().IsNull() || self.Document().NPages() == 0 return
+        const width = values.IntOfF64(self.Scroll().GetHadjustment().GetPageSize())
+        const height = values.IntOfF64(self.Scroll().GetVadjustment().GetPageSize())
+        if width <= 1 return
+        const availableW = numeric.MaxInt(100, width - DocumentViewGap() * 2 - 14)
+        const availableH = numeric.MaxInt(100, height - DocumentViewGap() * 2)
+        var widest = 0.0
+        var tallest = 0.0
+        var i = 0
+        while i < self.Document().NPages() {
+            widest = numeric.Max(widest, self.Document().Width(i))
+            tallest = numeric.Max(tallest, self.Document().Height(i))
+            i += 1
+        }
+        var z = f64.From(availableW) / widest
+        if self.ZoomMode() == ZoomMode.FitPage {
+            z = numeric.Min(z, f64.From(availableH) / self.Document().Height(self.CurrentPage()))
+        }
+        self.ChangeZoom(z, self.ZoomMode())
+    }
+
+    fn FitWidth(self) void {
+        self.SetZoomMode(ZoomMode.FitWidth)
+        self.ApplyFit()
+    }
+
+    fn FitPage(self) void {
+        self.SetZoomMode(ZoomMode.FitPage)
+        self.ApplyFit()
+    }
+
+    fn ZoomTo(self, valueValue f64) void {
+        self.ChangeZoom(valueValue, ZoomMode.Custom)
+    }
+
+    fn ChangeZoom(self, valueValue f64, mode ZoomMode) void {
+        const z = numeric.Clamp(valueValue, DocumentViewMinZoom(), DocumentViewMaxZoom())
+        self.SetZoomMode(mode)
+        if numeric.Abs(z - self.Zoom()) < 0.001 {
+            self.EmitZoomChanged()
+            return
+        }
+        self.RememberAnchor()
+        self.SetZoom(z)
+        for pw in self.Pages().Items() {
+            pw.base.QueueResize()
+        }
+        self.EmitZoomChanged()
+        const owner = self.Clone()
+        discard sit.AddIdle(200, fn() bool capture($owner) {
+            owner.RestoreAnchor()
+            owner.QueueVisible()
+            return false
+        })
+    }
+
+    fn RememberAnchor(self) void {
+        if self.Pages().Size() == 0 || self.PendingPage() >= 0 {
+            self.SetZoomAnchorFraction(-1.0)
+            return
+        }
+        self.SetZoomAnchorPage(self.CurrentPage())
+        var b = sit.WidgetBounds { X = 0.0 Y = 0.0 Width = 0.0 Height = 0.0 }
+        const found = self.Pages().At(self.CurrentPage()).base.ComputeBounds(self.Column())
+        match found {
+            Some(place): {
+                b = place
+            }
+            None: {}
+        }
+        if !found.IsNone() && b.Height > 0.0 {
+            const viewTop = self.Scroll().GetVadjustment().GetValue() - f64.From(self.Column().GetMarginTop())
+            self.SetZoomAnchorFraction((viewTop - b.Y) / b.Height)
+        } else {
+            self.SetZoomAnchorFraction(0.0)
+        }
+    }
+
+    fn RestoreAnchor(self) void {
+        if self.ZoomAnchorFraction() < -0.5 || self.Pages().Size() == 0 || self.PendingPage() >= 0 return
+        var b = sit.WidgetBounds { X = 0.0 Y = 0.0 Width = 0.0 Height = 0.0 }
+        const found = self.Pages().At(self.ZoomAnchorPage()).base.ComputeBounds(self.Column())
+        match found {
+            Some(place): {
+                b = place
+            }
+            None: {}
+        }
+        if !found.IsNone() {
+            self.Scroll().GetVadjustment().SetValue(b.Y + f64.From(self.Column().GetMarginTop()) + self.ZoomAnchorFraction() * b.Height)
+        }
+        self.SetZoomAnchorFraction(-1.0)
+    }
+
+    fn GoTo(self, index i32, yPt f64) void {
+        if self.Document().IsNull() || self.Pages().Size() == 0 return
+        self.SetPendingPage(numeric.ClampInt(index, 0, self.Pages().Size() - 1))
+        self.SetPendingOffset(yPt)
+        const owner = self.Clone()
+        discard sit.AddIdle(200, fn() bool capture($owner) {
+            owner.ApplyPendingScroll()
+            return false
+        })
+    }
+
+    fn ApplyPendingScroll(self) void {
+        if self.PendingPage() < 0 return
+        var b = sit.WidgetBounds { X = 0.0 Y = 0.0 Width = 0.0 Height = 0.0 }
+        const found = self.Pages().At(self.PendingPage()).base.ComputeBounds(self.Column())
+        match found {
+            Some(place): {
+                b = place
+            }
+            None: {}
+        }
+        if !(!found.IsNone()) {
+            const owner = self.Clone()
+            discard sit.AddTimeout(0, 30, fn() bool capture($owner) {
+                owner.ApplyPendingScroll()
+                return false
+            })
+            return
+        }
+        var target = b.Y + f64.From(self.Column().GetMarginTop()) - f64.From(DocumentViewGap() / 2)
+        if self.PendingOffset() >= 0.0 {
+            target += self.PendingOffset() * self.Zoom() - self.Scroll().GetVadjustment().GetPageSize() * 0.25
+        }
+        const limit = self.Scroll().GetVadjustment().GetUpper() - self.Scroll().GetVadjustment().GetPageSize()
+        var holds = target > limit + 1.0
+        if holds {
+            const before = self.PendingAttempts()
+            self.SetPendingAttempts(self.PendingAttempts() + 1)
+            holds = before < 40
+        }
+        if holds {
+            const owner = self.Clone()
+            discard sit.AddTimeout(0, 25, fn() bool capture($owner) {
+                owner.ApplyPendingScroll()
+                return false
+            })
+            return
+        }
+        self.SetPendingAttempts(0)
+        if self.RestoreValue() >= 0.0 {
+            target = self.RestoreValue()
+            self.SetRestoreValue(-1.0)
+        }
+        self.Scroll().GetVadjustment().SetValue(numeric.Clamp(target, 0.0, limit))
+        self.SetCurrentPage(self.PendingPage())
+        self.SetPendingPage(-1)
+        self.EmitPageChanged(self.CurrentPage())
+        self.QueueVisible()
+    }
+
+    fn OnScrolled(self) void {
+        if self.Pages().Size() == 0 return
+        const probe = self.Scroll().GetVadjustment().GetValue() + self.Scroll().GetVadjustment().GetPageSize() * 0.3
+        var best = self.CurrentPage()
+        for i in range(0, self.Pages().Size(), 1) {
+            var b = sit.WidgetBounds { X = 0.0 Y = 0.0 Width = 0.0 Height = 0.0 }
+            const found = self.Pages().At(i).base.ComputeBounds(self.Column())
+            match found {
+                Some(place): {
+                    b = place
+                }
+                None: {}
+            }
+            if !(!found.IsNone()) continue
+            const top = b.Y + f64.From(self.Column().GetMarginTop())
+            if probe >= top - f64.From(DocumentViewGap()) && probe <= top + b.Height {
+                best = i
+                break
+            }
+        }
+        if best != self.CurrentPage() && self.PendingPage() < 0 {
+            self.SetCurrentPage(best)
+            self.EmitPageChanged(best)
+        }
+        self.QueueVisible()
+    }
+
+    fn IsNearView(self, pw PageWidget, marginScreens f64) bool {
+        var b = sit.WidgetBounds { X = 0.0 Y = 0.0 Width = 0.0 Height = 0.0 }
+        const found = pw.base.ComputeBounds(self.Column())
+        match found {
+            Some(place): {
+                b = place
+            }
+            None: {}
+        }
+        if !(!found.IsNone()) return false
+        const top = b.Y + f64.From(self.Column().GetMarginTop())
+        const viewTop = self.Scroll().GetVadjustment().GetValue()
+        const viewH = self.Scroll().GetVadjustment().GetPageSize()
+        return top + b.Height >= viewTop - viewH * marginScreens && top <= viewTop + viewH * (1.0 + marginScreens)
+    }
+
+    fn QueueVisible(self) void {
+        for pw in self.Pages().Items() {
+            if self.IsNearView(pw, 0.5) {
+                if pw.Texture().IsNone() || pw.TextureZoom() != self.Zoom() {
+                    self.RequestRender(pw)
+                }
+            } else {
+                if !pw.Texture().IsNone() && !self.IsNearView(pw, 3.0) {
+                    pw.SetTexture(.None)
+                    pw.SetTextureZoom(0.0)
+                }
+            }
+        }
+    }
+
+    fn RequestRender(self, pw PageWidget) void {
+        if !self.Pending().Contains(pw) {
+            self.Pending().Add(pw.Clone())
+        }
+        if self.RenderSource() == 0 {
+            const owner = self.Clone()
+            self.SetRenderSource(sit.AddIdle(200, fn() bool capture($owner) { owner.RenderNext() }))
+        }
+    }
+
+    fn RenderNext(self) bool {
+        while self.Pending().Size() > 0 {
+            const pw = self.Pending().RemoveAt(0)
+            if self.Document().IsNull() || !self.IsNearView(pw, 0.6) continue
+            if !pw.Texture().IsNone() && pw.TextureZoom() == self.Zoom() continue
+            self.RenderPage(pw)
+            return true
+        }
+        self.SetRenderSource(0)
+        return false
+    }
+
+    fn RenderPage(self, pw PageWidget) void {
+        const factor = numeric.MaxInt(1, self.base().GetScaleFactor())
+        const key = self.CacheKey(pw.Index(), self.Zoom())
+        if !self.Document().IsTouched(pw.Index()) {
+            if self.TextureCache().Has(key) {
+                pw.SetTexture(self.TextureCache().Get(key))
+                pw.SetTextureZoom(self.Zoom())
+                pw.base.QueueDraw()
+                return
+            }
+            if !self.Worker().IsNull() {
+                if !self.InFlight().Has(key) {
+                    discard self.InFlight().Add(strings.Copy(key))
+                    self.Worker().Request(pw.Index(), self.Zoom() * f64.From(factor))
+                }
+                return
+            }
+        }
+        var scale = self.Zoom() * f64.From(factor)
+        var w = numeric.MaxInt(1, values.IntOfF64(numeric.Ceil(self.Document().Width(pw.Index()) * scale)))
+        var h = numeric.MaxInt(1, values.IntOfF64(numeric.Ceil(self.Document().Height(pw.Index()) * scale)))
+        if i64.From(w) * i64.From(h) > 60000000 {
+            const shrink = numeric.Sqrt(60000000.0 / (f64.From(w) * f64.From(h)))
+            scale *= shrink
+            w = values.IntOfF64(f64.From(w) * shrink)
+            h = values.IntOfF64(f64.From(h) * shrink)
+        }
+        const surface = drawing.NewPicture(w, h)
+        const cr = surface.Canvas()
+        cr.SetSourceRgb(1.0, 1.0, 1.0)
+        cr.Paint()
+        cr.Scale(scale, scale)
+        self.Document().RenderPage(pw.Index(), cr)
+        pw.SetTexture(.Some(surface.Surface().Texture()))
+        pw.SetTextureZoom(self.Zoom())
+        pw.base.QueueDraw()
+    }
+
+    fn RefreshPage(self, index i32) void {
+        const pw = self.PageWidget(index)
+        if !pw.IsNull() {
+            pw.Invalidate()
+        }
+    }
+
+    fn UseMainThread(self) void {
+        if !self.Worker().IsNull() {
+            self.Worker().Stop()
+        }
+        self.SetWorker(NoRenderWorker())
+        self.RefreshAll()
+    }
+
+    fn RefreshAll(self) void {
+        self.TextureCache().Clear()
+        self.CacheOrder().Clear()
+        self.InFlight().Clear()
+        if !self.Worker().IsNull() {
+            self.Worker().CancelPending()
+        }
+        for pw in self.Pages().Items() {
+            pw.Invalidate()
+        }
+    }
+
+    fn PointRect(self, x f64, y f64) poppler.Rectangle {
+        return GeometryRect(x, y, x, y)
+    }
+
+    fn AnnotationAt(self, index i32, x f64, y f64, &area poppler.Rectangle) poppler.Annot {
+        area = GeometryRect(0.0, 0.0, 0.0, 0.0)
+        var found = poppler.NilAnnot()
+        for mapping in self.Document().Annotations(index).Items() {
+            var r = mapping.Area
+            const t = mapping.Annot.Type()
+            if t == poppler.AnnotType.Text {
+                r = GeometryRect(r.X1, r.Y1, r.X1 + 24.0, r.Y1 + 24.0)
+            }
+            if GeometryContains(r, x, y) {
+                found = mapping.Annot.Clone()
+                area = r
+            }
+        }
+        return found
+    }
+
+    fn LinkAt(self, index i32, x f64, y f64) poppler.LinkMapping {
+        const h = self.Document().Height(index)
+        for mapping in self.Document().Page(index).GetLinkMapping().Items() {
+            const r = GeometryToView(mapping.Area, h)
+            if GeometryContains(r, x, y) return mapping.Clone()
+        }
+        return poppler.NilLinkMapping()
+    }
+
+    fn TextAt(self, index i32, x f64, y f64) bool {
+        const region = self.Document().Page(index).GetSelectedRegion(1.0, poppler.SelectionStyle.Word, self.PointRect(x, y))
+        return region.Size() > 0
+    }
+
+    fn AttachInput(self, pw PageWidget) void {
+        const drag = sit.NewGestureDrag()
+        drag.SetButton(1)
+        const pw2 = pw.Clone()
+        const owner = self.Clone()
+        discard drag.OnDragBegin(fn(x f64, y f64) void capture(drag, $pw2, $owner) {
+            if DocumentViewFromPopup(drag, pw2.base.AsWidget()) {
+                discard drag.SetState(sit.EventSequenceState.Denied)
+                return
+            }
+            owner.OnDragBegin(pw2, x / owner.Zoom(), y / owner.Zoom())
+        })
+        const owner2 = self.Clone()
+        const pw3 = pw.Clone()
+        discard drag.OnDragUpdate(fn(dx f64, dy f64) void capture(drag, $owner2, $pw3) {
+            var sx = 0.0
+            var sy = 0.0
+            const found = drag.GetStartPoint()
+            match found {
+                Some(place): {
+                    sx = place[0]
+                    sy = place[1]
+                }
+                None: {}
+            }
+            discard (!found.IsNone())
+            owner2.OnDragUpdate(pw3, (sx + dx) / owner2.Zoom(), (sy + dy) / owner2.Zoom())
+        })
+        const owner3 = self.Clone()
+        const pw4 = pw.Clone()
+        discard drag.OnDragEnd(fn(dx f64, dy f64) void capture(drag, $owner3, $pw4) {
+            var sx = 0.0
+            var sy = 0.0
+            const found = drag.GetStartPoint()
+            match found {
+                Some(place): {
+                    sx = place[0]
+                    sy = place[1]
+                }
+                None: {}
+            }
+            discard (!found.IsNone())
+            owner3.OnDragEnd(pw4, (sx + dx) / owner3.Zoom(), (sy + dy) / owner3.Zoom())
+        })
+        pw.base.AddController(drag)
+        const click = sit.NewGestureClick()
+        click.SetButton(1)
+        const pw5 = pw.Clone()
+        const owner4 = self.Clone()
+        discard click.OnPressed(fn(n i32, x f64, y f64) void capture(click, $pw5, $owner4) {
+            if DocumentViewFromPopup(click, pw5.base.AsWidget()) {
+                discard click.SetState(sit.EventSequenceState.Denied)
+                return
+            }
+            if owner4.Tool() == Tool.Polyline && n == 2 {
+                owner4.FinishPolyline()
+                return
+            }
+            if owner4.Tool() == Tool.Select && (n == 2 || n == 3) {
+                owner4.SetSelectionStyle(poppler.SelectionStyle.Word if n == 2 else poppler.SelectionStyle.Line)
+                owner4.SelectArea(pw5, owner4.PointRect(x / owner4.Zoom(), y / owner4.Zoom()), -1.0, -1.0, -1.0, -1.0)
+                owner4.EmitSelection()
+            }
+        })
+        const pw6 = pw.Clone()
+        const owner5 = self.Clone()
+        discard click.OnReleased(fn(n i32, x f64, y f64) void capture(click, $pw6, $owner5) {
+            if DocumentViewFromPopup(click, pw6.base.AsWidget()) return
+            if n == 1 && !owner5.DragMoved() {
+                owner5.OnClick(pw6, x / owner5.Zoom(), y / owner5.Zoom())
+            }
+        })
+        pw.base.AddController(click)
+        const motion = sit.NewEventControllerMotion()
+        const pw7 = pw.Clone()
+        const owner6 = self.Clone()
+        discard motion.OnMotion(fn(x f64, y f64) void capture(motion, $pw7, $owner6) {
+            if DocumentViewFromPopup(motion, pw7.base.AsWidget()) return
+            owner6.UpdateCursor(pw7, x / owner6.Zoom(), y / owner6.Zoom())
+        })
+        pw.base.AddController(motion)
+    }
+
+    fn UpdateCursor(self, pw PageWidget, x f64, y f64) void {
+        if self.Document().IsNull() return
+        var name = "default"
+        const subject = self.Tool()
+        if subject == Tool.Pen || subject == Tool.Highlighter {
+            name = "crosshair"
+        }
+        if subject == Tool.Note || subject == Tool.Signature {
+            name = "copy"
+        }
+        if subject == Tool.Text {
+            name = "cell"
+        }
+        if subject == Tool.Area || subject == Tool.Point || subject == Tool.Polyline {
+            name = self.PickCursor()
+        }
+        if subject != Tool.Pen && subject != Tool.Highlighter && subject != Tool.Note && subject != Tool.Signature && subject != Tool.Text && subject != Tool.Area && subject != Tool.Point && subject != Tool.Polyline {
+            var area = poppler.NoRectangle()
+            if !self.SelectedAnnot().IsNull() && self.SelectedPage() == pw.Index() && self.SelectedAnnot().Type() == poppler.AnnotType.Stamp && GeometryContains(GeometryRect(self.SelectedRect().X1 - 8.0 / self.Zoom(), self.SelectedRect().Y1 - 8.0 / self.Zoom(), self.SelectedRect().X2 + 8.0 / self.Zoom(), self.SelectedRect().Y2 + 8.0 / self.Zoom()), x, y) {
+                name = "nwse-resize" if self.CornerAt(x, y) >= 0 else "move"
+            } else {
+                if !self.LinkAt(pw.Index(), x, y).IsNull() || !self.AnnotationAt(pw.Index(), x, y, &area).IsNull() {
+                    name = "pointer"
+                } else {
+                    if self.TextAt(pw.Index(), x, y) {
+                        name = "text"
+                    }
+                }
+            }
+        }
+        pw.base.SetCursorFromName(name)
+    }
+
+    fn CornerAt(self, x f64, y f64) i32 {
+        const tolerance = 10.0 / self.Zoom()
+        const cx = cells.RealsOf([self.SelectedRect().X1, self.SelectedRect().X2, self.SelectedRect().X1, self.SelectedRect().X2])
+        const cy = cells.RealsOf([self.SelectedRect().Y1, self.SelectedRect().Y1, self.SelectedRect().Y2, self.SelectedRect().Y2])
+        for i in range(0, 4, 1) {
+            if numeric.Abs(x - cx.At(i)) <= tolerance && numeric.Abs(y - cy.At(i)) <= tolerance return i
+        }
+        return -1
+    }
+
+    fn OnDragBegin(self, pw PageWidget, x f64, y f64) void {
+        self.SetDragging(true)
+        self.SetDragMoved(false)
+        self.SetDragX(x)
+        self.SetDragY(y)
+        self.SetStampMode(0)
+        const subject = self.Tool()
+        if subject == Tool.Select {
+            if self.SelectedAnnot().Type() == poppler.AnnotType.Stamp && self.SelectedPage() == pw.Index() && !self.StampImage(pw.Index(), self.SelectedRect()).IsNull() {
+                const corner = self.CornerAt(x, y)
+                if corner >= 0 {
+                    self.SetStampMode(2 + corner)
+                    self.SetStampOrigin(self.SelectedRect())
+                    return
+                }
+                if GeometryContains(self.SelectedRect(), x, y) {
+                    self.SetStampMode(1)
+                    self.SetStampOrigin(self.SelectedRect())
+                    return
+                }
+            }
+        }
+        if subject == Tool.Pen || subject == Tool.Highlighter {
+            self.SetStroke(cells.Reals())
+            self.Stroke().Add(x)
+            self.Stroke().Add(y)
+            pw.Strokes().Clear()
+            pw.Strokes().Add(self.Stroke())
+            const marker = self.Tool() == Tool.Highlighter
+            pw.SetStrokeColor(self.Settings().GetString("highlight-color") if marker else self.Settings().GetString("pen-color"))
+            pw.SetStrokeWidth(12.0 if marker else self.Settings().GetDouble("pen-width"))
+            pw.SetStrokeAlpha(self.Settings().GetDouble("highlight-opacity") if marker else 1.0)
+        }
+    }
+
+    fn OnDragUpdate(self, pw PageWidget, x f64, y f64) void {
+        var x2 = x
+        var y2 = y
+        if !self.Dragging() || self.Document().IsNull() return
+        if !self.DragMoved() && numeric.Abs((x2 - self.DragX()) * self.Zoom()) < 3.0 && numeric.Abs((y2 - self.DragY()) * self.Zoom()) < 3.0 return
+        self.SetDragMoved(true)
+        const w = self.Document().Width(pw.Index())
+        const h = self.Document().Height(pw.Index())
+        x2 = numeric.Clamp(x2, 0.0, w)
+        y2 = numeric.Clamp(y2, 0.0, h)
+        if self.StampMode() == 1 {
+            const dx = x2 - self.DragX()
+            const dy = y2 - self.DragY()
+            const rw = self.StampOrigin().X2 - self.StampOrigin().X1
+            const rh = self.StampOrigin().Y2 - self.StampOrigin().Y1
+            const nx = numeric.Clamp(self.StampOrigin().X1 + dx, 0.0, w - rw)
+            const ny = numeric.Clamp(self.StampOrigin().Y1 + dy, 0.0, h - rh)
+            self.SetSelectedRect(GeometryRect(nx, ny, nx + rw, ny + rh))
+            pw.SetOutline(self.SelectedRect())
+            pw.base.QueueDraw()
+            return
+        }
+        if self.StampMode() >= 2 {
+            const corner = self.StampMode() - 2
+            const ax = self.StampOrigin().X2 if corner == 0 || corner == 2 else self.StampOrigin().X1
+            const ay = self.StampOrigin().Y2 if corner == 0 || corner == 1 else self.StampOrigin().Y1
+            const ratio = (self.StampOrigin().Y2 - self.StampOrigin().Y1) / numeric.Max(1.0, self.StampOrigin().X2 - self.StampOrigin().X1)
+            const nw = numeric.Max(24.0, numeric.Abs(x2 - ax))
+            const nh = nw * ratio
+            const nx = ax - nw if x2 < ax else ax
+            const ny = ay - nh if y2 < ay else ay
+            self.SetSelectedRect(GeometryRect(nx, ny, nx + nw, ny + nh))
+            pw.SetOutline(self.SelectedRect())
+            pw.base.QueueDraw()
+            return
+        }
+        const subject = self.Tool()
+        if subject == Tool.Select || subject == Tool.Markup {
+            self.SetSelectionStyle(poppler.SelectionStyle.Glyph)
+            self.SelectArea(pw, GeometryRect(self.DragX(), self.DragY(), x2, y2), self.DragX(), self.DragY(), x2, y2)
+        }
+        if subject == Tool.Pen || subject == Tool.Highlighter {
+            if !self.Stroke().IsNull() {
+                self.Stroke().Add(x2)
+                self.Stroke().Add(y2)
+                pw.base.QueueDraw()
+            }
+        }
+        if subject == Tool.Text || subject == Tool.Area {
+            pw.SetGhost(GeometryRect(self.DragX(), self.DragY(), x2, y2))
+            pw.base.QueueDraw()
+        }
+    }
+
+    fn OnDragEnd(self, pw PageWidget, x f64, y f64) void {
+        if !self.Dragging() || self.Document().IsNull() return
+        self.SetDragging(false)
+        if self.StampMode() > 0 {
+            const image = self.StampImage(pw.Index(), self.StampOrigin())
+            if self.DragMoved() && self.SelectedAnnot().Type() == poppler.AnnotType.Stamp && !image.IsNull() {
+                var failure Option<values.Fault> = .None
+                while true {
+                    const done = AnnotationsMoveStamp(self.Document(), pw.Index(), self.SelectedAnnot(), image, self.SelectedRect()) else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    discard done
+                    discard self.StampImages().Unset(DocumentViewStampKey(pw.Index(), self.StampOrigin()))
+                    self.StampImages().Set(DocumentViewStampKey(pw.Index(), self.SelectedRect()), image.Clone())
+                    break
+                }
+                match failure {
+                    Some(e): {
+                        values.Warn("Cannot move signature: " + e.Message)
+                    }
+                    None: {}
+                }
+            }
+            self.SetStampMode(0)
+            return
+        }
+        if !self.DragMoved() {
+            if self.Tool() == Tool.Pen || self.Tool() == Tool.Highlighter {
+                pw.Strokes().Clear()
+            }
+            return
+        }
+        const subject = self.Tool()
+        if subject == Tool.Markup {
+            self.CommitMarkup()
+        }
+        if subject == Tool.Select {
+            self.EmitSelection()
+        }
+        if subject == Tool.Pen || subject == Tool.Highlighter {
+            self.CommitStroke(pw)
+        }
+        if subject == Tool.Text {
+            const found = pw.Ghost()
+            var area = found if !found.IsNull() else GeometryRect(self.DragX(), self.DragY(), self.DragX() + 220.0, self.DragY() + 40.0)
+            if area.X2 - area.X1 < 40.0 || area.Y2 - area.Y1 < 16.0 {
+                area = GeometryRect(area.X1, area.Y1, area.X1 + 220.0, area.Y1 + 40.0)
+            }
+            self.EmitTextRequested(pw.Index(), area, pw.base.AsWidget())
+        }
+        if subject == Tool.Area {
+            const found = pw.Ghost()
+            const picked = found if !found.IsNull() else GeometryRect(self.DragX(), self.DragY(), x, y)
+            pw.SetGhost(poppler.NoRectangle())
+            pw.base.QueueDraw()
+            if picked.X2 - picked.X1 >= 3.0 && picked.Y2 - picked.Y1 >= 3.0 {
+                const pickedPage = pw.Index()
+                const owner = self.Clone()
+                discard sit.AddIdle(200, fn() bool capture(pickedPage, $owner, picked) {
+                    if pickedPage < owner.Pages().Size() {
+                        owner.EmitAreaPicked(pickedPage, picked, owner.Pages().At(pickedPage).base.AsWidget())
+                    }
+                    return false
+                })
+            }
+        }
+    }
+
+    fn CommitStroke(self, pw PageWidget) void {
+        if self.Stroke().IsNull() || self.Stroke().Size() < 4 {
+            pw.Strokes().Clear()
+            pw.base.QueueDraw()
+            return
+        }
+        const strokes = cells.Handles<cells.List<f64>>()
+        strokes.Add(self.Simplify(self.Stroke()))
+        const marker = self.Tool() == Tool.Highlighter
+        discard AnnotationsInk(self.Document(), pw.Index(), strokes, pw.StrokeColor(), pw.StrokeWidth(), self.Settings().GetDouble("highlight-opacity") if marker else 1.0, marker, self.Settings().GetString("author"))
+        self.SetStroke(cells.NullList<f64>())
+        pw.Strokes().Clear()
+    }
+
+    fn Simplify(self, points cells.List<f64>) cells.List<f64> {
+        const result = cells.Reals()
+        const minStep = 0.6
+        var i = 0
+        while i + 1 < points.Size() {
+            if result.Size() >= 2 {
+                const px = result.At(result.Size() - 2)
+                const py = result.At(result.Size() - 1)
+                const dx = points.At(i) - px
+                const dy = points.At(i + 1) - py
+                if numeric.Sqrt(dx * dx + dy * dy) < minStep && i + 2 < points.Size() {
+                    i += 2
+                    continue
+                }
+            }
+            result.Add(points.At(i))
+            result.Add(points.At(i + 1))
+            i += 2
+        }
+        return result
+    }
+
+    fn SelectArea(self, pw PageWidget, area poppler.Rectangle, ax f64, ay f64, bx f64, by f64) void {
+        if self.SelectionPage() >= 0 && self.SelectionPage() != pw.Index() {
+            self.ClearSelection()
+        }
+        self.SetSelectionPage(pw.Index())
+        var rect = poppler.NoRectangle()
+        if ax >= 0.0 {
+            rect.X1 = ax
+            rect.Y1 = ay
+            rect.X2 = bx
+            rect.Y2 = by
+        } else {
+            rect = area
+        }
+        self.SetSelectionRect(rect)
+        const scale = 2.0
+        pw.SetSelection(self.Document().Page(pw.Index()).GetSelectedRegion(scale, self.SelectionStyle(), rect))
+        pw.SetSelectionScale(scale)
+        pw.base.QueueDraw()
+    }
+
+    fn EmitSelection(self) void {
+        const has = self.SelectionPage() >= 0 && self.Pages().At(self.SelectionPage()).HasSelection()
+        if !has {
+            self.ClearSelection()
+            self.EmitSelectionChanged(false, -1, GeometryRect(0.0, 0.0, 0.0, 0.0))
+            return
+        }
+        const pw = self.Pages().At(self.SelectionPage())
+        const k = 1.0 / pw.SelectionScale()
+        const around = regionExtents(pw.Selection())
+        self.EmitSelectionChanged(true, self.SelectionPage(), GeometryRect(around.X1 * k, around.Y1 * k, around.X2 * k, around.Y2 * k))
+    }
+
+    fn ClearSelection(self) void {
+        if self.SelectionPage() >= 0 && self.SelectionPage() < self.Pages().Size() {
+            self.Pages().At(self.SelectionPage()).SetSelection(cells.NullList<poppler.Rectangle>())
+            self.Pages().At(self.SelectionPage()).base.QueueDraw()
+        }
+        self.SetSelectionPage(-1)
+    }
+
+    fn HasSelection(self) bool {
+        return self.SelectionPage() >= 0 && !self.Pages().At(self.SelectionPage()).Selection().IsNone()
+    }
+
+    fn SelectionText(self) String {
+        if !self.HasSelection() return ""
+        return AnnotationsSelectedText(self.Document(), self.SelectionPage(), self.SelectionRect(), self.SelectionStyle())
+    }
+
+    fn MarkupSelection(self, kind MarkupKind) void {
+        if !self.HasSelection() return
+        const lineStarts = cells.Ints()
+        const glyphs = AnnotationsSelectedGlyphs(self.Document(), self.SelectionPage(), self.SelectionRect(), self.SelectionStyle(), lineStarts)
+        const color = self.Settings().GetString("highlight-color") if kind == MarkupKind.Highlight else self.Settings().GetString("markup-color")
+        discard AnnotationsMarkup(self.Document(), self.SelectionPage(), glyphs, kind, color, self.Settings().GetDouble("highlight-opacity"), self.Settings().GetString("author"), lineStarts)
+        self.ClearSelection()
+    }
+
+    fn CommitMarkup(self) void {
+        self.MarkupSelection(self.MarkupKind())
+    }
+
+    fn OnClick(self, pw PageWidget, x f64, y f64) void {
+        if self.Document().IsNull() return
+        const subject = self.Tool()
+        if subject == Tool.Note {
+            self.EmitNoteRequested(pw.Index(), x, y, pw.base.AsWidget())
+            return
+        }
+        if subject == Tool.Signature {
+            self.PlaceSignature(pw, x, y)
+            return
+        }
+        if subject == Tool.Point {
+            const pointPage = pw.Index()
+            const owner = self.Clone()
+            discard sit.AddIdle(200, fn() bool capture(pointPage, $owner, x, y) {
+                if pointPage < owner.Pages().Size() {
+                    owner.EmitPointPicked(pointPage, x, y, owner.Pages().At(pointPage).base.AsWidget())
+                }
+                return false
+            })
+            return
+        }
+        if subject == Tool.Polyline {
+            if self.PolyPage() >= 0 && self.PolyPage() != pw.Index() {
+                self.FinishPolyline()
+            }
+            self.SetPolyPage(pw.Index())
+            pw.Poly().Add(x)
+            pw.Poly().Add(y)
+            pw.base.QueueDraw()
+            if self.PolyLimit() > 0 && pw.Poly().Size() >= self.PolyLimit() * 2 {
+                self.FinishPolyline()
+            }
+            return
+        }
+        if subject == Tool.Area return
+        if subject == Tool.Pen || subject == Tool.Highlighter || subject == Tool.Text {
+            if self.Tool() == Tool.Text {
+                self.EmitTextRequested(pw.Index(), GeometryRect(x, y, x + 220.0, y + 40.0), pw.base.AsWidget())
+            }
+            return
+        }
+        self.ClearSelection()
+        self.EmitSelectionChanged(false, -1, GeometryRect(0.0, 0.0, 0.0, 0.0))
+        var area = poppler.NoRectangle()
+        const annot = self.AnnotationAt(pw.Index(), x, y, &area)
+        if !annot.IsNull() {
+            self.SelectAnnotation(pw.Index(), annot, area)
+            return
+        }
+        self.DeselectAnnotation()
+        const h = self.Document().Height(pw.Index())
+        for mapping in self.Document().Page(pw.Index()).GetFormFieldMapping().Items() {
+            const r = GeometryToView(mapping.Area, h)
+            if !GeometryContains(r, x, y) continue
+            const field = mapping.Field.Clone()
+            if field.IsReadOnly() break
+            const typeValue = field.Type()
+            if typeValue == poppler.FieldType.Text || typeValue == poppler.FieldType.Choice || typeValue == poppler.FieldType.Button {
+                const fname = field.Name()
+                const fieldName = strings.Copy(fname) if !false else ""
+                const fieldPage = pw.Index()
+                const owner = self.Clone()
+                const fieldName2 = strings.Copy(fieldName)
+                discard sit.AddIdle(200, fn() bool capture(fieldPage, $owner, $fieldName2, typeValue, r) {
+                    if fieldPage < owner.Pages().Size() {
+                        owner.EmitFormFieldActivated(fieldPage, fieldName2, typeValue, r, owner.Pages().At(fieldPage).base.AsWidget())
+                    }
+                    return false
+                })
+                return
+            }
+        }
+        const link = self.LinkAt(pw.Index(), x, y)
+        if !link.IsNull() {
+            self.Follow(link.Action)
+        }
+    }
+
+    fn SelectAnnotation(self, index i32, annot poppler.Annot, area poppler.Rectangle) void {
+        self.DeselectAnnotation()
+        self.SetSelectedPage(index)
+        self.SetSelectedAnnot(annot.Clone())
+        self.SetSelectedRect(area)
+        const pw = self.Pages().At(index)
+        pw.SetOutline(area)
+        pw.SetOutlineHandles(annot.Type() == poppler.AnnotType.Stamp && !self.StampImage(index, area).IsNull())
+        pw.base.QueueDraw()
+        self.EmitAnnotationSelected(index, annot, area, pw.base.AsWidget())
+    }
+
+    fn DeselectAnnotation(self) void {
+        if self.SelectedPage() >= 0 && self.SelectedPage() < self.Pages().Size() {
+            self.Pages().At(self.SelectedPage()).SetOutline(poppler.NoRectangle())
+            self.Pages().At(self.SelectedPage()).base.QueueDraw()
+        }
+        self.SetSelectedPage(-1)
+        self.SetSelectedAnnot(poppler.NilAnnot())
+    }
+
+    fn ClearGhost(self, index i32) void {
+        const pw = self.PageWidget(index)
+        if pw.IsNull() return
+        pw.SetGhost(poppler.NoRectangle())
+        pw.base.QueueDraw()
+    }
+
+    fn PlaceSignature(self, pw PageWidget, x f64, y f64) void {
+        if self.Signature().IsNull() return
+        var width = self.Settings().GetDouble("signature-width")
+        var height = width * f64.From(self.Signature().Height()) / numeric.Max(1.0, f64.From(self.Signature().Width()))
+        const pwW = self.Document().Width(pw.Index())
+        const pwH = self.Document().Height(pw.Index())
+        if width > pwW * 0.9 {
+            width = pwW * 0.9
+            height = width * f64.From(self.Signature().Height()) / numeric.Max(1.0, f64.From(self.Signature().Width()))
+        }
+        const x1 = numeric.Clamp(x - width / 2.0, 0.0, pwW - width)
+        const y1 = numeric.Clamp(y - height / 2.0, 0.0, pwH - height)
+        const rect = GeometryRect(x1, y1, x1 + width, y1 + height)
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = AnnotationsStamp(self.Document(), pw.Index(), rect, self.Signature(), self.Settings().GetString("author")) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const annot = got.Clone()
+            self.StampImages().Set(DocumentViewStampKey(pw.Index(), rect), self.Signature())
+            self.SetTool(Tool.Select)
+            const owner = self.Clone()
+            const pw2 = pw.Clone()
+            const annot2 = annot.Clone()
+            discard sit.AddIdle(200, fn() bool capture($owner, $pw2, $annot2, rect) {
+                owner.SelectAnnotation(pw2.Index(), annot2, rect)
+                return false
+            })
+            break
+        }
+        match failure {
+            Some(e): {
+                values.Warn("Cannot place signature: " + e.Message)
+            }
+            None: {}
+        }
+    }
+
+    fn FinishPolyline(self) void {
+        if self.PolyPage() < 0 || self.PolyPage() >= self.Pages().Size() return
+        const pw = self.Pages().At(self.PolyPage())
+        const pts = values.NewVar<cells.List<f64>>(cells.Reals(), fn(value cells.List<f64>) cells.List<f64> { value.Clone() })
+        for v in pw.Poly().Items() {
+            pts.Get().Add(v)
+        }
+        pw.Poly().Clear()
+        pw.base.QueueDraw()
+        const page = self.PolyPage()
+        self.SetPolyPage(-1)
+        if pts.Get().Size() >= 4 {
+            const owner = self.Clone()
+            const pts2 = pts.Clone()
+            discard sit.AddIdle(200, fn() bool capture(page, $owner, $pts2) {
+                if page < owner.Pages().Size() {
+                    owner.EmitPolylineDone(page, pts2.Get(), owner.Pages().At(page).base.AsWidget())
+                }
+                return false
+            })
+        }
+    }
+
+    fn CancelPolyline(self) void {
+        if self.PolyPage() >= 0 && self.PolyPage() < self.Pages().Size() {
+            self.Pages().At(self.PolyPage()).Poly().Clear()
+            self.Pages().At(self.PolyPage()).base.QueueDraw()
+        }
+        self.SetPolyPage(-1)
+    }
+
+    fn ClearOverlays(self) void {
+        for pw in self.Pages().Items() {
+            if pw.Overlays().Size() == 0 continue
+            pw.Overlays().Clear()
+            pw.base.QueueDraw()
+        }
+    }
+
+    fn AddOverlay(self, page i32, area poppler.Rectangle, color String, filled bool, label String) void {
+        const pw = self.PageWidget(page)
+        if pw.IsNull() return
+        pw.Overlays().Add(NewPageOverlay(area, color, filled, label))
+        pw.base.QueueDraw()
+    }
+
+    fn AnnotationMovable(self, page i32, area poppler.Rectangle) bool {
+        return !self.StampImage(page, area).IsNull()
+    }
+
+    fn Follow(self, actionValue poppler.Action) void {
+        if actionValue.Type == poppler.ActionType.GotoDest {
+            self.GoToDest(actionValue.Dest)
+        }
+        if actionValue.Type == poppler.ActionType.Uri {
+            if !false {
+                self.EmitLinkActivated(actionValue.Target)
+            }
+        }
+        if actionValue.Type == poppler.ActionType.Named {
+            const found = strings.Copy(actionValue.Target)
+            const name = strings.Copy(found) if !false else ""
+            if name == "NextPage" {
+                self.GoTo(self.CurrentPage() + 1, -1.0)
+            } else {
+                if name == "PrevPage" {
+                    self.GoTo(self.CurrentPage() - 1, -1.0)
+                } else {
+                    if name == "FirstPage" {
+                        self.GoTo(0, -1.0)
+                    } else {
+                        if name == "LastPage" {
+                            self.GoTo(self.Pages().Size() - 1, -1.0)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn GoToDest(self, dest poppler.Dest) void {
+        if dest.IsNull() || self.Document().IsNull() return
+        var target = dest.Clone()
+        if dest.Type == poppler.DestType.Named && !false {
+            target = self.Document().Doc().FindDest(dest.NamedDest)
+        }
+        if target.IsNull() return
+        const index = target.PageNum - 1
+        if index < 0 || index >= self.Pages().Size() return
+        var y = -1.0
+        if !target.ChangeTop.Same(0) {
+            y = self.Document().Height(index) - target.Top
+        }
+        self.GoTo(index, y)
+    }
+
+    fn Search(self, text String) void {
+        if self.SearchSource() != 0 {
+            discard sit.RemoveSource(self.SearchSource())
+            self.SetSearchSource(0)
+        }
+        for pw in self.Pages().Items() {
+            pw.Hits().Clear()
+            pw.SetCurrentHit(-1)
+            pw.base.QueueDraw()
+        }
+        self.Hits().Clear()
+        self.SetHitIndex(-1)
+        if self.Document().IsNull() || cells.Strip(text) == "" {
+            self.EmitSearchUpdated(0, -1)
+            return
+        }
+        const query = cells.Strip(text)
+        const nextPage = values.NewIntVar(0)
+        const start = self.CurrentPage()
+        const nextPage2 = nextPage.Clone()
+        const owner = self.Clone()
+        const query2 = strings.Copy(query)
+        self.SetSearchSource(sit.AddIdle(200, fn() bool capture($nextPage2, $owner, start, $query2) {
+            var n = 0
+            while n < 8 && nextPage2.Get() < owner.Pages().Size() {
+                const index = (start + nextPage2.Get()) % owner.Pages().Size()
+                const h = owner.Document().Height(index)
+                for r in owner.Document().Page(index).FindTextWithOptions(query2, poppler.FindMultiline()).Items() {
+                    const viewValue = GeometryToView(r, h)
+                    owner.Pages().At(index).Hits().Add(viewValue)
+                    owner.Hits().Add(NewSearchHit(index, viewValue))
+                }
+                owner.Pages().At(index).base.QueueDraw()
+                n += 1
+                nextPage2.Set(nextPage2.Get() + 1)
+            }
+            if owner.HitIndex() < 0 && owner.Hits().Size() > 0 {
+                owner.Hits().Sort(fn(a SearchHit, b SearchHit) i32 {
+                    a.Page() - b.Page() if a.Page() != b.Page() else values.IntOfF64(a.Rect().Y1 - b.Rect().Y1)
+                })
+                owner.FocusHit(owner.FirstHitFrom(start))
+            }
+            owner.EmitSearchUpdated(owner.Hits().Size(), owner.HitIndex())
+            if nextPage2.Get() >= owner.Pages().Size() {
+                owner.Hits().Sort(fn(a SearchHit, b SearchHit) i32 {
+                    a.Page() - b.Page() if a.Page() != b.Page() else (-1 if a.Rect().Y1 < b.Rect().Y1 else (1 if a.Rect().Y1 > b.Rect().Y1 else 0))
+                })
+                if owner.HitIndex() >= 0 {
+                    owner.SetHitIndex(owner.IndexOfCurrent())
+                }
+                owner.EmitSearchUpdated(owner.Hits().Size(), owner.HitIndex())
+                owner.EmitSearchFinished(owner.Hits())
+                owner.SetSearchSource(0)
+                return false
+            }
+            return true
+        }))
+    }
+
+    fn FirstHitFrom(self, page i32) i32 {
+        for i in range(0, self.Hits().Size(), 1) {
+            if self.Hits().At(i).Page() >= page return i
+        }
+        return 0
+    }
+
+    fn IndexOfCurrent(self) i32 {
+        for p in range(0, self.Pages().Size(), 1) {
+            if self.Pages().At(p).CurrentHit() >= 0 {
+                const r = self.Pages().At(p).Hits().At(self.Pages().At(p).CurrentHit())
+                for i in range(0, self.Hits().Size(), 1) {
+                    if self.Hits().At(i).Page() == p && self.Hits().At(i).Rect().X1 == r.X1 && self.Hits().At(i).Rect().Y1 == r.Y1 return i
+                }
+            }
+        }
+        return 0
+    }
+
+    fn FocusHit(self, i i32) void {
+        if self.Hits().Size() == 0 return
+        self.SetHitIndex((i + self.Hits().Size()) % self.Hits().Size())
+        const hit = self.Hits().At(self.HitIndex())
+        for pw in self.Pages().Items() {
+            if pw.CurrentHit() >= 0 {
+                pw.SetCurrentHit(-1)
+                pw.base.QueueDraw()
+            }
+        }
+        const pw2 = self.Pages().At(hit.Page())
+        for k in range(0, pw2.Hits().Size(), 1) {
+            if pw2.Hits().At(k).X1 == hit.Rect().X1 && pw2.Hits().At(k).Y1 == hit.Rect().Y1 {
+                pw2.SetCurrentHit(k)
+            }
+        }
+        pw2.base.QueueDraw()
+        self.GoTo(hit.Page(), hit.Rect().Y1)
+        self.EmitSearchUpdated(self.Hits().Size(), self.HitIndex())
+    }
+
+    fn FocusResult(self, i i32) void {
+        self.FocusHit(i)
+    }
+
+    fn HitContext(self, hit SearchHit) String {
+        const found = self.Document().Page(hit.Page()).GetSelectedText(poppler.SelectionStyle.Line, hit.Rect())
+        const line = strings.Copy(found) if !false else ""
+        return cells.Strip(values.Replaced(line, "\n", " "))
+    }
+
+    fn NextHit(self) void {
+        self.FocusHit(self.HitIndex() + 1)
+    }
+
+    fn PreviousHit(self) void {
+        self.FocusHit(self.HitIndex() - 1)
+    }
+}
+
+fn NoDocumentView() DocumentView { DocumentView { native = .None cell = cells.NullCell<documentViewData>() } }
+
+fn documentViewFields() documentViewData {
+
+    documentViewData {
+        settings = appcore.NoSettings()
+        scroll = .None
+        column = .None
+        pages = cells.Handles<PageWidget>()
+        pending = cells.Handles<PageWidget>()
+        worker = NoRenderWorker()
+        textureCache = cells.TextMap<sit.Texture>(fn(value sit.Texture) sit.Texture { value })
+        cacheOrder = cells.Texts()
+        inFlight = cells.TextSet()
+        renderSource = 0
+        selectionPage = -1
+        selectionRect = poppler.NoRectangle()
+        selectionStyle = poppler.SelectionStyle.Glyph
+        dragging = false
+        dragMoved = false
+        dragX = 0.0
+        dragY = 0.0
+        stroke = cells.NullList<f64>()
+        selectedPage = -1
+        selectedAnnot = poppler.NilAnnot()
+        selectedRect = poppler.NoRectangle()
+        stampMode = 0
+        stampOrigin = poppler.NoRectangle()
+        stampImages = cells.TextMap<drawing.Picture>(fn(value drawing.Picture) drawing.Picture { value.Clone() })
+        hits = cells.Handles<SearchHit>()
+        hitIndex = -1
+        searchSource = 0
+        pendingPage = -1
+        restoreValue = -1.0
+        pendingAttempts = 0
+        pendingOffset = 0.0
+        zoomAnchorFraction = -1.0
+        zoomAnchorPage = 0
+        lastWidth = 0
+        lastHeight = 0
+        pickCursor = "crosshair"
+        polyLimit = 0
+        pageTint = .None
+        pageTintOffset = [0.0, 0.0, 0.0, 0.0]
+        polyPage = -1
+        document = NoReaderDocument()
+        zoom = 1.0
+        zoomMode = ZoomMode.FitWidth
+        currentPage = 0
+        tool = Tool.Select
+        markupKind = MarkupKind.Highlight
+        signature = drawing.NoPicture()
+        pageChangedEvent = cells.NewSignal<i32>()
+        zoomChangedEvent = cells.NewSignal<bool>()
+        selectionChangedEvent = cells.NewSignal<documentViewSelectionChanged>()
+        annotationSelectedEvent = cells.NewSignal<documentViewAnnotationSelected>()
+        noteRequestedEvent = cells.NewSignal<documentViewNoteRequested>()
+        textRequestedEvent = cells.NewSignal<documentViewTextRequested>()
+        searchUpdatedEvent = cells.NewSignal<documentViewSearchUpdated>()
+        searchFinishedEvent = cells.NewSignal<cells.List<SearchHit>>()
+        linkActivatedEvent = cells.NewSignal<String>()
+        editedEvent = cells.NewSignal<bool>()
+        pageTintChangedEvent = cells.NewSignal<bool>()
+        areaPickedEvent = cells.NewSignal<documentViewAreaPicked>()
+        pointPickedEvent = cells.NewSignal<documentViewPointPicked>()
+        polylineDoneEvent = cells.NewSignal<documentViewPolylineDone>()
+        reloadedEvent = cells.NewSignal<bool>()
+        formFieldActivatedEvent = cells.NewSignal<documentViewFormFieldActivated>()
+        noticeEvent = cells.NewSignal<String>()
+    }
+}
+
+fn freshDocumentView() DocumentView {
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    DocumentView { native = .Some(base) cell = cells.NewCell(documentViewFields()) }
+}
+
+fn NewDocumentView(settings appcore.Settings) DocumentView {
+    const made = freshDocumentView()
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(0)
+    made.SetSettings(settings.Clone())
+    const owner = made.Clone()
+    discard settings.OnChanged("page-mode", fn(key String) void capture($owner) {
+        owner.ApplyPageMode()
+    })
+    made.ApplyPageMode()
+    made.base().AddCssClass("reader-view")
+    made.SetScroll(sit.NewScrolledWindow())
+    made.Scroll().SetHexpand(true)
+    made.Scroll().SetVexpand(true)
+    made.SetColumn(sit.NewBox(sit.Orientation.Vertical, DocumentViewGap()))
+    made.Column().SetMarginTop(DocumentViewGap())
+    made.Column().SetMarginBottom(DocumentViewGap() * 3)
+    made.Column().SetMarginStart(DocumentViewGap())
+    made.Column().SetMarginEnd(DocumentViewGap())
+    made.Column().SetHalign(sit.Align.Center)
+    made.Scroll().SetChild(made.Column())
+    sinty.ApplyTitlebarInset(made.Column())
+    made.base().Append(made.Scroll())
+    const owner2 = made.Clone()
+    discard made.Scroll().GetVadjustment().OnValueChanged(fn() void capture($owner2) { discard owner2.OnScrolled() })
+    const owner3 = made.Clone()
+    discard made.Scroll().GetHadjustment().OnChanged(fn() void capture($owner3) { discard owner3.OnViewportChanged() })
+    const owner4 = made.Clone()
+    discard made.Scroll().GetVadjustment().OnChanged(fn() void capture($owner4) { discard owner4.OnViewportChanged() })
+    const owner5 = made.Clone()
+    discard made.Scroll().GetHadjustment().OnValueChanged(fn() void capture($owner5) {
+        owner5.QueueVisible()
+    })
+    const wheel = sit.NewEventControllerScroll(sit.EventControllerScrollFlagsVertical())
+    wheel.SetPropagationPhase(sit.PropagationPhase.Capture)
+    const owner6 = made.Clone()
+    discard wheel.OnScroll(fn(dx f64, dy f64) bool capture(wheel, $owner6) {
+        const stateValue = wheel.GetCurrentEventState()
+        if (stateValue & sit.ModifierTypeControlMask()) == 0 return false
+        owner6.ZoomTo(owner6.Zoom() * (1.1 if dy < 0.0 else 1.0 / 1.1))
+        return true
+    })
+    made.Scroll().AddController(wheel)
+    const pinch = sit.NewGestureZoom()
+    const pinchStart = values.NewRealVar(1.0)
+    const pinchStart2 = pinchStart.Clone()
+    const owner7 = made.Clone()
+    discard pinch.OnBegin(fn(valueValue sit.EventSequence) void capture($pinchStart2, $owner7) {
+        pinchStart2.Set(owner7.Zoom())
+    })
+    const owner8 = made.Clone()
+    const pinchStart3 = pinchStart.Clone()
+    discard pinch.OnScaleChanged(fn(s f64) void capture($owner8, $pinchStart3) {
+        owner8.ZoomTo(pinchStart3.Get() * s)
+    })
+    made.Scroll().AddController(pinch)
+    made
+}
+
+fn DocumentViewMinZoom() f64 { 0.2 }
+
+fn DocumentViewMaxZoom() f64 { 6.0 }
+
+fn DocumentViewGap() i32 { 16 }
+
+fn DocumentViewStampKey(page i32, area poppler.Rectangle) String {
+    return format.I32(page) + ":" + format.I32(values.IntOfF64(numeric.Round(area.X1))) + ":" + format.I32(values.IntOfF64(numeric.Round(area.Y1)))
+}
+
+fn DocumentViewFromPopup(controller sit.EventController, widget sit.WidgetRef) bool {
+    const event = controller.GetCurrentEvent() else { return false }
+    const native = widget.GetNative() else { return false }
+    const from = event.GetSurface() else { return false }
+    const mine = native.GetSurface() else { return true }
+    !from.Same(mine)
+}
+
+fn regionExtents(region cells.List<poppler.Rectangle>) poppler.Rectangle {
+    if region.Size() == 0 return poppler.NoRectangle()
+    var around = region.At(0)
+    for part in region.Items() { around = GeometryRect(numeric.Min(around.X1, part.X1), numeric.Min(around.Y1, part.Y1), numeric.Max(around.X2, part.X2), numeric.Max(around.Y2, part.Y2)) }
+    around
+}

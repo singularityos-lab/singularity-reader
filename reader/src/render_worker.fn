@@ -1,0 +1,248 @@
+package reader
+
+import sinty.cells
+import sinty.fibers
+import sinty.numeric
+import sinty.poppler
+import sinty.values
+import std.bytes
+
+struct renderJobData {
+    page i32
+    scale f64
+    generation u32
+    width i32
+    height i32
+    stride i32
+    pixels values.Octets
+}
+
+struct RenderJob implements cells.Handle<RenderJob> {
+    cell cells.Cell<renderJobData>
+
+    fn Clone(self) RenderJob { RenderJob { cell = self.cell.Clone() } }
+
+    fn Same(self, other RenderJob) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Page(self) i32 { cells.Read(self.cell, fn(data renderJobData) i32 { data.page }) }
+
+    fn SetPage(self, value i32) void { self.cell.Edit(fn(&data renderJobData) void capture(value) { data.page = value }) }
+
+    fn Scale(self) f64 { cells.Read(self.cell, fn(data renderJobData) f64 { data.scale }) }
+
+    fn SetScale(self, value f64) void { self.cell.Edit(fn(&data renderJobData) void capture(value) { data.scale = value }) }
+
+    fn Generation(self) u32 { cells.Read(self.cell, fn(data renderJobData) u32 { data.generation }) }
+
+    fn SetGeneration(self, value u32) void { self.cell.Edit(fn(&data renderJobData) void capture(value) { data.generation = value }) }
+
+    fn Width(self) i32 { cells.Read(self.cell, fn(data renderJobData) i32 { data.width }) }
+
+    fn SetWidth(self, value i32) void { self.cell.Edit(fn(&data renderJobData) void capture(value) { data.width = value }) }
+
+    fn Height(self) i32 { cells.Read(self.cell, fn(data renderJobData) i32 { data.height }) }
+
+    fn SetHeight(self, value i32) void { self.cell.Edit(fn(&data renderJobData) void capture(value) { data.height = value }) }
+
+    fn Stride(self) i32 { cells.Read(self.cell, fn(data renderJobData) i32 { data.stride }) }
+
+    fn SetStride(self, value i32) void { self.cell.Edit(fn(&data renderJobData) void capture(value) { data.stride = value }) }
+
+    fn Pixels(self) values.Octets { cells.Read(self.cell, fn(data renderJobData) values.Octets { data.pixels.Clone() }) }
+
+    fn SetPixels(self, value values.Octets) void { self.cell.Edit(fn(&data renderJobData) void capture(value) { data.pixels = value.Clone() }) }
+}
+
+fn NoRenderJob() RenderJob { RenderJob { cell = cells.NullCell<renderJobData>() } }
+
+fn renderJobFields() renderJobData {
+
+    renderJobData {
+        page = 0
+        scale = 0.0
+        generation = 0
+        width = 0
+        height = 0
+        stride = 0
+        pixels = values.NoOctets()
+    }
+}
+
+fn freshRenderJob() RenderJob {
+
+    RenderJob { cell = cells.NewCell(renderJobFields()) }
+}
+
+fn NewRenderJob() RenderJob {
+    const made = freshRenderJob()
+    made
+}
+
+struct renderWorkerData {
+    queue cells.List<RenderJob>
+    renderer Option<poppler.Renderer>
+    source Option<own bytes.Bytes>
+    sourcePassword Option<String>
+    waiting Option<fibers.Fiber>
+    running bool
+    generation u32
+    renderedEvent cells.Signal<RenderJob>
+}
+
+/// Renders pages one after the other away from the main loop.
+struct RenderWorker implements cells.Handle<RenderWorker> {
+    cell cells.Cell<renderWorkerData>
+
+    fn Clone(self) RenderWorker { RenderWorker { cell = self.cell.Clone() } }
+
+    fn Same(self, other RenderWorker) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn queue(self) cells.List<RenderJob> { cells.Read(self.cell, fn(data renderWorkerData) cells.List<RenderJob> { data.queue.Clone() }) }
+
+    fn running(self) bool { cells.Read(self.cell, fn(data renderWorkerData) bool { data.running }) }
+
+    fn Generation(self) u32 { cells.Read(self.cell, fn(data renderWorkerData) u32 { data.generation }) }
+
+    fn rendered(self) cells.Signal<RenderJob> { cells.Read(self.cell, fn(data renderWorkerData) cells.Signal<RenderJob> { data.renderedEvent.Clone() }) }
+
+    fn OnRendered(self, $handler fn(RenderJob) void) u64 { self.rendered().Connect($handler) }
+
+    fn DisconnectHandler(self, id u64) void { self.rendered().Disconnect(id) }
+
+    fn Request(self, page i32, scale f64) void {
+        const job = NewRenderJob()
+        job.SetPage(page)
+        job.SetScale(scale)
+        job.SetGeneration(self.Generation())
+        self.queue().Add(job)
+        self.wake()
+    }
+
+    fn CancelPending(self) void { self.cell.Edit(fn(&data renderWorkerData) void { data.generation = values.AddU32(data.generation, 1) }) }
+
+    fn Stop(self) void {
+        self.CancelPending()
+        self.cell.Edit(fn(&data renderWorkerData) void { data.running = false })
+        self.wake()
+    }
+
+    fn wake(self) void {
+        var taken Option<fibers.Fiber> = .None
+        self.cell.Edit(fn(&data renderWorkerData) void capture(&taken) { taken = replace data.waiting with .None })
+        const waiting = taken else { return }
+        waiting.Resume()
+    }
+
+    fn nextJob(self) RenderJob {
+        while self.running() {
+            const queue = self.queue()
+            if queue.Size() > 0 {
+                const job = queue.At(0)
+                discard queue.RemoveAt(0)
+                return job
+            }
+            const here = fibers.Current()
+            self.cell.Edit(fn(&data renderWorkerData) void capture(here) { data.waiting = .Some(here.Clone()) })
+            fibers.Pause()
+        }
+        NoRenderJob()
+    }
+
+    fn renderer(self) poppler.Renderer {
+        cells.Read(self.cell, fn(data renderWorkerData) poppler.Renderer {
+            match data.renderer {
+                Some(found): found.Clone()
+                None: panic("the renderer has no document")
+            }
+        })
+    }
+
+    fn improve(self) void {
+        var taken Option<own bytes.Bytes> = .None
+        self.cell.Edit(fn(&data renderWorkerData) void capture(&taken) { taken = replace data.source with .None })
+        const source = taken else { return }
+        const password = cells.Read(self.cell, fn(data renderWorkerData) Option<String> { cells.CopyOption(data.sourcePassword) })
+        const improved = fibers.InWorker<Option<poppler.Renderer>>(fn() Option<poppler.Renderer> capture($source, $password) { withoutHairlines(source, password) }) else { return }
+        self.cell.Edit(fn(&data renderWorkerData) void capture(improved) { data.renderer = .Some(improved.Clone()) })
+    }
+
+    fn run(self) void {
+        self.improve()
+        while true {
+            const job = self.nextJob()
+            if job.IsNull() break
+            if job.Generation() != self.Generation() continue
+            const renderer = self.renderer()
+            const page = job.Page()
+            const scale = job.Scale()
+            const drawn = fibers.InWorker<Option<renderedPage>>(fn() Option<renderedPage> capture($renderer, page, scale) { drawPage(renderer, page, scale) }) else { continue }
+            job.SetWidth(drawn.width)
+            job.SetHeight(drawn.height)
+            job.SetStride(drawn.width * 4)
+            job.SetPixels(values.OctetsOfBytes(drawn.pixels))
+            if job.Generation() != self.Generation() continue
+            self.rendered().Emit(job)
+        }
+    }
+}
+
+struct renderedPage {
+    width i32
+    height i32
+    pixels own bytes.Bytes
+}
+
+fn withoutHairlines(source bytes.Bytes, password Option<String>) Option<poppler.Renderer> {
+    const improved = HairlineFixApply(values.OctetsOfBytes(source), password)
+    if improved.IsNull() return .None
+    const document = poppler.OpenOctets(improved, password) else fault {
+        values.Debug("Reader: " + fault.Message)
+        return .None
+    }
+    .Some(poppler.NewRenderer(document))
+}
+
+fn drawPage(renderer poppler.Renderer, index i32, wanted f64) Option<renderedPage> {
+    const page = renderer.Document().GetPage(index)
+    if page.IsNull() return .None
+    const size = page.GetSize()
+    var pw = numeric.MaxInt(1, values.IntOfF64(numeric.Ceil(size.Width * wanted)))
+    var ph = numeric.MaxInt(1, values.IntOfF64(numeric.Ceil(size.Height * wanted)))
+    var scale = wanted
+    if i64.From(pw) * i64.From(ph) > 60000000 {
+        const shrink = numeric.Sqrt(60000000.0 / (f64.From(pw) * f64.From(ph)))
+        scale *= shrink
+        pw = values.IntOfF64(f64.From(pw) * shrink)
+        ph = values.IntOfF64(f64.From(ph) * shrink)
+    }
+    .Some(renderedPage { width = pw height = ph pixels = page.Render(pw, ph, poppler.Scaling(scale, scale), 4294967295) })
+}
+
+fn NoRenderWorker() RenderWorker { RenderWorker { cell = cells.NullCell<renderWorkerData>() } }
+
+fn NewRenderWorker(data values.Octets, password Option<String>) Result<RenderWorker, values.Fault> {
+    const opened = poppler.OpenOctets(data, password) else fault { return .Err(fault) }
+    const made = RenderWorker {
+        cell = cells.NewCell(renderWorkerData {
+            queue = cells.NewList<RenderJob>(fn(value RenderJob) RenderJob { value.Clone() }, fn(left RenderJob, right RenderJob) bool { left.Same(right) })
+            renderer = .Some(poppler.NewRenderer(opened))
+            source = .Some(data.ToBytes())
+            sourcePassword = cells.CopyOption(password)
+            waiting = .None
+            running = true
+            generation = 1
+            renderedEvent = cells.NewSignal<RenderJob>()
+        })
+    }
+    const worker = made.Clone()
+    fibers.Start(fn() void capture($worker) { worker.run() })
+    .Ok(made)
+}

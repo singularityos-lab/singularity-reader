@@ -1,0 +1,425 @@
+package reader
+
+import sinty
+import sinty.cells
+import sinty.fibers
+import sinty.i18n
+import sinty.platform
+import sinty.streams
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct sourceFuncData {
+    run fn() bool
+}
+
+struct SourceFunc implements cells.Handle<SourceFunc> {
+    cell cells.Cell<sourceFuncData>
+
+    fn Clone(self) SourceFunc { SourceFunc { cell = self.cell.Clone() } }
+
+    fn Same(self, other SourceFunc) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self) bool { cells.Read(self.cell, fn(data sourceFuncData) bool { runSourceFunc(data.run) }) }
+}
+
+fn NoSourceFunc() SourceFunc { SourceFunc { cell = cells.NullCell<sourceFuncData>() } }
+
+fn NewSourceFunc($run fn() bool) SourceFunc { SourceFunc { cell = cells.NewCell<sourceFuncData>(sourceFuncData { run = run }) } }
+
+fn runSourceFunc(call fn() bool) bool { call() }
+
+struct batchPageData {
+    input platform.File
+    output platform.File
+    log Option<sit.Label>
+    resultGroup Option<sinty.PreferencesGroup>
+    progress Option<sit.ProgressBar>
+    ocrRow Option<sinty.SwitchRow>
+    optimizeRow Option<sinty.SwitchRow>
+    numberRow Option<sinty.SwitchRow>
+    watermarkRow Option<sinty.SwitchRow>
+    watermarkText Option<sinty.EntryRow>
+    sanitizeRow Option<sinty.SwitchRow>
+    pdfaRow Option<sinty.SwitchRow>
+    tagRow Option<sinty.SwitchRow>
+    protectRow Option<sinty.SwitchRow>
+    passwordRow Option<sinty.EntryRow>
+    runButton Option<sit.Button>
+    cancellable streams.Cancellable
+}
+
+struct BatchPage implements cells.Handle<BatchPage> {
+    base ToolPage
+    cell cells.Cell<batchPageData>
+
+    fn Clone(self) BatchPage { BatchPage { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other BatchPage) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Input(self) platform.File { cells.Read(self.cell, fn(data batchPageData) platform.File { data.input.Clone() }) }
+
+    fn SetInput(self, value platform.File) void { self.cell.Edit(fn(&data batchPageData) void capture(value) { data.input = value.Clone() }) }
+
+    fn Output(self) platform.File { cells.Read(self.cell, fn(data batchPageData) platform.File { data.output.Clone() }) }
+
+    fn SetOutput(self, value platform.File) void { self.cell.Edit(fn(&data batchPageData) void capture(value) { data.output = value.Clone() }) }
+
+    fn Log(self) sit.Label { cells.Read(self.cell, fn(data batchPageData) sit.Label { values.Must(data.log) }) }
+
+    fn SetLog(self, value sit.Label) void { self.cell.Edit(fn(&data batchPageData) void capture(value) { data.log = .Some(value) }) }
+
+    fn ResultGroup(self) sinty.PreferencesGroup { cells.Read(self.cell, fn(data batchPageData) sinty.PreferencesGroup { values.Must(data.resultGroup) }) }
+
+    fn SetResultGroup(self, value sinty.PreferencesGroup) void { self.cell.Edit(fn(&data batchPageData) void capture(value) { data.resultGroup = .Some(value) }) }
+
+    fn Progress(self) sit.ProgressBar { cells.Read(self.cell, fn(data batchPageData) sit.ProgressBar { values.Must(data.progress) }) }
+
+    fn SetProgress(self, value sit.ProgressBar) void { self.cell.Edit(fn(&data batchPageData) void capture(value) { data.progress = .Some(value) }) }
+
+    fn OcrRow(self) sinty.SwitchRow { cells.Read(self.cell, fn(data batchPageData) sinty.SwitchRow { values.Must(data.ocrRow) }) }
+
+    fn SetOcrRow(self, value sinty.SwitchRow) void { self.cell.Edit(fn(&data batchPageData) void capture(value) { data.ocrRow = .Some(value) }) }
+
+    fn OptimizeRow(self) sinty.SwitchRow { cells.Read(self.cell, fn(data batchPageData) sinty.SwitchRow { values.Must(data.optimizeRow) }) }
+
+    fn SetOptimizeRow(self, value sinty.SwitchRow) void { self.cell.Edit(fn(&data batchPageData) void capture(value) { data.optimizeRow = .Some(value) }) }
+
+    fn NumberRow(self) sinty.SwitchRow { cells.Read(self.cell, fn(data batchPageData) sinty.SwitchRow { values.Must(data.numberRow) }) }
+
+    fn SetNumberRow(self, value sinty.SwitchRow) void { self.cell.Edit(fn(&data batchPageData) void capture(value) { data.numberRow = .Some(value) }) }
+
+    fn WatermarkRow(self) sinty.SwitchRow { cells.Read(self.cell, fn(data batchPageData) sinty.SwitchRow { values.Must(data.watermarkRow) }) }
+
+    fn SetWatermarkRow(self, value sinty.SwitchRow) void { self.cell.Edit(fn(&data batchPageData) void capture(value) { data.watermarkRow = .Some(value) }) }
+
+    fn WatermarkText(self) sinty.EntryRow { cells.Read(self.cell, fn(data batchPageData) sinty.EntryRow { values.Must(data.watermarkText) }) }
+
+    fn SetWatermarkText(self, value sinty.EntryRow) void { self.cell.Edit(fn(&data batchPageData) void capture(value) { data.watermarkText = .Some(value) }) }
+
+    fn SanitizeRow(self) sinty.SwitchRow { cells.Read(self.cell, fn(data batchPageData) sinty.SwitchRow { values.Must(data.sanitizeRow) }) }
+
+    fn SetSanitizeRow(self, value sinty.SwitchRow) void { self.cell.Edit(fn(&data batchPageData) void capture(value) { data.sanitizeRow = .Some(value) }) }
+
+    fn PdfaRow(self) sinty.SwitchRow { cells.Read(self.cell, fn(data batchPageData) sinty.SwitchRow { values.Must(data.pdfaRow) }) }
+
+    fn SetPdfaRow(self, value sinty.SwitchRow) void { self.cell.Edit(fn(&data batchPageData) void capture(value) { data.pdfaRow = .Some(value) }) }
+
+    fn TagRow(self) sinty.SwitchRow { cells.Read(self.cell, fn(data batchPageData) sinty.SwitchRow { values.Must(data.tagRow) }) }
+
+    fn SetTagRow(self, value sinty.SwitchRow) void { self.cell.Edit(fn(&data batchPageData) void capture(value) { data.tagRow = .Some(value) }) }
+
+    fn ProtectRow(self) sinty.SwitchRow { cells.Read(self.cell, fn(data batchPageData) sinty.SwitchRow { values.Must(data.protectRow) }) }
+
+    fn SetProtectRow(self, value sinty.SwitchRow) void { self.cell.Edit(fn(&data batchPageData) void capture(value) { data.protectRow = .Some(value) }) }
+
+    fn PasswordRow(self) sinty.EntryRow { cells.Read(self.cell, fn(data batchPageData) sinty.EntryRow { values.Must(data.passwordRow) }) }
+
+    fn SetPasswordRow(self, value sinty.EntryRow) void { self.cell.Edit(fn(&data batchPageData) void capture(value) { data.passwordRow = .Some(value) }) }
+
+    fn RunButton(self) sit.Button { cells.Read(self.cell, fn(data batchPageData) sit.Button { values.Must(data.runButton) }) }
+
+    fn SetRunButton(self, value sit.Button) void { self.cell.Edit(fn(&data batchPageData) void capture(value) { data.runButton = .Some(value) }) }
+
+    fn Cancellable(self) streams.Cancellable { cells.Read(self.cell, fn(data batchPageData) streams.Cancellable { data.cancellable.Clone() }) }
+
+    fn SetCancellable(self, value streams.Cancellable) void { self.cell.Edit(fn(&data batchPageData) void capture(value) { data.cancellable = value.Clone() }) }
+
+    fn Build(self) void {
+        const folders = self.base.AddGroup(i18n.Tr("Folders"), .None)
+        const row = sinty.NewActionRow(i18n.Tr("PDF Files From…"), i18n.Tr("Choose a folder"))
+        row.SetIconName("folder-open-symbolic")
+        const inRow = row
+        const owner2 = self.Clone()
+        discard inRow.OnActivated(fn() void capture(inRow, $owner2) {
+            const owner = owner2.Clone()
+            fibers.Start(fn() void capture($owner, inRow) {
+                const outcome = owner.base.Ctx().ChooseFolder(i18n.Tr("Folder with PDF Files"))
+                owner.SetInput(outcome.Clone())
+                if !owner.Input().IsNull() {
+                    inRow.SetSubtitle(owner.Input().GetParseName())
+                }
+            })
+        })
+        folders.AddRow(inRow.AsWidget())
+        const row2 = sinty.NewActionRow(i18n.Tr("Save Results To…"), i18n.Tr("Choose a folder"))
+        row2.SetIconName("folder-symbolic")
+        const outRow = row2
+        const owner4 = self.Clone()
+        discard outRow.OnActivated(fn() void capture(outRow, $owner4) {
+            const owner3 = owner4.Clone()
+            fibers.Start(fn() void capture($owner3, outRow) {
+                const outcome = owner3.base.Ctx().ChooseFolder(i18n.Tr("Folder for the Results"))
+                owner3.SetOutput(outcome.Clone())
+                if !owner3.Output().IsNull() {
+                    outRow.SetSubtitle(owner3.Output().GetParseName())
+                }
+            })
+        })
+        folders.AddRow(outRow.AsWidget())
+        const steps = self.base.AddGroup(i18n.Tr("Steps"), .Some(i18n.Tr("Applied to every file, in this order.")))
+        self.SetOcrRow(sinty.NewSwitchRow(i18n.Tr("Recognize Text"), "", false))
+        self.SetSanitizeRow(sinty.NewSwitchRow(i18n.Tr("Remove Hidden Information"), "", false))
+        self.SetNumberRow(sinty.NewSwitchRow(i18n.Tr("Number Pages"), "", false))
+        self.SetWatermarkRow(sinty.NewSwitchRow(i18n.Tr("Add Watermark"), "", false))
+        self.SetWatermarkText(sinty.NewEntryRow(i18n.Tr("Watermark Text"), ""))
+        self.WatermarkText().Entry.SetText(i18n.Tr("DRAFT"))
+        self.SetTagRow(sinty.NewSwitchRow(i18n.Tr("Add Accessibility Tags"), "", false))
+        self.SetPdfaRow(sinty.NewSwitchRow(i18n.Tr("Convert to PDF/A-2b"), "", false))
+        self.SetOptimizeRow(sinty.NewSwitchRow(i18n.Tr("Optimize"), "", true))
+        self.SetProtectRow(sinty.NewSwitchRow(i18n.Tr("Protect with Password"), "", false))
+        self.SetPasswordRow(sinty.NewPasswordRow(i18n.Tr("Password"), ""))
+        const items = cells.NewList<sit.WidgetRef>(fn(value sit.WidgetRef) sit.WidgetRef { value }, fn(left sit.WidgetRef, right sit.WidgetRef) bool { false })
+        items.Add(self.OcrRow().AsWidget())
+        items.Add(self.SanitizeRow().AsWidget())
+        items.Add(self.NumberRow().AsWidget())
+        items.Add(self.WatermarkRow().AsWidget())
+        items.Add(self.WatermarkText().AsWidget())
+        items.Add(self.TagRow().AsWidget())
+        items.Add(self.PdfaRow().AsWidget())
+        items.Add(self.OptimizeRow().AsWidget())
+        items.Add(self.ProtectRow().AsWidget())
+        items.Add(self.PasswordRow().AsWidget())
+        for r in items.Items() {
+            steps.AddRow(r)
+        }
+        followSwitch(self.WatermarkRow(), self.WatermarkText().AsWidget())
+        followSwitch(self.ProtectRow(), self.PasswordRow().AsWidget())
+        self.SetResultGroup(self.base.AddGroup(i18n.Tr("Progress"), .None))
+        self.ResultGroup().Root.SetVisible(false)
+        self.SetProgress(sit.NewProgressBar())
+        self.Progress().SetShowText(true)
+        self.Progress().SetMarginTop(14)
+        self.Progress().SetMarginBottom(14)
+        self.Progress().SetMarginStart(12)
+        self.Progress().SetMarginEnd(12)
+        const progressRow = sinty.NewPreferencesRow()
+        progressRow.Row.SetActivatable(false)
+        progressRow.Row.SetChild(self.Progress())
+        const bar = self.Progress()
+        discard bar.OnNotify("visible", fn() void capture(progressRow, bar) { progressRow.Row.SetVisible(bar.GetVisible()) })
+        progressRow.Row.SetVisible(bar.GetVisible())
+        self.ResultGroup().AddRow(progressRow.AsWidget())
+        self.SetLog(self.base.TextRow(self.ResultGroup(), ""))
+        values.Must(self.Log().GetParent()).SetVisible(false)
+        self.SetRunButton(self.base.FooterButton(i18n.Tr("Run"), true))
+        const owner6 = self.Clone()
+        discard self.RunButton().OnClicked(fn() void capture($owner6) {
+            if !owner6.Cancellable().IsNull() {
+                owner6.Cancellable().Cancel()
+                return
+            }
+            const owner5 = owner6.Clone()
+            fibers.Start(fn() void capture($owner5) {
+                owner5.Run()
+            })
+        })
+    }
+
+    fn Run(self) void {
+        if self.Input().IsNull() || self.Output().IsNull() {
+            self.base.Ctx().Toast(i18n.Tr("Choose both folders first"))
+            return
+        }
+        const files = cells.NewList<platform.File>(fn(value platform.File) platform.File { value.Clone() }, fn(left platform.File, right platform.File) bool { false })
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = platform.EnumerateChildren(self.Input(), true) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const e = got.Clone()
+            var info = platform.NoFileInfo()
+            while true {
+                info = e.NextFile()
+                if !(!info.IsNull()) break
+                if strings.EndsWith(values.Down(info.GetName()), ".pdf") {
+                    files.Add(self.Input().GetChild(info.GetName()))
+                }
+            }
+            break
+        }
+        match failure {
+            Some(err): {
+                self.base.Ctx().ErrorDialog(i18n.Tr("Couldn't read the folder"), err.Message)
+                return
+            }
+            None: {}
+        }
+        files.Sort(fn(a platform.File, b platform.File) i32 {
+            strings.Compare(cells.OrEmpty(a.GetBasename()), cells.OrEmpty(b.GetBasename()))
+        })
+        self.SetCancellable(streams.NewCancellable())
+        self.RunButton().SetLabel(i18n.Tr("Stop"))
+        self.ResultGroup().Root.SetVisible(true)
+        self.Progress().SetVisible(true)
+        const report = cells.NewWriter()
+        var ok = 0
+        for i in range(0, files.Size(), 1) {
+            if self.Cancellable().IsCancelled() break
+            const f = files.At(i)
+            self.Progress().SetFraction(f64.From(i) / f64.From(files.Size()))
+            self.Progress().SetText(cells.OrEmpty(f.GetBasename()))
+            var failure2 Option<values.Fault> = .None
+            while true {
+                var data = values.NoOctets()
+                const got = values.ReadFile(cells.OrEmpty(f.GetPath())) else fault {
+                    failure2 = .Some(fault)
+                    break
+                }
+                data = got.Clone()
+                if self.OcrRow().GetActive() {
+                    var words = 0
+                    const got2 = OperationsOcr(data, "", true, self.Cancellable(), &words) else fault {
+                        failure2 = .Some(fault)
+                        break
+                    }
+                    data = got2.Clone()
+                }
+                if self.SanitizeRow().GetActive() {
+                    const got2 = OperationsSanitize(data, "") else fault {
+                        failure2 = .Some(fault)
+                        break
+                    }
+                    data = got2.Clone()
+                }
+                if self.NumberRow().GetActive() {
+                    const got2 = OperationsNumberPages(data, "", cells.OrEmpty(f.GetBasename())) else fault {
+                        failure2 = .Some(fault)
+                        break
+                    }
+                    data = got2.Clone()
+                }
+                if self.WatermarkRow().GetActive() {
+                    const got2 = OperationsWatermark(data, "", self.WatermarkText().Entry.GetText()) else fault {
+                        failure2 = .Some(fault)
+                        break
+                    }
+                    data = got2.Clone()
+                }
+                if self.TagRow().GetActive() {
+                    const got2 = OperationsTag(data, "", StandardsPageDefaultLanguage()) else fault {
+                        failure2 = .Some(fault)
+                        break
+                    }
+                    data = got2.Clone()
+                }
+                if self.PdfaRow().GetActive() {
+                    var remaining = 0
+                    const got2 = OperationsPdfa(data, "", "2b", &remaining) else fault {
+                        failure2 = .Some(fault)
+                        break
+                    }
+                    data = got2.Clone()
+                    if remaining > 0 {
+                        report.Append(i18n.Fill2(i18n.Tr("%s: %d PDF/A problems left\n"), cells.OrEmpty(f.GetBasename()), format.I32(remaining)))
+                    }
+                }
+                if self.OptimizeRow().GetActive() {
+                    const got2 = OperationsOptimize(data, "", 150, 75) else fault {
+                        failure2 = .Some(fault)
+                        break
+                    }
+                    data = got2.Clone()
+                }
+                if self.ProtectRow().GetActive() && self.PasswordRow().Entry.GetText() != "" {
+                    const got2 = OperationsProtect(data, "", self.PasswordRow().Entry.GetText()) else fault {
+                        failure2 = .Some(fault)
+                        break
+                    }
+                    data = got2.Clone()
+                }
+                const done = values.WriteFile(cells.OrEmpty(self.Output().GetChild(cells.OrEmpty(f.GetBasename())).GetPath()), data) else fault {
+                    failure2 = .Some(fault)
+                    break
+                }
+                discard done
+                ok += 1
+                break
+            }
+            match failure2 {
+                Some(err): {
+                    report.Append(cells.OrEmpty(f.GetBasename()) + ": " + err.Message + "\n")
+                }
+                None: {}
+            }
+            const waiting = fibers.Current()
+            const resume2 = NewSourceFunc(fn() bool capture($waiting) {
+                waiting.Resume()
+                false
+            })
+            const resume = resume2.Clone()
+            discard sit.AddIdle(200, fn() bool capture($resume) { resume.Call() })
+            fibers.Pause()
+        }
+        report.Prepend(i18n.Fill2(i18n.Tr("%d of %d files processed.\n"), format.I32(ok), format.I32(files.Size())))
+        self.Log().SetLabel(cells.Strip(report.Text()))
+        values.Must(self.Log().GetParent()).SetVisible(true)
+        self.Progress().SetVisible(false)
+        self.RunButton().SetLabel(i18n.Tr("Run"))
+        self.SetCancellable(streams.NoCancellable())
+    }
+}
+
+fn NoBatchPage() BatchPage { BatchPage { base = NoToolPage() cell = cells.NullCell<batchPageData>() } }
+
+fn batchPageFields() batchPageData {
+
+    batchPageData {
+        input = platform.NoFile()
+        output = platform.NoFile()
+        log = .None
+        resultGroup = .None
+        progress = .None
+        ocrRow = .None
+        optimizeRow = .None
+        numberRow = .None
+        watermarkRow = .None
+        watermarkText = .None
+        sanitizeRow = .None
+        pdfaRow = .None
+        tagRow = .None
+        protectRow = .None
+        passwordRow = .None
+        runButton = .None
+        cancellable = streams.NoCancellable()
+    }
+}
+
+fn freshBatchPage() BatchPage {
+    const cell0 = cells.NewCell(batchPageFields())
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    BatchPage { base = ToolPage { native = .Some(base) cell = cells.NewCell(toolPageFields()) sort = .BatchPage(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewBatchPage() BatchPage {
+    const made = freshBatchPage()
+    const title = i18n.Tr("Batch Actions")
+    const icon = "system-run-symbolic"
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(18)
+    made.base.SetTitle(strings.Copy(title))
+    made.base.SetIcon(strings.Copy(icon))
+    made.base.base().SetMarginTop(6)
+    made.base.base().SetMarginBottom(24)
+    made.base.base().SetMarginStart(14)
+    made.base.base().SetMarginEnd(14)
+    made.base.SetFooter(sit.NewBox(sit.Orientation.Horizontal, 8))
+    made.base.Footer().SetHalign(sit.Align.End)
+    made
+}
+
+fn followSwitch(row sinty.SwitchRow, shown sit.WidgetRef) void {
+    discard row.Switch.OnNotify("active", fn() void capture(row, shown) { shown.SetVisible(row.GetActive()) })
+    shown.SetVisible(row.GetActive())
+}

@@ -1,0 +1,337 @@
+package reader
+
+import sinty.cells
+import sinty.i18n
+import sinty.poppler
+import sinty.values
+import sit
+import std.text as strings
+
+struct paletteData {
+    pickedEvent cells.Signal<String>
+}
+
+struct Palette implements cells.Handle<Palette> {
+    native Option<sit.Box>
+    cell cells.Cell<paletteData>
+
+    fn Clone(self) Palette { Palette { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other Palette) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sit.Box { values.Must(self.native) }
+
+    fn OnPicked(self, $handler fn(String) void) u64 { cells.Read(self.cell, fn(data paletteData) cells.Signal<String> { data.pickedEvent.Clone() }).Connect($handler) }
+
+    fn EmitPicked(self, hex String) void { cells.Read(self.cell, fn(data paletteData) cells.Signal<String> { data.pickedEvent.Clone() }).Emit(hex) }
+
+    fn ForgetPicked(self, id u64) void { cells.Read(self.cell, fn(data paletteData) cells.Signal<String> { data.pickedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data paletteData) cells.Signal<String> { data.pickedEvent.Clone() }).Disconnect(id)
+    }
+}
+
+fn NoPalette() Palette { Palette { native = .None cell = cells.NullCell<paletteData>() } }
+
+fn paletteFields() paletteData {
+
+    paletteData {
+        pickedEvent = cells.NewSignal<String>()
+    }
+}
+
+fn freshPalette() Palette {
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    Palette { native = .Some(base) cell = cells.NewCell(paletteFields()) }
+}
+
+fn NewPalette(current String) Palette {
+    const made = freshPalette()
+    made.base().SetOrientation(sit.Orientation.Horizontal)
+    made.base().SetSpacing(6)
+    made.base().AddCssClass("reader-palette")
+    var group Option<sit.ToggleButton> = .None
+    for hex in PaletteColors().Items() {
+        const btn = sit.NewToggleButton()
+        btn.AddCssClass("reader-swatch")
+        btn.SetTooltipText(hex)
+        const provider = sit.NewCssProvider()
+        provider.LoadFromString("button { background-color: " + hex + "; background-image: none; min-width: 26px; min-height: 26px; padding: 0; margin: 0; border-radius: 999px; }")
+        btn.AddStyleProvider(provider, 810)
+        if !group.IsNone() {
+            btn.SetGroup(values.Must(group))
+        } else {
+            group = .Some(btn)
+        }
+        btn.SetActive(values.Down(hex) == values.Down(current))
+        const valueValue = strings.Copy(hex)
+        const owner = made.Clone()
+        const valueValue2 = strings.Copy(valueValue)
+        discard btn.OnToggled(fn() void capture(btn, $owner, $valueValue2) {
+            if btn.GetActive() {
+                owner.EmitPicked(valueValue2)
+            }
+        })
+        made.base().Append(btn)
+    }
+    made
+}
+
+@threadlocal
+var paletteColorsKept cells.List<String> = cells.TextsOf(["#f5c211", "#33d17a", "#3584e4", "#c061cb", "#ed333b", "#ff7800", "#241f31", "#ffffff"])
+
+fn PaletteColors() cells.List<String> { paletteColorsKept.With(fn(value cells.List<String>) cells.List<String> { value.Clone() }) }
+
+struct textPromptData {
+    text Option<sit.TextView>
+    submittedEvent cells.Signal<String>
+}
+
+struct TextPrompt implements cells.Handle<TextPrompt> {
+    native Option<sit.Popover>
+    cell cells.Cell<textPromptData>
+
+    fn Clone(self) TextPrompt { TextPrompt { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other TextPrompt) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sit.Popover { values.Must(self.native) }
+
+    fn Text(self) sit.TextView { cells.Read(self.cell, fn(data textPromptData) sit.TextView { values.Must(data.text) }) }
+
+    fn SetText(self, value sit.TextView) void { self.cell.Edit(fn(&data textPromptData) void capture(value) { data.text = .Some(value) }) }
+
+    fn OnSubmitted(self, $handler fn(String) void) u64 { cells.Read(self.cell, fn(data textPromptData) cells.Signal<String> { data.submittedEvent.Clone() }).Connect($handler) }
+
+    fn EmitSubmitted(self, valueValue String) void { cells.Read(self.cell, fn(data textPromptData) cells.Signal<String> { data.submittedEvent.Clone() }).Emit(valueValue) }
+
+    fn ForgetSubmitted(self, id u64) void { cells.Read(self.cell, fn(data textPromptData) cells.Signal<String> { data.submittedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data textPromptData) cells.Signal<String> { data.submittedEvent.Clone() }).Disconnect(id)
+    }
+}
+
+fn NoTextPrompt() TextPrompt { TextPrompt { native = .None cell = cells.NullCell<textPromptData>() } }
+
+fn textPromptFields() textPromptData {
+
+    textPromptData {
+        text = .None
+        submittedEvent = cells.NewSignal<String>()
+    }
+}
+
+fn freshTextPrompt() TextPrompt {
+    const base = sit.NewPopover()
+    TextPrompt { native = .Some(base) cell = cells.NewCell(textPromptFields()) }
+}
+
+fn NewTextPrompt(title String, initial String, actionValue String) TextPrompt {
+    const made = freshTextPrompt()
+    made.base().AddCssClass("reader-prompt")
+    const box = sit.NewBox(sit.Orientation.Vertical, 8)
+    box.SetMarginTop(10)
+    box.SetMarginBottom(10)
+    box.SetMarginStart(10)
+    box.SetMarginEnd(10)
+    const heading = sit.NewLabel(title)
+    heading.AddCssClass("heading")
+    heading.SetXalign(0)
+    box.Append(heading)
+    made.SetText(sit.NewTextView())
+    made.Text().SetWrapMode(sit.WrapMode.WordChar)
+    made.Text().GetBuffer().SetText(strings.Copy(initial), -1)
+    made.Text().SetTopMargin(6)
+    made.Text().SetBottomMargin(6)
+    made.Text().SetLeftMargin(6)
+    made.Text().SetRightMargin(6)
+    const frame = sit.NewFrame("")
+    frame.SetChild(made.Text())
+    frame.SetSizeRequest(260, 90)
+    box.Append(frame)
+    const buttons = sit.NewBox(sit.Orientation.Horizontal, 6)
+    buttons.SetHalign(sit.Align.End)
+    const cancel = sit.NewButtonWithLabel(i18n.Tr("Cancel"))
+    const owner = made.Clone()
+    discard cancel.OnClicked(fn() void capture($owner) {
+        owner.base().Popdown()
+    })
+    const ok = sit.NewButtonWithLabel(actionValue)
+    ok.AddCssClass("suggested-action")
+    const owner2 = made.Clone()
+    discard ok.OnClicked(fn() void capture($owner2) {
+        const valueValue = cells.Strip(sit.TextBufferText(owner2.Text().GetBuffer()))
+        owner2.base().Popdown()
+        if valueValue != "" {
+            owner2.EmitSubmitted(valueValue)
+        }
+    })
+    buttons.Append(cancel)
+    buttons.Append(ok)
+    box.Append(buttons)
+    made.base().SetChild(box)
+    const keys = sit.NewEventControllerKey()
+    discard keys.OnKeyPressed(fn(keyval u32, code u32, stateValue u32) bool capture(ok) {
+        if (keyval == sit.KeyReturn() || keyval == sit.KeyKP_Enter()) && (stateValue & sit.ModifierTypeControlMask()) != 0 {
+            discard ok.Activate()
+            return true
+        }
+        return false
+    })
+    made.Text().AddController(keys)
+    const owner3 = made.Clone()
+    discard made.base().OnMap(fn() void capture($owner3) {
+        discard owner3.Text().GrabFocus()
+    })
+    made
+}
+
+struct annotationPopoverData {
+    made bool
+}
+
+struct AnnotationPopover implements cells.Handle<AnnotationPopover> {
+    native Option<sit.Popover>
+    cell cells.Cell<annotationPopoverData>
+
+    fn Clone(self) AnnotationPopover { AnnotationPopover { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other AnnotationPopover) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sit.Popover { values.Must(self.native) }
+}
+
+fn NoAnnotationPopover() AnnotationPopover { AnnotationPopover { native = .None cell = cells.NullCell<annotationPopoverData>() } }
+
+fn annotationPopoverFields() annotationPopoverData {
+
+    annotationPopoverData {
+        made = true
+    }
+}
+
+fn freshAnnotationPopover() AnnotationPopover {
+    const base = sit.NewPopover()
+    AnnotationPopover { native = .Some(base) cell = cells.NewCell(annotationPopoverFields()) }
+}
+
+fn NewAnnotationPopover(document ReaderDocument, viewValue DocumentView, page i32, annot poppler.Annot, area poppler.Rectangle) AnnotationPopover {
+    const made = freshAnnotationPopover()
+    made.base().AddCssClass("reader-annotation-popover")
+    const box = sit.NewBox(sit.Orientation.Vertical, 8)
+    box.SetMarginTop(10)
+    box.SetMarginBottom(10)
+    box.SetMarginStart(10)
+    box.SetMarginEnd(10)
+    const typeValue = annot.Type()
+    const heading = sit.NewLabel(AnnotationsDescribe(annot))
+    heading.AddCssClass("heading")
+    heading.SetXalign(0)
+    box.Append(heading)
+    const annot2 = annot.Clone()
+    const markup = if annot2.IsMarkup() { annot2.Clone() } else { poppler.NilAnnot() }
+    if !markup.IsNull() {
+        const author = cells.Or(markup.Label(), "")
+        if author != "" {
+            const by = sit.NewLabel(i18n.Fill1(i18n.Tr("By %s"), author))
+            by.AddCssClass("dim-label")
+            by.SetXalign(0)
+            box.Append(by)
+        }
+    }
+    if typeValue != poppler.AnnotType.Stamp {
+        const color = annot.Color()
+        const palette = NewPalette(GeometryHex(color) if !color.IsNull() else "")
+        const document2 = document.Clone()
+        const annot3 = annot.Clone()
+        discard palette.OnPicked(fn(hex String) void capture($document2, page, $annot3) {
+            AnnotationsRecolor(document2, page, annot3, hex)
+        })
+        box.Append(palette.base())
+    } else {
+        if viewValue.AnnotationMovable(page, area) {
+            const hint = sit.NewLabel(i18n.Tr("Drag to move it, drag a corner to resize it."))
+            hint.AddCssClass("dim-label")
+            hint.SetWrap(true)
+            hint.SetMaxWidthChars(30)
+            hint.SetXalign(0)
+            box.Append(hint)
+        }
+    }
+    const editor = values.NewVar<Option<sit.TextView>>(.None, fn(value Option<sit.TextView>) Option<sit.TextView> { value })
+    if typeValue != poppler.AnnotType.Stamp && typeValue != poppler.AnnotType.Ink {
+        editor.Set(.Some(sit.NewTextView()))
+        values.Must(editor.Get()).SetWrapMode(sit.WrapMode.WordChar)
+        values.Must(editor.Get()).GetBuffer().SetText(cells.Or(annot.Contents(), ""), -1)
+        values.Must(editor.Get()).SetTopMargin(6)
+        values.Must(editor.Get()).SetBottomMargin(6)
+        values.Must(editor.Get()).SetLeftMargin(6)
+        values.Must(editor.Get()).SetRightMargin(6)
+        const frame = sit.NewFrame("")
+        frame.SetChild(values.Must(editor.Get()))
+        frame.SetSizeRequest(260, 110 if typeValue == poppler.AnnotType.Text || typeValue == poppler.AnnotType.FreeText else 64)
+        const label = sit.NewLabel(i18n.Tr("Text") if typeValue == poppler.AnnotType.FreeText else i18n.Tr("Comment"))
+        label.SetXalign(0)
+        label.AddCssClass("caption")
+        box.Append(label)
+        box.Append(frame)
+    }
+    const actions = sit.NewBox(sit.Orientation.Horizontal, 6)
+    const deleteBtn = sit.NewButtonFromIconName("user-trash-symbolic")
+    deleteBtn.SetTooltipText(i18n.Tr("Delete"))
+    deleteBtn.AddCssClass("flat")
+    const owner = made.Clone()
+    const viewValue2 = viewValue.Clone()
+    const document2 = document.Clone()
+    const annot3 = annot.Clone()
+    discard deleteBtn.OnClicked(fn() void capture($owner, $viewValue2, $document2, page, $annot3) {
+        owner.base().Popdown()
+        viewValue2.DeselectAnnotation()
+        AnnotationsRemove(document2, page, annot3)
+    })
+    actions.Append(deleteBtn)
+    const spacer = sit.NewBox(sit.Orientation.Horizontal, 0)
+    spacer.SetHexpand(true)
+    actions.Append(spacer)
+    if !editor.Get().IsNone() {
+        const save = sit.NewButtonWithLabel(i18n.Tr("Done"))
+        save.AddCssClass("suggested-action")
+        const owner2 = made.Clone()
+        discard save.OnClicked(fn() void capture($owner2) {
+            owner2.base().Popdown()
+        })
+        actions.Append(save)
+        const editor2 = editor.Clone()
+        const annot4 = annot.Clone()
+        const document3 = document.Clone()
+        discard made.base().OnClosed(fn() void capture($editor2, $annot4, $document3, page) {
+            const valueValue = sit.TextBufferText(values.Must(editor2.Get()).GetBuffer())
+            if !strings.Equal(valueValue, cells.Or(annot4.Contents(), "")) {
+                AnnotationsSetText(document3, page, annot4, valueValue)
+            }
+        })
+    }
+    box.Append(actions)
+    made.base().SetChild(box)
+    const viewValue3 = viewValue.Clone()
+    discard made.base().OnClosed(fn() void capture(typeValue, $viewValue3, page, area) {
+        if !(typeValue == poppler.AnnotType.Stamp && viewValue3.AnnotationMovable(page, area)) {
+            viewValue3.DeselectAnnotation()
+        }
+    })
+    made
+}

@@ -1,0 +1,385 @@
+package reader
+
+import sinty
+import sinty.cells
+import sinty.i18n
+import sinty.pdfengine
+import sinty.platform
+import sinty.poppler
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct redactPageData {
+    areaHandler u64
+    marksView cells.List<poppler.Rectangle>
+    marksPage cells.List<i32>
+    marksGroup Option<sinty.PreferencesGroup>
+    reportGroup Option<sinty.PreferencesGroup>
+    report Option<sit.Label>
+    search Option<sinty.EntryRow>
+    overlayText Option<sinty.EntryRow>
+}
+
+struct RedactPage implements cells.Handle<RedactPage> {
+    base ToolPage
+    cell cells.Cell<redactPageData>
+
+    fn Clone(self) RedactPage { RedactPage { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other RedactPage) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn AreaHandler(self) u64 { cells.Read(self.cell, fn(data redactPageData) u64 { data.areaHandler }) }
+
+    fn SetAreaHandler(self, value u64) void { self.cell.Edit(fn(&data redactPageData) void capture(value) { data.areaHandler = value }) }
+
+    fn MarksView(self) cells.List<poppler.Rectangle> { cells.Read(self.cell, fn(data redactPageData) cells.List<poppler.Rectangle> { data.marksView.Clone() }) }
+
+    fn SetMarksView(self, value cells.List<poppler.Rectangle>) void { self.cell.Edit(fn(&data redactPageData) void capture(value) { data.marksView = value.Clone() }) }
+
+    fn MarksPage(self) cells.List<i32> { cells.Read(self.cell, fn(data redactPageData) cells.List<i32> { data.marksPage.Clone() }) }
+
+    fn SetMarksPage(self, value cells.List<i32>) void { self.cell.Edit(fn(&data redactPageData) void capture(value) { data.marksPage = value.Clone() }) }
+
+    fn MarksGroup(self) sinty.PreferencesGroup { cells.Read(self.cell, fn(data redactPageData) sinty.PreferencesGroup { values.Must(data.marksGroup) }) }
+
+    fn SetMarksGroup(self, value sinty.PreferencesGroup) void { self.cell.Edit(fn(&data redactPageData) void capture(value) { data.marksGroup = .Some(value) }) }
+
+    fn ReportGroup(self) sinty.PreferencesGroup { cells.Read(self.cell, fn(data redactPageData) sinty.PreferencesGroup { values.Must(data.reportGroup) }) }
+
+    fn SetReportGroup(self, value sinty.PreferencesGroup) void { self.cell.Edit(fn(&data redactPageData) void capture(value) { data.reportGroup = .Some(value) }) }
+
+    fn Report(self) sit.Label { cells.Read(self.cell, fn(data redactPageData) sit.Label { values.Must(data.report) }) }
+
+    fn SetReport(self, value sit.Label) void { self.cell.Edit(fn(&data redactPageData) void capture(value) { data.report = .Some(value) }) }
+
+    fn Search(self) sinty.EntryRow { cells.Read(self.cell, fn(data redactPageData) sinty.EntryRow { values.Must(data.search) }) }
+
+    fn SetSearch(self, value sinty.EntryRow) void { self.cell.Edit(fn(&data redactPageData) void capture(value) { data.search = .Some(value) }) }
+
+    fn OverlayText(self) sinty.EntryRow { cells.Read(self.cell, fn(data redactPageData) sinty.EntryRow { values.Must(data.overlayText) }) }
+
+    fn SetOverlayText(self, value sinty.EntryRow) void { self.cell.Edit(fn(&data redactPageData) void capture(value) { data.overlayText = .Some(value) }) }
+
+    fn Build(self) void {
+        const mark = self.base.AddGroup(i18n.Tr("Mark for Redaction"), .Some(i18n.Tr("Removes text, images and drawings under the marked areas and verifies the result. Irreversible after saving.")))
+        const draw = self.base.ModeRow(i18n.Tr("Mark Areas"), .Some(i18n.Tr("Drag over what must disappear")), "edit-select-all-symbolic")
+        const owner2 = self.Clone()
+        discard draw.OnActivated(fn() void capture($owner2, draw) {
+            if owner2.AreaHandler() == 0 {
+                const owner = owner2.Clone()
+                owner2.SetAreaHandler(owner2.base.Ctx().View().OnAreaPicked(fn(page i32, area poppler.Rectangle, widget sit.WidgetRef) void capture($owner) {
+                    owner.AddMark(page, area)
+                }))
+            }
+            owner2.base.Ctx().View().SetTool(Tool.Area)
+            owner2.base.SetActiveMode(.Some(draw))
+        })
+        mark.AddRow(draw.AsWidget())
+        self.SetSearch(NewHintEntryRow(i18n.Tr("Find Text"), i18n.Tr("A word or phrase, then press Enter")).base().AsWidget())
+        const owner3 = self.Clone()
+        discard self.Search().Entry.OnActivate(fn() void capture($owner3) {
+            owner3.Find(platform.RegexEscape(cells.Strip(owner3.Search().Entry.GetText())))
+        })
+        mark.AddRow(self.Search().AsWidget())
+        self.SetOverlayText(NewHintEntryRow(i18n.Tr("Text on the Black Boxes"), i18n.Tr("Optional")).base().AsWidget())
+        mark.AddRow(self.OverlayText().AsWidget())
+        const common = self.base.AddGroup(i18n.Tr("Find Personal Data"), .Some(i18n.Tr("Marks every match in the document.")))
+        const names = cells.TextsOf([i18n.Tr("Email Addresses"), i18n.Tr("Phone Numbers"), i18n.Tr("Card Numbers"), i18n.Tr("IBAN Codes"), i18n.Tr("Italian Tax Codes"), i18n.Tr("Dates")])
+        const patterns = cells.TextsOf(["[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "\\+?\\d[\\d\\s().-]{7,}\\d", "\\b(?:\\d[ -]?){13,19}\\b", "\\b[A-Z]{2}\\d{2}(?:\\s?[A-Z0-9]{4}){3,7}(?:\\s?[A-Z0-9]{1,3})?\\b", "\\b[A-Z]{6}\\d{2}[A-Z]\\d{2}[A-Z]\\d{3}[A-Z]\\b", "\\b\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{2,4}\\b"])
+        for i in range(0, names.Size(), 1) {
+            const p = patterns.At(i)
+            const row = sinty.NewActionRow(names.At(i), "")
+            row.SetIconName("edit-find-symbolic")
+            const row2 = row
+            const owner4 = self.Clone()
+            const p2 = strings.Copy(p)
+            discard row2.OnActivated(fn() void capture($owner4, $p2) {
+                owner4.Find(p2)
+            })
+            common.AddRow(row2.AsWidget())
+        }
+        self.SetMarksGroup(self.base.AddGroup(i18n.Tr("Marked Areas"), .None))
+        const row = sinty.NewActionRow(i18n.Tr("Clear Marks"), "")
+        row.SetIconName("edit-clear-all-symbolic")
+        const clear = row
+        const owner4 = self.Clone()
+        discard clear.OnActivated(fn() void capture($owner4) { discard owner4.ClearMarks() })
+        self.MarksGroup().AddRow(clear.AsWidget())
+        const row2 = sinty.NewActionRow(i18n.Tr("Save Marks for Later Review"), i18n.Tr("Adds redaction marks others can check"))
+        row2.SetIconName("document-save-symbolic")
+        const markOnly = row2
+        const owner6 = self.Clone()
+        discard markOnly.OnActivated(fn() void capture($owner6) {
+            const pages = owner6.MarksPage()
+            const areas = owner6.MarksView()
+            const text = owner6.OverlayText().Entry.GetText()
+            const areas2 = areas.Clone()
+            const pages2 = pages.Clone()
+            const text2 = strings.Copy(text)
+            const owner5 = owner6.Clone()
+            discard owner6.base.Ctx().Run(i18n.Tr("Redaction marks added"), NewEngineOp(fn(e pdfengine.Document) void capture($areas2, $pages2, $text2, $owner5) {
+                for i in range(0, areas2.Size(), 1) {
+                    discard pdfengine.RedactionMark(e, pages2.At(i), PageMapToPdf(e, pages2.At(i), areas2.At(i)), text2, owner5.base.Ctx().Author())
+                }
+            }), pdfengine.NoSaveOptions())
+            owner6.ClearMarks()
+        })
+        self.MarksGroup().AddRow(markOnly.AsWidget())
+        const row3 = sinty.NewActionRow(i18n.Tr("Apply Saved Marks"), i18n.Tr("Redacts the marks already stored in the file"))
+        row3.SetIconName("object-select-symbolic")
+        const saved = row3
+        const owner7 = self.Clone()
+        discard saved.OnActivated(fn() void capture($owner7) {
+            const reports = values.NewVar<cells.List<pdfengine.RedactionReport>>(cells.NullList<pdfengine.RedactionReport>(), fn(value cells.List<pdfengine.RedactionReport>) cells.List<pdfengine.RedactionReport> { value.Clone() })
+            const reports2 = reports.Clone()
+            discard owner7.base.Ctx().Run("", NewEngineOp(fn(e pdfengine.Document) void capture($reports2) {
+                reports2.Set(pdfengine.RedactionApplyMarked(e))
+            }), pdfengine.NoSaveOptions())
+            if !reports.Get().IsNull() {
+                owner7.ShowReport(reports.Get())
+            }
+        })
+        self.MarksGroup().AddRow(saved.AsWidget())
+        self.SetReportGroup(self.base.AddGroup(i18n.Tr("Result"), .None))
+        self.ReportGroup().Root.SetVisible(false)
+        self.SetReport(self.base.TextRow(self.ReportGroup(), ""))
+        self.UpdateCount()
+        const go = self.base.FooterButton(i18n.Tr("Apply Redactions"), false)
+        go.AddCssClass("destructive-action")
+        const owner8 = self.Clone()
+        discard go.OnClicked(fn() void capture($owner8) { discard owner8.Apply() })
+        const hidden = self.base.AddGroup(i18n.Tr("Hidden Information"), .Some(i18n.Tr("Removes what the page does not show but the file still contains.")))
+        const labels = cells.TextsOf([i18n.Tr("Metadata"), i18n.Tr("Scripts and Actions"), i18n.Tr("Attachments"), i18n.Tr("Comments"), i18n.Tr("Hidden Layers"), i18n.Tr("Hidden Text"), i18n.Tr("Links to Other Files and Sites"), i18n.Tr("Private Application Data"), i18n.Tr("Bookmarks")])
+        const flags = cells.IntsOf([1, 2 | 64, 4, 8, 16, 32, 128, 256, 512])
+        const switches = cells.NewList<sinty.SwitchRow>(fn(value sinty.SwitchRow) sinty.SwitchRow { value }, fn(left sinty.SwitchRow, right sinty.SwitchRow) bool { false })
+        for i in range(0, labels.Size(), 1) {
+            const sw = sinty.NewSwitchRow(labels.At(i), "", i < 8 && i != 6)
+            switches.Add(sw)
+            hidden.AddRow(sw.AsWidget())
+        }
+        const row4 = sinty.NewActionRow(i18n.Tr("Examine Document"), i18n.Tr("Counts what each item would remove"))
+        row4.SetIconName("edit-find-symbolic")
+        const inspect = row4
+        hidden.AddRow(inspect.AsWidget())
+        const inspectLabel = self.base.TextRow(hidden, "")
+        values.Must(inspectLabel.GetParent()).SetVisible(false)
+        const owner9 = self.Clone()
+        discard inspect.OnActivated(fn() void capture($owner9, inspectLabel) {
+            const e = owner9.base.Ctx().Engine()
+            if e.IsNull() return
+            const r = pdfengine.SanitizerInspect(e)
+            inspectLabel.SetLabel(i18n.Fill(i18n.Tr("Metadata entries: %d. Scripts: %d. Attachments: %d. Comments: %d. Hidden layers: %d. Hidden text runs: %d. External links: %d. Private data: %d. Bookmarks: %d."), values.TextList([format.I32(r.Metadata()), format.I32(r.Scripts()), format.I32(r.Attachments()), format.I32(r.Comments()), format.I32(r.Layers()), format.I32(r.HiddenText()), format.I32(r.Links()), format.I32(r.PrivateData()), format.I32(r.Bookmarks())])))
+            values.Must(inspectLabel.GetParent()).SetVisible(true)
+        })
+        const remove = self.base.HeaderButton(hidden, i18n.Tr("Remove"), true)
+        remove.SetTooltipText(i18n.Tr("Remove the Selected Items"))
+        const switches2 = switches.Clone()
+        const flags2 = flags.Clone()
+        const owner10 = self.Clone()
+        discard remove.OnClicked(fn() void capture($switches2, $flags2, $owner10) {
+            const what = values.NewIntVar(0)
+            for i in range(0, switches2.Size(), 1) {
+                if switches2.At(i).GetActive() {
+                    what.Set(what.Get() | flags2.At(i))
+                }
+            }
+            const r = values.NewVar<pdfengine.SanitizeReport>(pdfengine.NoSanitizeReport(), fn(value pdfengine.SanitizeReport) pdfengine.SanitizeReport { value.Clone() })
+            const opts = pdfengine.NewSaveOptions()
+            opts.SetMode(pdfengine.SaveMode.Full)
+            opts.SetGarbageCollect(true)
+            const r2 = r.Clone()
+            const what2 = what.Clone()
+            discard owner10.base.Ctx().Run("", NewEngineOp(fn(e pdfengine.Document) void capture($r2, $what2) {
+                r2.Set(pdfengine.SanitizerApply(e, what2.Get()))
+            }), opts)
+            if !r.Get().IsNull() {
+                owner10.base.Ctx().Toast(i18n.Fill1(i18n.TrN("%d hidden item removed", "%d hidden items removed", r.Get().Total()), format.I32(r.Get().Total())))
+            }
+        })
+    }
+
+    fn AddMark(self, page i32, area poppler.Rectangle) void {
+        self.MarksView().Add(area)
+        self.MarksPage().Add(page)
+        self.base.Ctx().View().AddOverlay(page, area, "#1a1a1a", true, "")
+        self.UpdateCount()
+    }
+
+    fn UpdateCount(self) void {
+        self.MarksGroup().SetDescription(i18n.Tr("Nothing is marked yet.") if self.MarksView().Size() == 0 else i18n.Fill1(i18n.TrN("%d area marked", "%d areas marked", self.MarksView().Size()), format.I32(self.MarksView().Size())))
+    }
+
+    fn ClearMarks(self) void {
+        self.MarksView().Clear()
+        self.MarksPage().Clear()
+        self.base.Ctx().View().ClearOverlays()
+        self.UpdateCount()
+    }
+
+    fn Find(self, pattern String) void {
+        if pattern == "" return
+        const e = self.base.Ctx().Engine()
+        if e.IsNull() return
+        var re = platform.NoRegex()
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = platform.NewRegex(pattern, 1) else fault {
+                failure = .Some(fault)
+                break
+            }
+            re = got.Clone()
+            break
+        }
+        match failure {
+            Some(raised): {
+                if raised.Matches("GLib.RegexError") {
+                    const err = raised.Clone()
+                    self.base.Ctx().ErrorDialog(i18n.Tr("The search is not valid"), err.Message)
+                    return
+                } else {
+                }
+            }
+            None: {}
+        }
+        var found = 0
+        var p = 0
+        while p < e.PageCount() {
+            for r in pdfengine.RedactionFindText(e, p, re).Items() {
+                const grown = pdfengine.RectOf(r.X1 - 1.0, r.Y1 - 1.0, r.X2 + 1.0, r.Y2 + 1.0)
+                self.AddMark(p, PageMapToView(e, p, grown))
+                found += 1
+            }
+            p += 1
+        }
+        self.base.Ctx().Toast(i18n.Fill1(i18n.TrN("%d match marked", "%d matches marked", found), format.I32(found)))
+    }
+
+    fn Apply(self) void {
+        if self.MarksView().Size() == 0 {
+            self.base.Ctx().Toast(i18n.Tr("Mark at least one area first"))
+            return
+        }
+        const pages = cells.Ints()
+        pages.AddAll(self.MarksPage())
+        const areas = cells.NewList<poppler.Rectangle>(fn(value poppler.Rectangle) poppler.Rectangle { value }, fn(left poppler.Rectangle, right poppler.Rectangle) bool { false })
+        areas.AddAll(self.MarksView())
+        const text = self.OverlayText().Entry.GetText()
+        const reports = cells.Handles<pdfengine.RedactionReport>()
+        const opts = pdfengine.NewSaveOptions()
+        opts.SetMode(pdfengine.SaveMode.Full)
+        opts.SetGarbageCollect(true)
+        const areas2 = areas.Clone()
+        const pages2 = pages.Clone()
+        const reports2 = reports.Clone()
+        const text2 = strings.Copy(text)
+        discard self.base.Ctx().Run("", NewEngineOp(fn(e pdfengine.Document) void capture($areas2, $pages2, $reports2, $text2) {
+            const byPage = cells.IntMap<cells.List<pdfengine.Rect>>(fn(value cells.List<pdfengine.Rect>) cells.List<pdfengine.Rect> { value.Clone() }).Ordered(cells.CompareInts)
+            for i in range(0, areas2.Size(), 1) {
+                if !byPage.Has(pages2.At(i)) {
+                    byPage.Set(pages2.At(i), cells.NewList<pdfengine.Rect>(fn(value pdfengine.Rect) pdfengine.Rect { value }, fn(left pdfengine.Rect, right pdfengine.Rect) bool { false }))
+                }
+                values.ValueOr<cells.List<pdfengine.Rect>>(byPage.Get(pages2.At(i)), cells.NullList<pdfengine.Rect>()).Add(PageMapToPdf(e, pages2.At(i), areas2.At(i)))
+            }
+            for key in byPage.Keys().Items() {
+                const entry = byPage.At(key)
+                var list = cells.NewList<pdfengine.Rect>(fn(value pdfengine.Rect) pdfengine.Rect { value }, fn(left pdfengine.Rect, right pdfengine.Rect) bool { false })
+                for r in entry.Items() {
+                    list.Add(r)
+                }
+                reports2.Add(pdfengine.RedactionApply(e, key, list, cells.NullList<f64>(), text2))
+            }
+        }), opts)
+        self.ClearMarks()
+        self.ShowReport(reports)
+    }
+
+    fn ShowReport(self, reports cells.List<pdfengine.RedactionReport>) void {
+        var glyphs = 0
+        var images = 0
+        var cleaned = 0
+        var paths = 0
+        var annots = 0
+        var verified = true
+        const left = cells.NewWriter()
+        for r in reports.Items() {
+            glyphs += r.GlyphsRemoved()
+            images += r.ImagesRemoved()
+            cleaned += r.ImagesCleaned()
+            paths += r.PathsRemoved()
+            annots += r.AnnotationsRemoved()
+            if !r.Verified() {
+                verified = false
+            }
+            for l in r.Leftovers().Items() {
+                left.Append(l + "\n")
+            }
+        }
+        var summary = i18n.Fill(i18n.Tr("Removed %d characters, %d images, %d drawings and %d annotations; %d images were blacked out in place."), values.TextList([format.I32(glyphs), format.I32(images), format.I32(paths), format.I32(annots), format.I32(cleaned)]))
+        if verified {
+            summary += " " + i18n.Tr("Check passed: nothing readable is left under the marked areas.")
+        } else {
+            summary += " " + i18n.Fill1(i18n.Tr("Check failed, still present: %s"), left.Text())
+        }
+        self.Report().SetLabel(summary)
+        self.ReportGroup().Root.SetVisible(true)
+        self.base.Ctx().Toast(i18n.Tr("Redactions applied and verified") if verified else i18n.Tr("Redactions applied, but the check found leftovers"))
+    }
+
+    fn Leave(self) void {
+        if self.AreaHandler() != 0 {
+            self.base.Ctx().View().DisconnectHandler(self.AreaHandler())
+        }
+        self.SetAreaHandler(0)
+        if self.base.Ctx().View().Tool() == Tool.Area {
+            self.base.Ctx().View().SetTool(Tool.Select)
+        }
+        if !self.MarksGroup().IsNull() {
+            self.ClearMarks()
+        }
+    }
+}
+
+fn NoRedactPage() RedactPage { RedactPage { base = NoToolPage() cell = cells.NullCell<redactPageData>() } }
+
+fn redactPageFields() redactPageData {
+
+    redactPageData {
+        areaHandler = 0
+        marksView = cells.NewList<poppler.Rectangle>(fn(value poppler.Rectangle) poppler.Rectangle { value }, fn(left poppler.Rectangle, right poppler.Rectangle) bool { false })
+        marksPage = cells.Ints()
+        marksGroup = .None
+        reportGroup = .None
+        report = .None
+        search = .None
+        overlayText = .None
+    }
+}
+
+fn freshRedactPage() RedactPage {
+    const cell0 = cells.NewCell(redactPageFields())
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    RedactPage { base = ToolPage { native = .Some(base) cell = cells.NewCell(toolPageFields()) sort = .RedactPage(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewRedactPage() RedactPage {
+    const made = freshRedactPage()
+    const title = i18n.Tr("Redact")
+    const icon = "edit-clear-symbolic"
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(18)
+    made.base.SetTitle(strings.Copy(title))
+    made.base.SetIcon(strings.Copy(icon))
+    made.base.base().SetMarginTop(6)
+    made.base.base().SetMarginBottom(24)
+    made.base.base().SetMarginStart(14)
+    made.base.base().SetMarginEnd(14)
+    made.base.SetFooter(sit.NewBox(sit.Orientation.Horizontal, 8))
+    made.base.Footer().SetHalign(sit.Align.End)
+    made
+}

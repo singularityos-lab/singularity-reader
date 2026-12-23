@@ -1,0 +1,215 @@
+package reader
+
+import sinty.cells
+import sinty.drawing
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.poppler
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct exporterData {
+    made bool
+}
+
+struct Exporter implements cells.Handle<Exporter> {
+    cell cells.Cell<exporterData>
+
+    fn Clone(self) Exporter { Exporter { cell = self.cell.Clone() } }
+
+    fn Same(self, other Exporter) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoExporter() Exporter { Exporter { cell = cells.NullCell<exporterData>() } }
+
+fn exporterFields() exporterData {
+
+    exporterData {
+        made = true
+    }
+}
+
+fn freshExporter() Exporter {
+
+    Exporter { cell = cells.NewCell(exporterFields()) }
+}
+
+fn NewExporter() Exporter {
+    const made = freshExporter()
+    made
+}
+
+@threadlocal
+var exporterFormatsValueKept cells.List<String> = cells.TextsOf(["docx", "odt", "xlsx", "ods", "pptx", "odp", "png", "jpeg", "tiff", "txt", "html"])
+
+fn ExporterFormatsValue() cells.List<String> { exporterFormatsValueKept.With(fn(value cells.List<String>) cells.List<String> { value.Clone() }) }
+
+fn ExporterFormats() cells.List<String> {
+    return ExporterFormatsValue().Copy()
+}
+
+fn ExporterExtension(formatValue String) String {
+    return "jpg" if formatValue == "jpeg" else strings.Copy(formatValue)
+}
+
+fn ExporterLabel(formatValue String) String {
+    if formatValue == "docx" return i18n.Tr("Word Document")
+    if formatValue == "odt" return i18n.Tr("OpenDocument Text")
+    if formatValue == "xlsx" return i18n.Tr("Excel Workbook")
+    if formatValue == "ods" return i18n.Tr("OpenDocument Spreadsheet")
+    if formatValue == "pptx" return i18n.Tr("PowerPoint Presentation")
+    if formatValue == "odp" return i18n.Tr("OpenDocument Presentation")
+    if formatValue == "png" return i18n.Tr("PNG Images")
+    if formatValue == "jpeg" return i18n.Tr("JPEG Images")
+    if formatValue == "tiff" return i18n.Tr("TIFF Images")
+    if formatValue == "txt" return i18n.Tr("Plain Text")
+    if formatValue == "html" return i18n.Tr("Web Page")
+    return strings.Copy(formatValue)
+}
+
+fn ExporterExport(doc poppler.Document, formatValue String, target platform.File, firstPage i32, lastPage i32, imageDpi f64) Result<bool, values.Fault> {
+    const n = doc.NPages()
+    const first = numeric.ClampInt(firstPage, 0, numeric.MaxInt(0, n - 1))
+    const last = n - 1 if lastPage < 0 else numeric.MinInt(lastPage, n - 1)
+    if n == 0 || last < first {
+        return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", i18n.Tr("There are no pages to export")))
+    }
+    if formatValue == "docx" || formatValue == "odt" {
+        const layouts = ExporterLayoutsFor(doc, first, last, true)
+        var chosen values.Octets = values.NoOctets()
+        if formatValue == "docx" {
+            const got = TextExportDocx(layouts) else fault { return .Err(fault) }
+            chosen = got.Clone()
+        } else {
+            const got2 = TextExportOdt(layouts) else fault { return .Err(fault) }
+            chosen = got2.Clone()
+        }
+        const data = chosen.Clone()
+        const done = ExporterWrite(target, data) else fault { return .Err(fault) }
+        discard done
+    }
+    if formatValue == "xlsx" || formatValue == "ods" {
+        const sheets = SheetExportTables(ExporterLayoutsFor(doc, first, last, false))
+        var chosen values.Octets = values.NoOctets()
+        if formatValue == "xlsx" {
+            const got = SheetExportXlsx(sheets) else fault { return .Err(fault) }
+            chosen = got.Clone()
+        } else {
+            const got2 = SheetExportOds(sheets) else fault { return .Err(fault) }
+            chosen = got2.Clone()
+        }
+        const done = ExporterWrite(target, chosen) else fault { return .Err(fault) }
+        discard done
+    }
+    if formatValue == "pptx" || formatValue == "odp" {
+        const got = SlideExportBuild(doc, first, last, imageDpi, formatValue == "pptx") else fault { return .Err(fault) }
+        const done = ExporterWrite(target, got) else fault { return .Err(fault) }
+        discard done
+    }
+    if formatValue == "png" || formatValue == "jpeg" || formatValue == "tiff" {
+        const done = ExporterExportImages(doc, formatValue, target, first, last, imageDpi) else fault { return .Err(fault) }
+        discard done
+    }
+    if formatValue == "txt" {
+        const b = cells.NewWriter()
+        for i in range(first, last + 1, 1) {
+            if i > first {
+                b.AppendChar(12)
+            }
+            const pageText = doc.GetPage(i).Text()
+            b.Append(strings.Copy(pageText) if !false else "")
+            b.AppendChar(10)
+        }
+        const done = ExporterWrite(target, values.OctetsOfText(b.Text())) else fault { return .Err(fault) }
+        discard done
+    }
+    if formatValue == "html" {
+        const docTitle = doc.Title()
+        const done = ExporterWrite(target, values.OctetsOfText(TextExportHtml(ExporterLayoutsFor(doc, first, last, true), strings.Copy(docTitle) if !false else ""))) else fault { return .Err(fault) }
+        discard done
+    }
+    if formatValue != "docx" && formatValue != "odt" && formatValue != "xlsx" && formatValue != "ods" && formatValue != "pptx" && formatValue != "odp" && formatValue != "png" && formatValue != "jpeg" && formatValue != "tiff" && formatValue != "txt" && formatValue != "html" {
+        return .Err(values.NewFault("GLib.IOError.NOT_SUPPORTED", i18n.Fill1(i18n.Tr("The format %s is not supported"), formatValue)))
+    }
+    .Ok(true)
+}
+
+fn ExporterLayoutsFor(doc poppler.Document, first i32, last i32, images bool) cells.List<PageLayout> {
+    const list = cells.Handles<PageLayout>()
+    for i in range(first, last + 1, 1) {
+        list.Add(PageLayoutBuild(doc.GetPage(i), images))
+    }
+    PageLayoutClassify(list)
+    return list
+}
+
+fn ExporterWrite(target platform.File, data values.Octets) Result<bool, values.Fault> {
+    const got = target.ReplaceContents(data) else fault { return .Err(fault) }
+    .Ok(true)
+}
+
+fn ExporterRender(page poppler.Page, dpi f64) drawing.Picture {
+    var w = 0.0
+    var h = 0.0
+    const size = page.GetSize()
+    w = size.Width
+    h = size.Height
+    const scale = dpi / 72.0
+    const pw = numeric.MaxInt(1, values.IntOfF64(numeric.Ceil(w * scale)))
+    const ph = numeric.MaxInt(1, values.IntOfF64(numeric.Ceil(h * scale)))
+    const surface = drawing.NewPictureOf(sit.SurfaceFormat.Rgb24, pw, ph)
+    const cr = surface.Canvas()
+    cr.SetSourceRgb(1.0, 1.0, 1.0)
+    cr.Paint()
+    cr.Scale(scale, scale)
+    page.RenderForPrintingTo(cr)
+    return surface
+}
+
+fn ExporterRenderPng(page poppler.Page, dpi f64) Result<values.Octets, values.Fault> {
+    var data = values.NoOctets()
+    data = ExporterRender(page, dpi).Png()
+    return .Ok(data.Copy())
+}
+
+fn ExporterNumbered(target platform.File, number i32) platform.File {
+    const name = cells.Or(target.GetBasename(), "page")
+    const dot = values.LastIndexOfChar(name, 46, 0)
+    const stem = cells.Substring(name, 0, dot) if dot > 0 else strings.Copy(name)
+    const ext = cells.Substring(name, dot, -1) if dot > 0 else ""
+    const parent = target.GetParent()
+    const child = stem + "-" + format.I32(number) + ext
+    return parent.GetChild(child) if !parent.IsNull() else platform.FileForPath(child)
+}
+
+fn ExporterSaverAvailable(typeValue String) bool { typeValue == "png" || typeValue == "jpeg" || typeValue == "tiff" }
+
+fn ExporterExportImages(doc poppler.Document, formatValue String, target platform.File, first i32, last i32, dpi f64) Result<bool, values.Fault> {
+    if !ExporterSaverAvailable(formatValue) {
+        return .Err(values.NewFault("GLib.IOError.NOT_SUPPORTED", i18n.Fill1(i18n.Tr("This system cannot write %s images"), values.Up(formatValue))))
+    }
+    for i in range(first, last + 1, 1) {
+        const pb = ExporterRender(doc.GetPage(i), dpi)
+        const file = ExporterNumbered(target, i - first + 1) if last > first else target.Clone()
+        var data = values.NoOctets()
+        if formatValue == "jpeg" {
+            data = pb.Jpeg(90)
+        } else {
+            if formatValue == "tiff" {
+                data = pb.Tiff()
+            } else {
+                data = pb.Png()
+            }
+        }
+        const done = ExporterWrite(file, data) else fault { return .Err(fault) }
+        discard done
+    }
+    .Ok(true)
+}

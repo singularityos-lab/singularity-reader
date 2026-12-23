@@ -1,0 +1,525 @@
+package reader
+
+import sinty
+import sinty.cells
+import sinty.fibers
+import sinty.i18n
+import sinty.numeric
+import sinty.pdfengine
+import sinty.poppler
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct handlerData {
+    run fn() void
+}
+
+struct Handler implements cells.Handle<Handler> {
+    cell cells.Cell<handlerData>
+
+    fn Clone(self) Handler { Handler { cell = self.cell.Clone() } }
+
+    fn Same(self, other Handler) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self) void { self.cell.With(fn(data handlerData) void { runHandler(data.run) }) }
+}
+
+fn NoHandler() Handler { Handler { cell = cells.NullCell<handlerData>() } }
+
+fn NewHandler($run fn() void) Handler { Handler { cell = cells.NewCell<handlerData>(handlerData { run = run }) } }
+
+fn runHandler(call fn() void) void { call() }
+
+struct commentPageData {
+    shape pdfengine.ShapeKind
+    placingStamp bool
+    stampLabel String
+    areaHandler u64
+    polyHandler u64
+    pointHandler u64
+    comments Option<sinty.PreferencesGroup>
+    commentRows cells.List<sit.WidgetRef>
+    authorFilter Option<sinty.SelectionRow>
+    statusFilter Option<sinty.SelectionRow>
+    widthRow Option<sinty.SpinRow>
+    fillRow Option<sinty.SwitchRow>
+}
+
+struct CommentPage implements cells.Handle<CommentPage> {
+    base ToolPage
+    cell cells.Cell<commentPageData>
+
+    fn Clone(self) CommentPage { CommentPage { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other CommentPage) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Shape(self) pdfengine.ShapeKind { cells.Read(self.cell, fn(data commentPageData) pdfengine.ShapeKind { data.shape }) }
+
+    fn SetShape(self, value pdfengine.ShapeKind) void { self.cell.Edit(fn(&data commentPageData) void capture(value) { data.shape = value }) }
+
+    fn PlacingStamp(self) bool { cells.Read(self.cell, fn(data commentPageData) bool { data.placingStamp }) }
+
+    fn SetPlacingStamp(self, value bool) void { self.cell.Edit(fn(&data commentPageData) void capture(value) { data.placingStamp = value }) }
+
+    fn StampLabel(self) String { cells.Read(self.cell, fn(data commentPageData) String { strings.Copy(data.stampLabel) }) }
+
+    fn SetStampLabel(self, value String) void { self.cell.Edit(fn(&data commentPageData) void capture(value) { data.stampLabel = strings.Copy(value) }) }
+
+    fn AreaHandler(self) u64 { cells.Read(self.cell, fn(data commentPageData) u64 { data.areaHandler }) }
+
+    fn SetAreaHandler(self, value u64) void { self.cell.Edit(fn(&data commentPageData) void capture(value) { data.areaHandler = value }) }
+
+    fn PolyHandler(self) u64 { cells.Read(self.cell, fn(data commentPageData) u64 { data.polyHandler }) }
+
+    fn SetPolyHandler(self, value u64) void { self.cell.Edit(fn(&data commentPageData) void capture(value) { data.polyHandler = value }) }
+
+    fn PointHandler(self) u64 { cells.Read(self.cell, fn(data commentPageData) u64 { data.pointHandler }) }
+
+    fn SetPointHandler(self, value u64) void { self.cell.Edit(fn(&data commentPageData) void capture(value) { data.pointHandler = value }) }
+
+    fn Comments(self) Option<sinty.PreferencesGroup> { cells.Read(self.cell, fn(data commentPageData) Option<sinty.PreferencesGroup> { data.comments }) }
+
+    fn SetComments(self, value Option<sinty.PreferencesGroup>) void { self.cell.Edit(fn(&data commentPageData) void capture(value) { data.comments = value }) }
+
+    fn CommentRows(self) cells.List<sit.WidgetRef> { cells.Read(self.cell, fn(data commentPageData) cells.List<sit.WidgetRef> { data.commentRows.Clone() }) }
+
+    fn SetCommentRows(self, value cells.List<sit.WidgetRef>) void { self.cell.Edit(fn(&data commentPageData) void capture(value) { data.commentRows = value.Clone() }) }
+
+    fn AuthorFilter(self) sinty.SelectionRow { cells.Read(self.cell, fn(data commentPageData) sinty.SelectionRow { values.Must(data.authorFilter) }) }
+
+    fn SetAuthorFilter(self, value sinty.SelectionRow) void { self.cell.Edit(fn(&data commentPageData) void capture(value) { data.authorFilter = .Some(value) }) }
+
+    fn StatusFilter(self) sinty.SelectionRow { cells.Read(self.cell, fn(data commentPageData) sinty.SelectionRow { values.Must(data.statusFilter) }) }
+
+    fn SetStatusFilter(self, value sinty.SelectionRow) void { self.cell.Edit(fn(&data commentPageData) void capture(value) { data.statusFilter = .Some(value) }) }
+
+    fn WidthRow(self) sinty.SpinRow { cells.Read(self.cell, fn(data commentPageData) sinty.SpinRow { values.Must(data.widthRow) }) }
+
+    fn SetWidthRow(self, value sinty.SpinRow) void { self.cell.Edit(fn(&data commentPageData) void capture(value) { data.widthRow = .Some(value) }) }
+
+    fn FillRow(self) sinty.SwitchRow { cells.Read(self.cell, fn(data commentPageData) sinty.SwitchRow { values.Must(data.fillRow) }) }
+
+    fn SetFillRow(self, value sinty.SwitchRow) void { self.cell.Edit(fn(&data commentPageData) void capture(value) { data.fillRow = .Some(value) }) }
+
+    fn AddMode(self, group sinty.PreferencesGroup, title String, icon String, handler Handler) void {
+        const row = self.base.ModeRow(title, .None, icon)
+        const handler2 = handler.Clone()
+        const owner = self.Clone()
+        discard row.OnActivated(fn() void capture($handler2, $owner, row) {
+            handler2.Call()
+            owner.base.SetActiveMode(.Some(row))
+        })
+        group.AddRow(row.AsWidget())
+    }
+
+    fn AddAction(self, group sinty.PreferencesGroup, title String, icon String, handler Handler) void {
+        const row = sinty.NewActionRow(title, "")
+        row.SetIconName(icon)
+        const row2 = row
+        const handler2 = handler.Clone()
+        discard row2.OnActivated(fn() void capture($handler2) {
+            handler2.Call()
+        })
+        group.AddRow(row2.AsWidget())
+    }
+
+    fn Build(self) void {
+        const draw = self.base.AddGroup(i18n.Tr("Draw"), .Some(i18n.Tr("Drag on the page to draw. For polygons and clouds click each corner, then double-click to finish.")))
+        const owner = self.Clone()
+        self.AddMode(draw, i18n.Tr("Rectangle"), "media-playback-stop-symbolic", NewHandler(fn() void capture($owner) {
+            owner.StartShape(pdfengine.ShapeKind.Rectangle)
+        }))
+        const owner2 = self.Clone()
+        self.AddMode(draw, i18n.Tr("Ellipse"), "media-record-symbolic", NewHandler(fn() void capture($owner2) {
+            owner2.StartShape(pdfengine.ShapeKind.Ellipse)
+        }))
+        const owner3 = self.Clone()
+        self.AddMode(draw, i18n.Tr("Line"), "list-remove-symbolic", NewHandler(fn() void capture($owner3) {
+            owner3.StartShape(pdfengine.ShapeKind.Line)
+        }))
+        const owner4 = self.Clone()
+        self.AddMode(draw, i18n.Tr("Arrow"), "go-next-symbolic", NewHandler(fn() void capture($owner4) {
+            owner4.StartShape(pdfengine.ShapeKind.Arrow)
+        }))
+        const owner5 = self.Clone()
+        self.AddMode(draw, i18n.Tr("Polygon"), "non-starred-symbolic", NewHandler(fn() void capture($owner5) {
+            owner5.StartShape(pdfengine.ShapeKind.Polygon)
+        }))
+        const owner6 = self.Clone()
+        self.AddMode(draw, i18n.Tr("Cloud"), "weather-overcast-symbolic", NewHandler(fn() void capture($owner6) {
+            owner6.StartShape(pdfengine.ShapeKind.Cloud)
+        }))
+        self.SetWidthRow(sinty.NewSpinRow(i18n.Tr("Line Width"), "", 0.5, 12.0, 0.5, 2.0))
+        draw.AddRow(self.WidthRow().AsWidget())
+        self.SetFillRow(sinty.NewSwitchRow(i18n.Tr("Fill Closed Shapes"), "", false))
+        draw.AddRow(self.FillRow().AsWidget())
+        const stamps = self.base.AddGroup(i18n.Tr("Stamps"), .Some(i18n.Tr("Pick a stamp, then drag on the page where it goes.")))
+        for label in cells.TextsOf([i18n.Tr("Approved"), i18n.Tr("Draft"), i18n.Tr("Confidential"), i18n.Tr("Final"), i18n.Tr("Not Approved"), i18n.Tr("For Comment"), i18n.Tr("Received")]).Items() {
+            const l = strings.Copy(label)
+            const owner7 = self.Clone()
+            const l2 = strings.Copy(l)
+            self.AddMode(stamps, l, "emoji-flags-symbolic", NewHandler(fn() void capture($owner7, $l2) {
+                owner7.StartStamp(l2)
+            }))
+        }
+        const custom = NewHintEntryRow(i18n.Tr("Custom Stamp"), i18n.Tr("Type the text, then press Enter"))
+        const custom2 = custom.Clone()
+        const owner7 = self.Clone()
+        discard custom.base().OnEntryActivated(fn() void capture($custom2, $owner7) {
+            if cells.Strip(custom2.base().Entry.GetText()) != "" {
+                owner7.StartStamp(cells.Strip(custom2.base().Entry.GetText()))
+                owner7.base.SetActiveMode(.None)
+            }
+        })
+        stamps.AddRow(custom.base().AsWidget())
+        self.SetComments(.Some(self.base.AddGroup(i18n.Tr("Comments"), .None)))
+        self.SetAuthorFilter(sinty.NewSelectionRow(i18n.Tr("Author"), values.PlainTexts(cells.TextsOf([i18n.Tr("Everyone")])), i18n.Tr("Everyone")))
+        const owner8 = self.Clone()
+        discard self.AuthorFilter().OnSelected(fn(valueValue String) void capture($owner8) {
+            owner8.Refresh()
+        })
+        values.Must(self.Comments()).AddRow(self.AuthorFilter().AsWidget())
+        self.SetStatusFilter(sinty.NewSelectionRow(i18n.Tr("Status"), values.PlainTexts(cells.TextsOf([i18n.Tr("Any"), i18n.Tr("None"), "Accepted", "Rejected", "Cancelled", "Completed"])), i18n.Tr("Any")))
+        const owner9 = self.Clone()
+        discard self.StatusFilter().OnSelected(fn(valueValue String) void capture($owner9) {
+            owner9.Refresh()
+        })
+        values.Must(self.Comments()).AddRow(self.StatusFilter().AsWidget())
+        const exchange = self.base.AddGroup(i18n.Tr("Exchange Comments"), .None)
+        const owner11 = self.Clone()
+        self.AddAction(exchange, i18n.Tr("Export as XFDF…"), "document-send-symbolic", NewHandler(fn() void capture($owner11) {
+            const owner10 = owner11.Clone()
+            fibers.Start(fn() void capture($owner10) {
+                owner10.ExportComments(true)
+            })
+        }))
+        const owner13 = self.Clone()
+        self.AddAction(exchange, i18n.Tr("Export as FDF…"), "document-send-symbolic", NewHandler(fn() void capture($owner13) {
+            const owner12 = owner13.Clone()
+            fibers.Start(fn() void capture($owner12) {
+                owner12.ExportComments(false)
+            })
+        }))
+        const owner15 = self.Clone()
+        self.AddAction(exchange, i18n.Tr("Import Comments…"), "document-open-symbolic", NewHandler(fn() void capture($owner15) {
+            const owner14 = owner15.Clone()
+            fibers.Start(fn() void capture($owner14) {
+                owner14.ImportComments()
+            })
+        }))
+    }
+
+    fn Color(self) cells.List<f64> {
+        const hex = self.base.Ctx().App().Settings().GetString("pen-color")
+        return pdfengine.AnnotationsRgb(hex)
+    }
+
+    fn DisconnectAll(self) void {
+        if self.AreaHandler() != 0 {
+            self.base.Ctx().View().DisconnectHandler(self.AreaHandler())
+        }
+        if self.PolyHandler() != 0 {
+            self.base.Ctx().View().DisconnectHandler(self.PolyHandler())
+        }
+        if self.PointHandler() != 0 {
+            self.base.Ctx().View().DisconnectHandler(self.PointHandler())
+        }
+        self.SetPointHandler(0)
+        self.SetPolyHandler(self.PointHandler())
+        self.SetAreaHandler(self.PolyHandler())
+    }
+
+    fn StartShape(self, kind pdfengine.ShapeKind) void {
+        self.DisconnectAll()
+        self.SetShape(kind)
+        self.SetPlacingStamp(false)
+        const poly = kind == pdfengine.ShapeKind.Polygon || kind == pdfengine.ShapeKind.Cloud || kind == pdfengine.ShapeKind.Polyline
+        self.base.Ctx().View().SetTool(Tool.Polyline if poly else Tool.Area)
+        if poly {
+            const owner2 = self.Clone()
+            self.SetPolyHandler(self.base.Ctx().View().OnPolylineDone(fn(page i32, pts cells.List<f64>, widget sit.WidgetRef) void capture($owner2) {
+                const pts2 = pts.Clone()
+                const owner = owner2.Clone()
+                discard owner2.base.Ctx().Run(i18n.Tr("Shape added"), NewEngineOp(fn(e pdfengine.Document) void capture($pts2, page, $owner) {
+                    var pdf = cells.Reals()
+                    var i = 0
+                    while i + 1 < pts2.Size() {
+                        var x = 0.0
+                        var y = 0.0
+                        PageMapPointToPdf(e, page, pts2.At(i), pts2.At(i + 1), &x, &y)
+                        pdf.Add(x)
+                        pdf.Add(y)
+                        i += 2
+                    }
+                    discard pdfengine.AnnotationsShape(e, page, owner.Shape(), pdf, owner.Color(), owner.Color() if owner.FillRow().GetActive() else cells.NullList<f64>(), owner.WidthRow().Spin.GetValue(), 1.0, owner.base.Ctx().Author(), "")
+                }), pdfengine.NoSaveOptions())
+            }))
+        } else {
+            const owner = self.Clone()
+            self.SetAreaHandler(self.base.Ctx().View().OnAreaPicked(fn(page i32, area poppler.Rectangle, widget sit.WidgetRef) void capture($owner) {
+                owner.OnArea(page, area)
+            }))
+        }
+    }
+
+    fn OnArea(self, page i32, area poppler.Rectangle) void {
+        if self.PlacingStamp() {
+            const label = self.StampLabel()
+            const label2 = strings.Copy(label)
+            const owner = self.Clone()
+            discard self.base.Ctx().Run(i18n.Tr("Stamp added"), NewEngineOp(fn(e pdfengine.Document) void capture(page, area, $label2, $owner) {
+                const r = PageMapToPdf(e, page, area)
+                discard pdfengine.AnnotationsStamp(e, page, r, label2, cells.RealsOf([0.75, 0.1, 0.1]), owner.base.Ctx().Author())
+            }), pdfengine.NoSaveOptions())
+            return
+        }
+        const owner = self.Clone()
+        discard self.base.Ctx().Run(i18n.Tr("Shape added"), NewEngineOp(fn(e pdfengine.Document) void capture($owner, page, area) {
+            var x1 = 0.0
+            var y1 = 0.0
+            var x2 = 0.0
+            var y2 = 0.0
+            const line = owner.Shape() == pdfengine.ShapeKind.Line || owner.Shape() == pdfengine.ShapeKind.Arrow
+            PageMapPointToPdf(e, page, area.X1, area.Y1, &x1, &y1)
+            PageMapPointToPdf(e, page, area.X2, area.Y2, &x2, &y2)
+            const pts = cells.RealsOf([x1, y1, x2, y2]) if line else cells.RealsOf([numeric.Min(x1, x2), numeric.Min(y1, y2), numeric.Max(x1, x2), numeric.Max(y1, y2)])
+            discard pdfengine.AnnotationsShape(e, page, owner.Shape(), pts, owner.Color(), owner.Color() if owner.FillRow().GetActive() && !line else cells.NullList<f64>(), owner.WidthRow().Spin.GetValue(), 1.0, owner.base.Ctx().Author(), "")
+        }), pdfengine.NoSaveOptions())
+    }
+
+    fn StartStamp(self, label String) void {
+        self.DisconnectAll()
+        self.SetPlacingStamp(true)
+        self.SetStampLabel(strings.Copy(label))
+        self.base.Ctx().View().SetTool(Tool.Area)
+        const owner = self.Clone()
+        self.SetAreaHandler(self.base.Ctx().View().OnAreaPicked(fn(page i32, area poppler.Rectangle, widget sit.WidgetRef) void capture($owner) {
+            owner.OnArea(page, area)
+        }))
+        self.base.Ctx().Toast(i18n.Tr("Drag on the page where the stamp goes"))
+    }
+
+    fn Enter(self) void {
+        self.Refresh()
+    }
+
+    fn Leave(self) void {
+        self.DisconnectAll()
+        self.base.Ctx().View().CancelPolyline()
+        if self.base.Ctx().View().Tool() == Tool.Area || self.base.Ctx().View().Tool() == Tool.Polyline {
+            self.base.Ctx().View().SetTool(Tool.Select)
+        }
+    }
+
+    fn DocumentChanged(self) void {
+        self.Refresh()
+    }
+
+    fn Refresh(self) void {
+        if self.Comments().IsNone() return
+        for w in self.CommentRows().Items() {
+            values.Must(self.Comments()).RemoveRow(w)
+        }
+        self.CommentRows().Clear()
+        const e = self.base.Ctx().Engine()
+        if e.IsNull() return
+        const all = pdfengine.AnnotationsList(e, -1)
+        const authors = cells.TextSet().Ordered(cells.CompareTexts)
+        for a in all.Items() {
+            if a.Author() != "" {
+                discard authors.Add(a.Author())
+            }
+        }
+        var items = cells.TextsOf([i18n.Tr("Everyone")])
+        for au in authors.Keys().Items() {
+            items.Add(strings.Copy(au))
+        }
+        const currentAuthor = self.AuthorFilter().CurrentValue()
+        self.AuthorFilter().SetItems(values.PlainTexts(items))
+        self.AuthorFilter().SetCurrentValue(strings.Copy(currentAuthor) if items.Contains(currentAuthor) else i18n.Tr("Everyone"))
+        var shown = 0
+        for a2 in all.Items() {
+            if a2.IsReply() || !pdfengine.AnnotationsMarkupTypes().Contains(a2.Subtype()) continue
+            if self.AuthorFilter().CurrentValue() != i18n.Tr("Everyone") && a2.Author() != self.AuthorFilter().CurrentValue() continue
+            const stateValue = pdfengine.AnnotationsCurrentState(all, a2)
+            const sf = self.StatusFilter().CurrentValue()
+            if sf == i18n.Tr("None") && stateValue != "" continue
+            if sf != i18n.Tr("Any") && sf != i18n.Tr("None") && stateValue != sf continue
+            const card = self.CommentCard(e, all, a2, stateValue)
+            values.Must(self.Comments()).AddRow(card)
+            self.CommentRows().Add(card)
+            shown += 1
+        }
+        values.Must(self.Comments()).SetDescription(i18n.Tr("No comments match the filter.") if shown == 0 else i18n.Fill1(i18n.TrN("%d comment", "%d comments", shown), format.I32(shown)))
+    }
+
+    fn CommentCard(self, e pdfengine.Document, all cells.List<pdfengine.AnnotInfo>, a pdfengine.AnnotInfo, stateValue String) sit.WidgetRef {
+        const heading = a.Subtype() + ", " + i18n.Fill1(i18n.Tr("page %d"), format.I32(a.Page() + 1))
+        var sub = a.Author() if a.Author() != "" else i18n.Tr("Unknown author")
+        if stateValue != "" {
+            sub += ", " + stateValue
+        }
+        const group = sinty.NewExpanderRow(a.Contents() if a.Contents() != "" else strings.Copy(heading), heading + ", " + sub if a.Contents() != "" else strings.Copy(sub), "")
+        const page = a.Page()
+        const area = PageMapToView(e, a.Page(), a.Rect())
+        const row = sinty.NewActionRow(i18n.Tr("Show in Document"), "")
+        row.SetIconName("find-location-symbolic")
+        const row2 = row
+        const owner = self.Clone()
+        discard row2.OnActivated(fn() void capture($owner, page, area) {
+            owner.base.Ctx().View().GoTo(page, area.Y1)
+        })
+        group.AddRow(row2.AsWidget())
+        for r in all.Items() {
+            if r.ReplyTo() != a.Reference().Num() || r.State() != "" continue
+            group.AddRow(sinty.NewActionRow(r.Contents(), i18n.Fill1(i18n.Tr("Reply from %s"), r.Author()) if r.Author() != "" else i18n.Tr("Reply")).AsWidget())
+        }
+        const reply = sinty.NewEntryRow(i18n.Tr("Reply"), "")
+        const num = a.Reference().Num()
+        const owner3 = self.Clone()
+        discard reply.Entry.OnActivate(fn() void capture(reply, $owner3, page, num) {
+            const text = cells.Strip(reply.Entry.GetText())
+            if text == "" return
+            const text2 = strings.Copy(text)
+            const owner2 = owner3.Clone()
+            discard owner3.base.Ctx().Run(i18n.Tr("Reply added"), NewEngineOp(fn(en pdfengine.Document) void capture(page, num, $text2, $owner2) {
+                discard pdfengine.AnnotationsReply(en, page, pdfengine.ObjReference(num, 0), text2, owner2.base.Ctx().Author())
+            }), pdfengine.NoSaveOptions())
+        })
+        group.AddRow(reply.AsWidget())
+        const status = sinty.NewSelectionRow(i18n.Tr("Status"), values.PlainTexts(cells.TextsOf([i18n.Tr("None"), "Accepted", "Rejected", "Cancelled", "Completed"])), strings.Copy(stateValue) if stateValue != "" else i18n.Tr("None"))
+        const owner5 = self.Clone()
+        discard status.OnSelected(fn(valueValue String) void capture($owner5, page, num) {
+            const v = "None" if strings.Equal(valueValue, i18n.Tr("None")) else strings.Copy(valueValue)
+            const v2 = strings.Copy(v)
+            const owner4 = owner5.Clone()
+            discard owner5.base.Ctx().Run(i18n.Tr("Status changed"), NewEngineOp(fn(en pdfengine.Document) void capture(page, num, $v2, $owner4) {
+                discard pdfengine.AnnotationsSetState(en, page, pdfengine.ObjReference(num, 0), v2, owner4.base.Ctx().Author())
+            }), pdfengine.NoSaveOptions())
+        })
+        group.AddRow(status.AsWidget())
+        const row3 = sinty.NewActionRow(i18n.Tr("Delete Comment"), "")
+        row3.SetIconName("user-trash-symbolic")
+        const delete = row3
+        const owner6 = self.Clone()
+        discard delete.OnActivated(fn() void capture($owner6, page, num) {
+            discard owner6.base.Ctx().Run(i18n.Tr("Comment deleted"), NewEngineOp(fn(en pdfengine.Document) void capture(page, num) {
+                pdfengine.AnnotationsRemove(en, page, pdfengine.ObjReference(num, 0))
+            }), pdfengine.NoSaveOptions())
+        })
+        group.AddRow(delete.AsWidget())
+        return group.AsWidget()
+    }
+
+    fn ExportComments(self, xfdf bool) void {
+        const file = self.base.Ctx().ChooseSave(i18n.Tr("Export Comments as XFDF") if xfdf else i18n.Tr("Export Comments as FDF"), self.base.Ctx().BaseName() + (".xfdf" if xfdf else ".fdf"), .None, .None)
+        if file.IsNull() return
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.base.Ctx().Document().OpenEngine() else fault {
+                failure = .Some(fault)
+                break
+            }
+            const e = got.Clone()
+            const name = cells.Or(self.base.Ctx().Document().File().GetBasename(), "document.pdf")
+            if xfdf {
+                const done = values.WriteFile(cells.OrEmpty(file.GetPath()), values.OctetsOfText(pdfengine.AnnotationsExportXfdf(e, name))) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                discard done
+            } else {
+                const done = values.WriteFile(cells.OrEmpty(file.GetPath()), pdfengine.AnnotationsExportFdf(e, name)) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                discard done
+            }
+            self.base.Ctx().Toast(i18n.Tr("Comments exported"))
+            break
+        }
+        match failure {
+            Some(err): {
+                self.base.Ctx().ErrorDialog(i18n.Tr("Couldn't export the comments"), err.Message)
+            }
+            None: {}
+        }
+    }
+
+    fn ImportComments(self) void {
+        const file = self.base.Ctx().ChooseOpen(i18n.Tr("Import Comments"), .None, .Some("*.[xX][fF][dD][fF]"))
+        if file.IsNull() return
+        const count = values.NewIntVar(0)
+        const file2 = file.Clone()
+        const count2 = count.Clone()
+        discard self.base.Ctx().Run("", NewEngineOp(fn(e pdfengine.Document) void capture($file2, $count2) {
+            var data = values.NoOctets()
+            const got = values.ReadFile(cells.OrEmpty(file2.GetPath())) else fault { panic(fault.Message) }
+            data = got.Clone()
+            const name = values.Down(cells.OrEmpty(file2.GetBasename()))
+            if strings.EndsWith(name, ".xfdf") {
+                const text = values.NewOctets(data.Size() + 1)
+                text.Write(0, data, 0, data.Size())
+                const got2 = pdfengine.AnnotationsImportXfdf(e, text.Text()) else fault { panic(fault.Message) }
+                count2.Set(got2)
+            } else {
+                const got2 = pdfengine.AnnotationsImportFdf(e, data) else fault { panic(fault.Message) }
+                count2.Set(got2)
+            }
+        }), pdfengine.NoSaveOptions())
+        self.base.Ctx().Toast(i18n.Fill1(i18n.TrN("%d comment imported", "%d comments imported", count.Get()), format.I32(count.Get())))
+    }
+}
+
+fn NoCommentPage() CommentPage { CommentPage { base = NoToolPage() cell = cells.NullCell<commentPageData>() } }
+
+fn commentPageFields() commentPageData {
+
+    commentPageData {
+        shape = pdfengine.ShapeKind.Rectangle
+        placingStamp = false
+        stampLabel = ""
+        areaHandler = 0
+        polyHandler = 0
+        pointHandler = 0
+        comments = .None
+        commentRows = cells.NewList<sit.WidgetRef>(fn(value sit.WidgetRef) sit.WidgetRef { value }, fn(left sit.WidgetRef, right sit.WidgetRef) bool { false })
+        authorFilter = .None
+        statusFilter = .None
+        widthRow = .None
+        fillRow = .None
+    }
+}
+
+fn freshCommentPage() CommentPage {
+    const cell0 = cells.NewCell(commentPageFields())
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    CommentPage { base = ToolPage { native = .Some(base) cell = cells.NewCell(toolPageFields()) sort = .CommentPage(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewCommentPage() CommentPage {
+    const made = freshCommentPage()
+    const title = i18n.Tr("Comment")
+    const icon = "reader-note-symbolic"
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(18)
+    made.base.SetTitle(strings.Copy(title))
+    made.base.SetIcon(strings.Copy(icon))
+    made.base.base().SetMarginTop(6)
+    made.base.base().SetMarginBottom(24)
+    made.base.base().SetMarginStart(14)
+    made.base.base().SetMarginEnd(14)
+    made.base.SetFooter(sit.NewBox(sit.Orientation.Horizontal, 8))
+    made.base.Footer().SetHalign(sit.Align.End)
+    made
+}

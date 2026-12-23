@@ -1,0 +1,594 @@
+package reader
+
+import sinty
+import sinty.cells
+import sinty.fibers
+import sinty.i18n
+import sinty.pdfengine
+import sinty.poppler
+import sinty.services
+import sinty.values
+import sit
+import std.text as strings
+import texts
+
+struct producerData {
+    run fn() values.Octets
+}
+
+struct Producer implements cells.Handle<Producer> {
+    cell cells.Cell<producerData>
+
+    fn Clone(self) Producer { Producer { cell = self.cell.Clone() } }
+
+    fn Same(self, other Producer) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self) values.Octets { cells.Read(self.cell, fn(data producerData) values.Octets { runProducer(data.run) }) }
+}
+
+fn NoProducer() Producer { Producer { cell = cells.NullCell<producerData>() } }
+
+fn NewProducer($run fn() values.Octets) Producer { Producer { cell = cells.NewCell<producerData>(producerData { run = run }) } }
+
+fn runProducer(call fn() values.Octets) values.Octets { call() }
+
+struct signPageData {
+    verify Option<sinty.PreferencesGroup>
+    signatureRows cells.List<sit.WidgetRef>
+    p12Path Option<String>
+    certRow Option<sinty.ActionRow>
+    password Option<sinty.EntryRow>
+    reason Option<sinty.EntryRow>
+    location Option<sinty.EntryRow>
+    tsa Option<sinty.EntryRow>
+    visibleRow Option<sinty.SwitchRow>
+    certifyRow Option<sinty.SwitchRow>
+    tokenRow Option<sinty.SelectionRow>
+    tokens cells.List<TokenCert>
+    areaHandler u64
+    revocationRow Option<sinty.SwitchRow>
+    fieldRow Option<sinty.SelectionRow>
+}
+
+struct SignPage implements cells.Handle<SignPage> {
+    base ToolPage
+    cell cells.Cell<signPageData>
+
+    fn Clone(self) SignPage { SignPage { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other SignPage) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Verify(self) Option<sinty.PreferencesGroup> { cells.Read(self.cell, fn(data signPageData) Option<sinty.PreferencesGroup> { data.verify }) }
+
+    fn SetVerify(self, value Option<sinty.PreferencesGroup>) void { self.cell.Edit(fn(&data signPageData) void capture(value) { data.verify = value }) }
+
+    fn SignatureRows(self) cells.List<sit.WidgetRef> { cells.Read(self.cell, fn(data signPageData) cells.List<sit.WidgetRef> { data.signatureRows.Clone() }) }
+
+    fn SetSignatureRows(self, value cells.List<sit.WidgetRef>) void { self.cell.Edit(fn(&data signPageData) void capture(value) { data.signatureRows = value.Clone() }) }
+
+    fn P12Path(self) Option<String> { cells.Read(self.cell, fn(data signPageData) Option<String> { cells.CopyOption(data.p12Path) }) }
+
+    fn SetP12Path(self, value Option<String>) void { self.cell.Edit(fn(&data signPageData) void capture(value) { data.p12Path = cells.CopyOption(value) }) }
+
+    fn CertRow(self) sinty.ActionRow { cells.Read(self.cell, fn(data signPageData) sinty.ActionRow { values.Must(data.certRow) }) }
+
+    fn SetCertRow(self, value sinty.ActionRow) void { self.cell.Edit(fn(&data signPageData) void capture(value) { data.certRow = .Some(value) }) }
+
+    fn Password(self) sinty.EntryRow { cells.Read(self.cell, fn(data signPageData) sinty.EntryRow { values.Must(data.password) }) }
+
+    fn SetPassword(self, value sinty.EntryRow) void { self.cell.Edit(fn(&data signPageData) void capture(value) { data.password = .Some(value) }) }
+
+    fn Reason(self) sinty.EntryRow { cells.Read(self.cell, fn(data signPageData) sinty.EntryRow { values.Must(data.reason) }) }
+
+    fn SetReason(self, value sinty.EntryRow) void { self.cell.Edit(fn(&data signPageData) void capture(value) { data.reason = .Some(value) }) }
+
+    fn Location(self) sinty.EntryRow { cells.Read(self.cell, fn(data signPageData) sinty.EntryRow { values.Must(data.location) }) }
+
+    fn SetLocation(self, value sinty.EntryRow) void { self.cell.Edit(fn(&data signPageData) void capture(value) { data.location = .Some(value) }) }
+
+    fn Tsa(self) sinty.EntryRow { cells.Read(self.cell, fn(data signPageData) sinty.EntryRow { values.Must(data.tsa) }) }
+
+    fn SetTsa(self, value sinty.EntryRow) void { self.cell.Edit(fn(&data signPageData) void capture(value) { data.tsa = .Some(value) }) }
+
+    fn VisibleRow(self) sinty.SwitchRow { cells.Read(self.cell, fn(data signPageData) sinty.SwitchRow { values.Must(data.visibleRow) }) }
+
+    fn SetVisibleRow(self, value sinty.SwitchRow) void { self.cell.Edit(fn(&data signPageData) void capture(value) { data.visibleRow = .Some(value) }) }
+
+    fn CertifyRow(self) sinty.SwitchRow { cells.Read(self.cell, fn(data signPageData) sinty.SwitchRow { values.Must(data.certifyRow) }) }
+
+    fn SetCertifyRow(self, value sinty.SwitchRow) void { self.cell.Edit(fn(&data signPageData) void capture(value) { data.certifyRow = .Some(value) }) }
+
+    fn TokenRow(self) sinty.SelectionRow { cells.Read(self.cell, fn(data signPageData) sinty.SelectionRow { values.Must(data.tokenRow) }) }
+
+    fn SetTokenRow(self, value sinty.SelectionRow) void { self.cell.Edit(fn(&data signPageData) void capture(value) { data.tokenRow = .Some(value) }) }
+
+    fn Tokens(self) cells.List<TokenCert> { cells.Read(self.cell, fn(data signPageData) cells.List<TokenCert> { data.tokens.Clone() }) }
+
+    fn SetTokens(self, value cells.List<TokenCert>) void { self.cell.Edit(fn(&data signPageData) void capture(value) { data.tokens = value.Clone() }) }
+
+    fn AreaHandler(self) u64 { cells.Read(self.cell, fn(data signPageData) u64 { data.areaHandler }) }
+
+    fn SetAreaHandler(self, value u64) void { self.cell.Edit(fn(&data signPageData) void capture(value) { data.areaHandler = value }) }
+
+    fn RevocationRow(self) sinty.SwitchRow { cells.Read(self.cell, fn(data signPageData) sinty.SwitchRow { values.Must(data.revocationRow) }) }
+
+    fn SetRevocationRow(self, value sinty.SwitchRow) void { self.cell.Edit(fn(&data signPageData) void capture(value) { data.revocationRow = .Some(value) }) }
+
+    fn FieldRow(self) sinty.SelectionRow { cells.Read(self.cell, fn(data signPageData) sinty.SelectionRow { values.Must(data.fieldRow) }) }
+
+    fn SetFieldRow(self, value sinty.SelectionRow) void { self.cell.Edit(fn(&data signPageData) void capture(value) { data.fieldRow = .Some(value) }) }
+
+    fn Build(self) void {
+        self.SetVerify(.Some(self.base.AddGroup(i18n.Tr("Signatures in This Document"), .None)))
+        self.SetRevocationRow(sinty.NewSwitchRow(i18n.Tr("Check Revocation Online"), i18n.Tr("Asks the certificate authority whether the certificate was revoked"), false))
+        const owner = self.Clone()
+        discard self.RevocationRow().Switch.OnNotify("active", fn() void capture($owner) { discard owner.Refresh() })
+        values.Must(self.Verify()).AddRow(self.RevocationRow().AsWidget())
+        const cert = self.base.AddGroup(i18n.Tr("Sign with a Certificate"), .None)
+        const row = sinty.NewActionRow(i18n.Tr("Certificate File…"), i18n.Tr("PKCS#12, .p12 or .pfx"))
+        row.SetIconName("dialog-password-symbolic")
+        self.SetCertRow(row)
+        const owner3 = self.Clone()
+        discard self.CertRow().OnActivated(fn() void capture($owner3) {
+            const owner2 = owner3.Clone()
+            fibers.Start(fn() void capture($owner2) {
+                const outcome = owner2.base.Ctx().ChooseOpen(i18n.Tr("Choose Certificate"), .None, .Some("*.[pP][fF12]*"))
+                const f = outcome.Clone()
+                if f.IsNull() return
+                owner2.SetP12Path(f.GetPath())
+                owner2.CertRow().SetSubtitle(cells.OrEmpty(f.GetBasename()))
+                owner2.TokenRow().SetCurrentValue(i18n.Tr("None"))
+            })
+        })
+        cert.AddRow(self.CertRow().AsWidget())
+        self.SetTokenRow(sinty.NewSelectionRow(i18n.Tr("Smart Card"), values.PlainTexts(cells.TextsOf([i18n.Tr("None")])), i18n.Tr("None")))
+        cert.AddRow(self.TokenRow().AsWidget())
+        self.SetPassword(sinty.NewPasswordRow(i18n.Tr("Password or PIN"), ""))
+        cert.AddRow(self.Password().AsWidget())
+        self.SetReason(sinty.NewEntryRow(i18n.Tr("Reason"), ""))
+        cert.AddRow(self.Reason().AsWidget())
+        self.SetLocation(sinty.NewEntryRow(i18n.Tr("Place"), ""))
+        cert.AddRow(self.Location().AsWidget())
+        self.SetTsa(NewHintEntryRow(i18n.Tr("Timestamp Server"), i18n.Tr("Optional")).base().AsWidget())
+        self.Tsa().Entry.SetText(self.base.Ctx().App().Settings().GetString("timestamp-server"))
+        cert.AddRow(self.Tsa().AsWidget())
+        self.SetFieldRow(sinty.NewSelectionRow(i18n.Tr("Signature Field"), values.PlainTexts(cells.TextsOf([i18n.Tr("New Field")])), i18n.Tr("New Field")))
+        cert.AddRow(self.FieldRow().AsWidget())
+        self.SetVisibleRow(sinty.NewSwitchRow(i18n.Tr("Visible Signature"), i18n.Tr("Drag where it appears on the page"), true))
+        cert.AddRow(self.VisibleRow().AsWidget())
+        self.SetCertifyRow(sinty.NewSwitchRow(i18n.Tr("Certify"), i18n.Tr("Allow only form filling and signing afterwards"), false))
+        cert.AddRow(self.CertifyRow().AsWidget())
+        const sign = self.base.FooterButton(i18n.Tr("Sign…"), true)
+        const owner4 = self.Clone()
+        discard sign.OnClicked(fn() void capture($owner4) { discard owner4.StartSign() })
+        const others = self.base.AddGroup(i18n.Tr("Ask Others to Sign"), .Some(i18n.Tr("Each person opens the file in a PDF reader that signs with certificates, signs their own field and sends it back; the signatures are checked above.")))
+        const signers = NewHintEntryRow(i18n.Tr("Signers"), i18n.Tr("Names separated by commas"))
+        others.AddRow(signers.base().AsWidget())
+        const row2 = sinty.NewActionRow(i18n.Tr("Prepare and Send…"), i18n.Tr("Adds a signature field for each person, then shares the file"))
+        row2.SetIconName("mail-send-symbolic")
+        const send = row2
+        const signers3 = signers.Clone()
+        const owner6 = self.Clone()
+        discard send.OnActivated(fn() void capture($signers3, $owner6) {
+            const owner5 = owner6.Clone()
+            const signers2 = signers3.Clone()
+            fibers.Start(fn() void capture($owner5, $signers2) {
+                owner5.RequestSignatures(signers2.base().Entry.GetText())
+            })
+        })
+        others.AddRow(send.AsWidget())
+        const trust = self.base.AddGroup(i18n.Tr("Trust"), .None)
+        const row3 = sinty.NewActionRow(i18n.Tr("Trust a Certificate Authority…"), i18n.Tr("Signatures from it will show as trusted"))
+        row3.SetIconName("emblem-default-symbolic")
+        const addTrust = row3
+        const owner8 = self.Clone()
+        discard addTrust.OnActivated(fn() void capture($owner8) {
+            const owner7 = owner8.Clone()
+            fibers.Start(fn() void capture($owner7) {
+                const outcome = owner7.base.Ctx().ChooseOpen(i18n.Tr("Choose a Certificate to Trust"), .None, .None)
+                const f = outcome.Clone()
+                if f.IsNull() return
+                var failure Option<values.Fault> = .None
+                while true {
+                    const done = DigitalSignerTrustCertificate(cells.OrEmpty(f.GetPath())) else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    discard done
+                    owner7.base.Ctx().Toast(i18n.Tr("Certificate trusted"))
+                    owner7.Refresh()
+                    break
+                }
+                match failure {
+                    Some(e): {
+                        owner7.base.Ctx().ErrorDialog(i18n.Tr("Couldn't add the certificate"), e.Message)
+                    }
+                    None: {}
+                }
+            })
+        })
+        trust.AddRow(addTrust.AsWidget())
+        const row4 = sinty.NewActionRow(i18n.Tr("Add a Document Timestamp"), i18n.Tr("Proves the file existed at this time, uses the timestamp server above"))
+        row4.SetIconName("x-office-calendar-symbolic")
+        const stamp = row4
+        const owner10 = self.Clone()
+        discard stamp.OnActivated(fn() void capture($owner10) {
+            const url = cells.Strip(owner10.Tsa().Entry.GetText())
+            if url == "" {
+                owner10.base.Ctx().Toast(i18n.Tr("Enter a timestamp server first"))
+                return
+            }
+            const owner9 = owner10.Clone()
+            const url2 = strings.Copy(url)
+            owner10.ApplySigned(NewProducer(fn() values.Octets capture($owner9, $url2) {
+                const got = owner9.base.Ctx().Document().OpenEngine() else fault { panic(fault.Message) }
+                const engine = got.Clone()
+                const got2 = DigitalSignerTimestampDocumentOnline(engine, url2) else fault { panic(fault.Message) }
+                return got2.Clone()
+            }))
+        })
+        trust.AddRow(stamp.AsWidget())
+    }
+
+    fn ApplySigned(self, producer Producer) void {
+        var failure Option<values.Fault> = .None
+        while true {
+            const bytes = producer.Call()
+            const done = self.base.Ctx().Document().ReplaceBytes(bytes, .None) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            self.base.Ctx().Toast(i18n.Tr("Signed. Save the document to keep the signature."))
+            break
+        }
+        match failure {
+            Some(e): {
+                self.base.Ctx().ErrorDialog(i18n.Tr("Couldn't sign the document"), e.Message)
+            }
+            None: {}
+        }
+    }
+
+    fn StartSign(self) void {
+        const token = self.TokenRow().CurrentValue() != i18n.Tr("None")
+        if !token && self.P12Path().IsNone() {
+            self.base.Ctx().Toast(i18n.Tr("Choose a certificate file or a smart card first"))
+            return
+        }
+        if self.base.Ctx().Document().Modified() && !self.base.Ctx().Document().File().QueryExists() {
+            self.base.Ctx().Toast(i18n.Tr("Save the document before signing"))
+            return
+        }
+        if !self.VisibleRow().GetActive() || self.FieldRow().CurrentValue() != i18n.Tr("New Field") {
+            self.Sign(-1, poppler.NoRectangle())
+            return
+        }
+        if self.AreaHandler() != 0 {
+            self.base.Ctx().View().DisconnectHandler(self.AreaHandler())
+        }
+        self.base.Ctx().View().SetTool(Tool.Area)
+        self.base.Ctx().Toast(i18n.Tr("Drag where the signature appears"))
+        const owner = self.Clone()
+        self.SetAreaHandler(self.base.Ctx().View().OnAreaPicked(fn(page i32, area poppler.Rectangle, widget sit.WidgetRef) void capture($owner) {
+            owner.base.Ctx().View().DisconnectHandler(owner.AreaHandler())
+            owner.SetAreaHandler(0)
+            owner.base.Ctx().View().SetTool(Tool.Select)
+            owner.Sign(page, area)
+        }))
+    }
+
+    fn Sign(self, page i32, area poppler.Rectangle) void {
+        const url = cells.Strip(self.Tsa().Entry.GetText())
+        discard self.base.Ctx().App().Settings().SetString("timestamp-server", url)
+        const token = self.TokenRow().CurrentValue() != i18n.Tr("None")
+        const tokenUrl = values.NewTextVar("")
+        for t in self.Tokens().Items() {
+            if t.Label() == self.TokenRow().CurrentValue() {
+                tokenUrl.Set(t.Url())
+            }
+        }
+        const pw = self.Password().Entry.GetText()
+        const owner = self.Clone()
+        const tokenUrl2 = tokenUrl.Clone()
+        const pw2 = strings.Copy(pw)
+        const url2 = strings.Copy(url)
+        self.ApplySigned(NewProducer(fn() values.Octets capture($owner, page, area, token, $tokenUrl2, $pw2, $url2) {
+            const got = owner.base.Ctx().Document().OpenEngine() else fault { panic(fault.Message) }
+            const engine = got.Clone()
+            const req = pdfengine.NewSignatureRequest()
+            req.SetSigner(owner.base.Ctx().Author())
+            if !strings.Equal(owner.FieldRow().CurrentValue(), i18n.Tr("New Field")) {
+                req.SetFieldName(owner.FieldRow().CurrentValue())
+            }
+            req.SetReason(owner.Reason().Entry.GetText())
+            req.SetLocation(owner.Location().Entry.GetText())
+            if owner.CertifyRow().GetActive() {
+                req.SetCertifyPermissions(2)
+            }
+            if page >= 0 && !area.IsNull() {
+                req.SetPage(page)
+                req.SetRect(PageMapToPdf(engine, page, area))
+            } else {
+                req.SetPage(owner.base.Ctx().CurrentPage())
+            }
+            if token {
+                const got2 = DigitalSignerSignPkcs11(engine, req, tokenUrl2.Get(), pw2, .Some(strings.Copy(url2)) if url2 != "" else .None) else fault { panic(fault.Message) }
+                return got2.Clone()
+            }
+            const got2 = DigitalSignerSignFilePkcs12(engine, req, cells.OrEmpty(owner.P12Path()), pw2, .Some(strings.Copy(url2)) if url2 != "" else .None) else fault { panic(fault.Message) }
+            return got2.Clone()
+        }))
+        self.Password().Entry.SetText("")
+    }
+
+    fn Enter(self) void {
+        self.SetTokens(DigitalSignerListTokens())
+        var labels = cells.TextsOf([i18n.Tr("None")])
+        for t in self.Tokens().Items() {
+            labels.Add(t.Label())
+        }
+        self.TokenRow().SetItems(values.PlainTexts(labels))
+        var fields = cells.TextsOf([i18n.Tr("New Field")])
+        const e = self.base.Ctx().Engine()
+        if !e.IsNull() {
+            for f in pdfengine.FormsList(e).Items() {
+                if f.Type() == pdfengine.FieldType.Signature && f.Value() == "" {
+                    fields.Add(f.Name())
+                }
+            }
+        }
+        self.FieldRow().SetItems(values.PlainTexts(fields))
+        self.FieldRow().SetCurrentValue(fields.At(1) if fields.Size() > 1 else fields.At(0))
+        self.Refresh()
+    }
+
+    fn Leave(self) void {
+        if self.AreaHandler() != 0 {
+            self.base.Ctx().View().DisconnectHandler(self.AreaHandler())
+        }
+        self.SetAreaHandler(0)
+        if self.base.Ctx().View().Tool() == Tool.Area {
+            self.base.Ctx().View().SetTool(Tool.Select)
+        }
+    }
+
+    fn DocumentChanged(self) void {
+        self.Refresh()
+    }
+
+    fn Refresh(self) void {
+        if self.Verify().IsNone() return
+        for w in self.SignatureRows().Items() {
+            values.Must(self.Verify()).RemoveRow(w)
+        }
+        self.SignatureRows().Clear()
+        const e = self.base.Ctx().Engine()
+        if e.IsNull() return
+        const list = DigitalSignerVerify(e, self.RevocationRow().GetActive())
+        values.Must(self.Verify()).SetDescription(i18n.Tr("This document is not signed.") if list.Size() == 0 else "")
+        const group = self.Verify()
+        for s in list.Items() {
+            var icon Option<String> = .None
+            var stateValue Option<String> = .None
+            const subject = s.Status()
+            match subject {
+                ValidTrusted: {
+                    icon = .Some("security-high-symbolic")
+                    stateValue = .Some(i18n.Tr("Valid and trusted"))
+                }
+                ValidUntrusted: {
+                    icon = .Some("dialog-warning-symbolic")
+                    stateValue = .Some(i18n.Tr("Valid, but the signer is not in your trusted list"))
+                }
+                ModifiedAfter: {
+                    icon = .Some("dialog-warning-symbolic")
+                    stateValue = .Some(i18n.Tr("Valid, comments or form data were added after signing")) if s.OnlyAnnotationsAfter() else .Some(i18n.Tr("Valid for an earlier version, the document was changed after signing"))
+                }
+                Invalid: {
+                    icon = .Some("dialog-error-symbolic")
+                    stateValue = .Some(i18n.Tr("Not valid, the signed content was altered"))
+                }
+                _: {
+                    icon = .Some("dialog-question-symbolic")
+                    stateValue = .Some(s.Message()) if s.Message() != "" else .Some(i18n.Tr("Cannot be verified"))
+                }
+            }
+            const who = i18n.Tr("Document timestamp") if s.IsDocumentTimestamp() else (s.Signer() if s.Signer() != "" else s.SignerDn())
+            const exp = sinty.NewExpanderRow(who, cells.OrEmpty(stateValue), cells.OrEmpty(icon))
+            if !s.SigningTime().IsNull() {
+                exp.AddRow(sinty.NewActionRow(i18n.Tr("Signed"), s.SigningTime().ToLocal().Format("%x %X") + (", " + i18n.Tr("timestamped") if s.Timestamped() else "")).AsWidget())
+            }
+            if s.Issuer() != "" {
+                exp.AddRow(sinty.NewActionRow(i18n.Tr("Issued by"), s.Issuer()).AsWidget())
+            }
+            if !s.ValidUntil().IsNull() {
+                exp.AddRow(sinty.NewActionRow(i18n.Tr("Certificate valid until"), s.ValidUntil().ToLocal().Format("%x")).AsWidget())
+            }
+            if s.Reason() != "" {
+                exp.AddRow(sinty.NewActionRow(i18n.Tr("Reason"), s.Reason()).AsWidget())
+            }
+            if s.Location() != "" {
+                exp.AddRow(sinty.NewActionRow(i18n.Tr("Place"), s.Location()).AsWidget())
+            }
+            if s.Certification() {
+                exp.AddRow(sinty.NewActionRow(i18n.Tr("Certification signature"), "").AsWidget())
+            }
+            var rev Option<String> = .None
+            const subject2 = s.Revocation()
+            match subject2 {
+                Good: {
+                    rev = .Some(i18n.Tr("Not revoked"))
+                }
+                Revoked: {
+                    rev = .Some(i18n.Tr("Revoked"))
+                }
+                Unknown: {
+                    rev = .Some(i18n.Tr("Revocation could not be checked"))
+                }
+                _: {
+                    rev = .Some(i18n.Tr("Revocation not checked"))
+                }
+            }
+            exp.AddRow(sinty.NewActionRow(cells.OrEmpty(rev), "").AsWidget())
+            if !s.CoversWholeFile() && s.RevisionEnd() > 0 {
+                const row = sinty.NewActionRow(i18n.Tr("Save the Signed Version…"), i18n.Tr("The file as it was when signed"))
+                row.SetIconName("document-save-as-symbolic")
+                const revision = row
+                const end = s.RevisionEnd()
+                const owner2 = self.Clone()
+                discard revision.OnActivated(fn() void capture(end, $owner2) {
+                    const owner = owner2.Clone()
+                    fibers.Start(fn() void capture($owner, end) {
+                        owner.SaveRevision(end)
+                    })
+                })
+                exp.AddRow(revision.AsWidget())
+            }
+            if s.Page() >= 0 {
+                const page = s.Page()
+                const row = sinty.NewActionRow(i18n.Tr("Show in Document"), "")
+                row.SetIconName("find-location-symbolic")
+                const go = row
+                const owner = self.Clone()
+                discard go.OnActivated(fn() void capture($owner, page) {
+                    owner.base.Ctx().View().GoTo(page, -1.0)
+                })
+                exp.AddRow(go.AsWidget())
+            }
+            values.Must(group).AddRow(exp.AsWidget())
+            self.SignatureRows().Add(exp.AsWidget())
+        }
+    }
+
+    fn RequestSignatures(self, names String) void {
+        var people = cells.Texts()
+        for n in cells.Split(names, ",", 0).Items() {
+            if cells.Strip(n) != "" {
+                people.Add(cells.Strip(n))
+            }
+        }
+        if people.Size() == 0 {
+            self.base.Ctx().Toast(i18n.Tr("Type at least one name"))
+            return
+        }
+        const file = self.base.Ctx().ChooseSave(i18n.Tr("Save the Copy to Send"), i18n.Fill1(i18n.Tr("%s (to sign).pdf"), self.base.Ctx().BaseName()), .Some("application/pdf"), .None)
+        if file.IsNull() return
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.base.Ctx().Document().OpenEngine() else fault {
+                failure = .Some(fault)
+                break
+            }
+            const e = got.Clone()
+            const page = e.PageCount() - 1
+            const box = e.PageBox(page, "CropBox")
+            var y = box.At(1) + 40.0
+            for person in people.Items() {
+                const r = pdfengine.RectOf(box.At(2) - 260.0, y, box.At(2) - 40.0, y + 60.0)
+                const f = pdfengine.FormsCreateField(e, page, pdfengine.FieldType.Signature, "Signature " + person, r, cells.Texts(), i18n.Fill1(i18n.Tr("Signature of %s"), person), 0)
+                y = y + 76.0
+                if f.IsNull() continue
+            }
+            const opts = pdfengine.NewSaveOptions()
+            opts.SetMode(pdfengine.SaveMode.Incremental)
+            const got2 = e.Save(opts) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const done = self.base.Ctx().WriteFile(file, got2) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            var shared = texts.NewList()
+            shared.Append(cells.OrEmpty(file.GetPath()))
+            discard services.ShareFiles(self.base.Ctx().Window().base().Window, shared)
+            break
+        }
+        match failure {
+            Some(err): {
+                self.base.Ctx().ErrorDialog(i18n.Tr("Couldn't prepare the copy"), err.Message)
+            }
+            None: {}
+        }
+    }
+
+    fn SaveRevision(self, end i64) void {
+        const file = self.base.Ctx().ChooseSave(i18n.Tr("Save Signed Version"), i18n.Fill1(i18n.Tr("%s (signed version).pdf"), self.base.Ctx().BaseName()), .Some("application/pdf"), .None)
+        if file.IsNull() return
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.base.Ctx().Document().CurrentBytes() else fault {
+                failure = .Some(fault)
+                break
+            }
+            const done = self.base.Ctx().WriteFile(file, pdfengine.SigningRevision(got, end)) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            break
+        }
+        match failure {
+            Some(e): {
+                self.base.Ctx().ErrorDialog(i18n.Tr("Couldn't save the version"), e.Message)
+            }
+            None: {}
+        }
+    }
+}
+
+fn NoSignPage() SignPage { SignPage { base = NoToolPage() cell = cells.NullCell<signPageData>() } }
+
+fn signPageFields() signPageData {
+
+    signPageData {
+        verify = .None
+        signatureRows = cells.NewList<sit.WidgetRef>(fn(value sit.WidgetRef) sit.WidgetRef { value }, fn(left sit.WidgetRef, right sit.WidgetRef) bool { false })
+        p12Path = .None
+        certRow = .None
+        password = .None
+        reason = .None
+        location = .None
+        tsa = .None
+        visibleRow = .None
+        certifyRow = .None
+        tokenRow = .None
+        tokens = cells.Handles<TokenCert>()
+        areaHandler = 0
+        revocationRow = .None
+        fieldRow = .None
+    }
+}
+
+fn freshSignPage() SignPage {
+    const cell0 = cells.NewCell(signPageFields())
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    SignPage { base = ToolPage { native = .Some(base) cell = cells.NewCell(toolPageFields()) sort = .SignPage(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewSignPage() SignPage {
+    const made = freshSignPage()
+    const title = i18n.Tr("Digital Signature")
+    const icon = "security-high-symbolic"
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(18)
+    made.base.SetTitle(strings.Copy(title))
+    made.base.SetIcon(strings.Copy(icon))
+    made.base.base().SetMarginTop(6)
+    made.base.base().SetMarginBottom(24)
+    made.base.base().SetMarginStart(14)
+    made.base.base().SetMarginEnd(14)
+    made.base.SetFooter(sit.NewBox(sit.Orientation.Horizontal, 8))
+    made.base.Footer().SetHalign(sit.Align.End)
+    made
+}

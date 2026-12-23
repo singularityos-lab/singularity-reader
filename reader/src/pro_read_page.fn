@@ -1,0 +1,430 @@
+package reader
+
+import sinty
+import sinty.cells
+import sinty.fibers
+import sinty.i18n
+import sinty.numeric
+import sinty.pdfengine
+import sinty.streams
+import sinty.system
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct readAloudData {
+    made bool
+}
+
+struct ReadAloud implements cells.Handle<ReadAloud> {
+    cell cells.Cell<readAloudData>
+
+    fn Clone(self) ReadAloud { ReadAloud { cell = self.cell.Clone() } }
+
+    fn Same(self, other ReadAloud) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoReadAloud() ReadAloud { ReadAloud { cell = cells.NullCell<readAloudData>() } }
+
+fn readAloudFields() readAloudData {
+
+    readAloudData {
+        made = true
+    }
+}
+
+fn freshReadAloud() ReadAloud {
+
+    ReadAloud { cell = cells.NewCell(readAloudFields()) }
+}
+
+fn NewReadAloud() ReadAloud {
+    const made = freshReadAloud()
+    made
+}
+
+@threadlocal
+var readAloudProcKept streams.Subprocess = streams.NoSubprocess()
+
+fn ReadAloudProc() streams.Subprocess { readAloudProcKept.With(fn(value streams.Subprocess) streams.Subprocess { value.Clone() }) }
+
+fn SetReadAloudProc(fresh streams.Subprocess) void {
+    readAloudProcKept.Edit(fn(&value streams.Subprocess) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn ReadAloudProgram() Option<String> {
+    const env = values.EnvironmentText("SINGULARITY_TTS")
+    if !env.IsNone() && !cells.IsText(env, "") return env
+    for p in cells.TextsOf(["spd-say", "espeak-ng", "espeak", "festival"]).Items() {
+        const path = system.FindProgram(p)
+        if path != "" return .Some(path)
+    }
+    return .None
+}
+
+fn ReadAloudStop() void {
+    if !ReadAloudProc().IsNull() {
+        ReadAloudProc().ForceExit()
+        SetReadAloudProc(streams.NoSubprocess())
+    }
+}
+
+fn ReadAloudSpeak(text String) Result<bool, values.Fault> {
+    ReadAloudStop()
+    const prog = ReadAloudProgram()
+    if prog.IsNone() {
+        return .Err(values.NewFault("GLib.IOError.NOT_FOUND", i18n.Tr("No speech synthesizer is installed, for example speech-dispatcher or espeak-ng.")))
+    }
+    const name = values.BaseName(cells.OrEmpty(prog))
+    var argv = cells.NullList<String>()
+    if name == "spd-say" {
+        argv = cells.TextsOf([cells.OrEmpty(prog), "-w", "-e"])
+    } else {
+        if name == "festival" {
+            argv = cells.TextsOf([cells.OrEmpty(prog), "--tts"])
+        } else {
+            argv = cells.TextsOf([cells.OrEmpty(prog), "--stdin"])
+        }
+    }
+    const got = streams.NewSubprocess(argv, (1 | 8) | 32) else fault { return .Err(fault) }
+    SetReadAloudProc(got.Clone())
+    const input = ReadAloudProc().StdinPipe()
+    var count i64 = 0
+    const got2 = input.WriteAll(values.OctetsOfText(text), &count, streams.NoCancellable()) else fault { return .Err(fault) }
+    const got3 = input.Close(streams.NoCancellable()) else fault { return .Err(fault) }
+    const mine = ReadAloudProc()
+    const mine2 = mine.Clone()
+    fibers.Start(fn() void capture($mine2) {
+        discard ReadAloudProc().Wait(streams.NoCancellable())
+        if ReadAloudProc().Same(mine2) {
+            SetReadAloudProc(streams.NoSubprocess())
+        }
+    })
+    .Ok(true)
+}
+
+struct summarizerData {
+    made bool
+}
+
+struct Summarizer implements cells.Handle<Summarizer> {
+    cell cells.Cell<summarizerData>
+
+    fn Clone(self) Summarizer { Summarizer { cell = self.cell.Clone() } }
+
+    fn Same(self, other Summarizer) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoSummarizer() Summarizer { Summarizer { cell = cells.NullCell<summarizerData>() } }
+
+fn summarizerFields() summarizerData {
+
+    summarizerData {
+        made = true
+    }
+}
+
+fn freshSummarizer() Summarizer {
+
+    Summarizer { cell = cells.NewCell(summarizerFields()) }
+}
+
+fn NewSummarizer() Summarizer {
+    const made = freshSummarizer()
+    made
+}
+
+fn SummarizerSentences(text String) cells.List<String> {
+    var result = cells.Texts()
+    const cur = cells.NewWriter()
+    var i = 0
+    var c u32 = 0
+    const joined = cells.NewWriter()
+    for line in cells.Split(values.Replaced(text, "-\n", ""), "\n", 0).Items() {
+        const l = cells.Strip(line)
+        if l == "" continue
+        const ends = strings.EndsWith(l, ".") || strings.EndsWith(l, "!") || strings.EndsWith(l, "?") || strings.EndsWith(l, ":")
+        if strings.Contains(l, "\t") || !ends && cells.CharCount(l) < 60 {
+            joined.Append(values.Replaced(l, "\t", " "))
+            joined.Append(".\n ")
+            continue
+        }
+        joined.Append(l)
+        joined.AppendChar(32)
+    }
+    const t = values.Replaced(joined.Text(), "\n", "")
+    while cells.NextChar(t, &i, &c) {
+        cur.AppendChar(c)
+        if (c == 46 || c == 33 || c == 63) && (i >= cells.Length(t) || cells.ByteAt(t, i) == 32) {
+            const s = cells.Strip(cur.Text())
+            if cells.CharCount(s) > 25 && !result.Contains(s) {
+                result.Add(strings.Copy(s))
+            }
+            cur.Truncate(0)
+        }
+    }
+    const rest = cells.Strip(cur.Text())
+    if cells.CharCount(rest) > 25 && !result.Contains(rest) {
+        result.Add(strings.Copy(rest))
+    }
+    return result.Copy()
+}
+
+fn SummarizerWords(s String) cells.List<String> {
+    var w = cells.Texts()
+    for part in values.SplitSet(values.Down(s), " ,.;:!?()[]\"'«»").Items() {
+        if cells.CharCount(part) > 3 {
+            w.Add(strings.Copy(part))
+        }
+    }
+    return w.Copy()
+}
+
+fn SummarizerSummarize(text String, count i32) cells.List<String> {
+    const all = SummarizerSentences(text)
+    if all.Size() <= count return all.Copy()
+    const freq = cells.TextMap<i32>(fn(value i32) i32 { value })
+    for s in all.Items() {
+        for w in SummarizerWords(s).Items() {
+            freq.Set(strings.Copy(w), (values.ValueOr<i32>(freq.Get(w), 0) if freq.Has(w) else 0) + 1)
+        }
+    }
+    const scores = values.RealsFilled(all.Size(), 0.0)
+    for i in range(0, all.Size(), 1) {
+        const ws = SummarizerWords(all.At(i))
+        var sum = 0.0
+        for w in ws.Items() {
+            sum = sum + f64.From(values.ValueOr<i32>(freq.Get(w), 0))
+        }
+        scores.Set(i, sum / numeric.Sqrt(f64.From(ws.Size())) if ws.Size() > 0 else 0.0)
+        if i < 3 {
+            scores.Set(i, scores.At(i) * 1.2)
+        }
+    }
+    const chosen = cells.Ints()
+    for k in range(0, count, 1) {
+        var best = -1
+        for i in range(0, all.Size(), 1) {
+            if chosen.Contains(i) continue
+            if best < 0 || scores.At(i) > scores.At(best) {
+                best = i
+            }
+        }
+        if best >= 0 {
+            chosen.Add(best)
+        }
+    }
+    chosen.Sort(fn(a i32, b i32) i32 {
+        a - b
+    })
+    var result = cells.Texts()
+    for i in chosen.Items() {
+        result.Add(all.At(i))
+    }
+    return result.Copy()
+}
+
+struct readPageData {
+    summary Option<sit.Label>
+    speakButton Option<sit.Button>
+}
+
+struct ReadPage implements cells.Handle<ReadPage> {
+    base ToolPage
+    cell cells.Cell<readPageData>
+
+    fn Clone(self) ReadPage { ReadPage { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other ReadPage) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Summary(self) sit.Label { cells.Read(self.cell, fn(data readPageData) sit.Label { values.Must(data.summary) }) }
+
+    fn SetSummary(self, value sit.Label) void { self.cell.Edit(fn(&data readPageData) void capture(value) { data.summary = .Some(value) }) }
+
+    fn SpeakButton(self) sit.Button { cells.Read(self.cell, fn(data readPageData) sit.Button { values.Must(data.speakButton) }) }
+
+    fn SetSpeakButton(self, value sit.Button) void { self.cell.Edit(fn(&data readPageData) void capture(value) { data.speakButton = .Some(value) }) }
+
+    fn Build(self) void {
+        const aloud = self.base.AddGroup(i18n.Tr("Read Aloud"), .None)
+        const row = sinty.NewActionRow(i18n.Tr("Read This Page"), "")
+        row.SetIconName("media-playback-start-symbolic")
+        const page = row
+        const owner = self.Clone()
+        discard page.OnActivated(fn() void capture($owner) {
+            owner.Speak(owner.base.Ctx().Document().FlowingText(owner.base.Ctx().CurrentPage()))
+        })
+        aloud.AddRow(page.AsWidget())
+        const row2 = sinty.NewActionRow(i18n.Tr("Read from This Page to the End"), "")
+        row2.SetIconName("media-playback-start-symbolic")
+        const from = row2
+        const owner2 = self.Clone()
+        discard from.OnActivated(fn() void capture($owner2) {
+            const sb = cells.NewWriter()
+            var p = owner2.base.Ctx().CurrentPage()
+            while p < owner2.base.Ctx().Document().NPages() {
+                sb.Append(owner2.base.Ctx().Document().FlowingText(p))
+                sb.Append("\n")
+                p += 1
+            }
+            owner2.Speak(sb.Text())
+        })
+        aloud.AddRow(from.AsWidget())
+        const row3 = sinty.NewActionRow(i18n.Tr("Read the Selection"), "")
+        row3.SetIconName("media-playback-start-symbolic")
+        const selection = row3
+        const owner3 = self.Clone()
+        discard selection.OnActivated(fn() void capture($owner3) {
+            owner3.Speak(owner3.base.Ctx().View().SelectionText())
+        })
+        aloud.AddRow(selection.AsWidget())
+        self.SetSpeakButton(self.base.HeaderButton(aloud, i18n.Tr("Stop"), false))
+        self.SpeakButton().SetTooltipText(i18n.Tr("Stop Reading"))
+        const owner4 = self.Clone()
+        discard self.SpeakButton().OnClicked(fn() void capture($owner4) {
+            ReadAloudStop()
+            owner4.SpeakButton().SetSensitive(false)
+        })
+        self.SpeakButton().SetSensitive(false)
+        const mode = self.base.AddGroup(i18n.Tr("Reading Mode"), .None)
+        const row4 = sinty.NewActionRow(i18n.Tr("Show as Flowing Text"), i18n.Tr("One column that adapts to the window, easier on small screens"))
+        row4.SetIconName("view-paged-symbolic")
+        const reflow = row4
+        const owner5 = self.Clone()
+        discard reflow.OnActivated(fn() void capture($owner5) {
+            owner5.base.Ctx().Window().ShowReflow()
+        })
+        mode.AddRow(reflow.AsWidget())
+        const sum = self.base.AddGroup(i18n.Tr("Summary"), .Some(i18n.Tr("Picks the key sentences on this computer, nothing is sent anywhere.")))
+        const row5 = sinty.NewActionRow(i18n.Tr("Summarize the Document"), "")
+        row5.SetIconName("view-list-symbolic")
+        const make = row5
+        sum.AddRow(make.AsWidget())
+        self.SetSummary(self.base.TextRow(sum, ""))
+        values.Must(self.Summary().GetParent()).SetVisible(false)
+        const owner6 = self.Clone()
+        discard make.OnActivated(fn() void capture($owner6) {
+            const sb = cells.NewWriter()
+            var p = 0
+            while p < owner6.base.Ctx().Document().NPages() {
+                sb.Append(owner6.base.Ctx().Document().FlowingText(p))
+                sb.Append("\n")
+                p += 1
+            }
+            const n = values.IntOfF64(numeric.Max(3.0, numeric.Min(10.0, f64.From(owner6.base.Ctx().Document().NPages()) * 1.5)))
+            const lines = SummarizerSummarize(sb.Text(), n)
+            owner6.Summary().SetLabel(i18n.Tr("There is not enough text to summarize.") if lines.Size() == 0 else "• " + cells.Join("\n• ", lines))
+            values.Must(owner6.Summary().GetParent()).SetVisible(true)
+        })
+        const review = self.base.AddGroup(i18n.Tr("Shared Review"), .None)
+        const row6 = sinty.NewActionRow(i18n.Tr("Send for Review to an Online Account…"), i18n.Tr("Nextcloud, Google Drive, OneDrive and others set up in Settings"))
+        row6.SetIconName("document-send-symbolic")
+        const send = row6
+        const owner7 = self.Clone()
+        discard send.OnActivated(fn() void capture($owner7) {
+            CloudActionsSaveDocument(owner7.base.Ctx().Window())
+        })
+        review.AddRow(send.AsWidget())
+        const row7 = sinty.NewActionRow(i18n.Tr("Merge Comments from a Reviewer's Copy…"), "")
+        row7.SetIconName("edit-paste-symbolic")
+        const merge = row7
+        const owner9 = self.Clone()
+        discard merge.OnActivated(fn() void capture($owner9) {
+            const owner8 = owner9.Clone()
+            fibers.Start(fn() void capture($owner8) {
+                owner8.MergeCopy()
+            })
+        })
+        review.AddRow(merge.AsWidget())
+    }
+
+    fn Speak(self, text String) void {
+        if cells.Strip(text) == "" {
+            self.base.Ctx().Toast(i18n.Tr("There is no text to read here"))
+            return
+        }
+        var failure Option<values.Fault> = .None
+        while true {
+            const done = ReadAloudSpeak(text) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            self.SpeakButton().SetSensitive(true)
+            break
+        }
+        match failure {
+            Some(e): {
+                self.base.Ctx().ErrorDialog(i18n.Tr("The text cannot be read aloud"), e.Message)
+            }
+            None: {}
+        }
+    }
+
+    fn MergeCopy(self) void {
+        const file = self.base.Ctx().ChooseOpen(i18n.Tr("Choose the Reviewer's Copy"), .Some("application/pdf"), .None)
+        if file.IsNull() return
+        const count = values.NewIntVar(0)
+        const file2 = file.Clone()
+        const count2 = count.Clone()
+        discard self.base.Ctx().Run("", NewEngineOp(fn(e pdfengine.Document) void capture($file2, $count2) {
+            const got = pdfengine.DocumentOpenFile(cells.OrEmpty(file2.GetPath()), "") else fault { panic(fault.Message) }
+            const other = got.Clone()
+            const otherName = file2.GetBasename()
+            const xfdf = pdfengine.AnnotationsExportXfdf(other, cells.OrEmpty(cells.CopyOption(otherName) if !otherName.IsNone() else .Some("")))
+            const got2 = pdfengine.AnnotationsImportXfdf(e, xfdf) else fault { panic(fault.Message) }
+            count2.Set(got2)
+        }), pdfengine.NoSaveOptions())
+        self.base.Ctx().Toast(i18n.Fill1(i18n.TrN("%d comment merged", "%d comments merged", count.Get()), format.I32(count.Get())))
+    }
+
+    fn Leave(self) void {
+
+    }
+}
+
+fn NoReadPage() ReadPage { ReadPage { base = NoToolPage() cell = cells.NullCell<readPageData>() } }
+
+fn readPageFields() readPageData {
+
+    readPageData {
+        summary = .None
+        speakButton = .None
+    }
+}
+
+fn freshReadPage() ReadPage {
+    const cell0 = cells.NewCell(readPageFields())
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    ReadPage { base = ToolPage { native = .Some(base) cell = cells.NewCell(toolPageFields()) sort = .ReadPage(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewReadPage() ReadPage {
+    const made = freshReadPage()
+    const title = i18n.Tr("Read and Review")
+    const icon = "audio-speakers-symbolic"
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(18)
+    made.base.SetTitle(strings.Copy(title))
+    made.base.SetIcon(strings.Copy(icon))
+    made.base.base().SetMarginTop(6)
+    made.base.base().SetMarginBottom(24)
+    made.base.base().SetMarginStart(14)
+    made.base.base().SetMarginEnd(14)
+    made.base.SetFooter(sit.NewBox(sit.Orientation.Horizontal, 8))
+    made.base.Footer().SetHalign(sit.Align.End)
+    made
+}

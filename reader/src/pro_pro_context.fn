@@ -1,0 +1,1246 @@
+package reader
+
+import sinty
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.pdfengine
+import sinty.platform
+import sinty.poppler
+import sinty.values
+import sit
+import std.text as strings
+
+struct engineOpData {
+    run fn(pdfengine.Document) void
+}
+
+struct EngineOp implements cells.Handle<EngineOp> {
+    cell cells.Cell<engineOpData>
+
+    fn Clone(self) EngineOp { EngineOp { cell = self.cell.Clone() } }
+
+    fn Same(self, other EngineOp) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, engine pdfengine.Document) void { self.cell.With(fn(data engineOpData) void capture(engine) { runEngineOp(data.run, engine) }) }
+}
+
+fn NoEngineOp() EngineOp { EngineOp { cell = cells.NullCell<engineOpData>() } }
+
+fn NewEngineOp($run fn(pdfengine.Document) void) EngineOp { EngineOp { cell = cells.NewCell<engineOpData>(engineOpData { run = run }) } }
+
+fn runEngineOp(call fn(pdfengine.Document) void, engine pdfengine.Document) void { call(engine) }
+
+struct pageMapData {
+    made bool
+}
+
+struct PageMap implements cells.Handle<PageMap> {
+    cell cells.Cell<pageMapData>
+
+    fn Clone(self) PageMap { PageMap { cell = self.cell.Clone() } }
+
+    fn Same(self, other PageMap) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoPageMap() PageMap { PageMap { cell = cells.NullCell<pageMapData>() } }
+
+fn pageMapFields() pageMapData {
+
+    pageMapData {
+        made = true
+    }
+}
+
+fn freshPageMap() PageMap {
+
+    PageMap { cell = cells.NewCell(pageMapFields()) }
+}
+
+fn NewPageMap() PageMap {
+    const made = freshPageMap()
+    made
+}
+
+fn PageMapToPdf(engine pdfengine.Document, page i32, viewValue poppler.Rectangle) pdfengine.Rect {
+    const r = pdfengine.RectEmpty()
+    var x = 0.0
+    var y = 0.0
+    PageMapPointToPdf(engine, page, viewValue.X1, viewValue.Y1, &x, &y)
+    r.Add(x, y)
+    PageMapPointToPdf(engine, page, viewValue.X2, viewValue.Y2, &x, &y)
+    r.Add(x, y)
+    return r
+}
+
+fn PageMapPointToPdf(engine pdfengine.Document, page i32, vx f64, vy f64, &px f64, &py f64) void {
+    const b = engine.PageBox(page, "CropBox")
+    const subject = engine.PageRotation(page)
+    if subject == 90 {
+        px = b.At(0) + vy
+        py = b.At(1) + vx
+    }
+    if subject == 180 {
+        px = b.At(2) - vx
+        py = b.At(1) + vy
+    }
+    if subject == 270 {
+        px = b.At(2) - vy
+        py = b.At(3) - vx
+    }
+    if subject != 90 && subject != 180 && subject != 270 {
+        px = b.At(0) + vx
+        py = b.At(3) - vy
+    }
+}
+
+fn PageMapPointToView(engine pdfengine.Document, page i32, px f64, py f64, &vx f64, &vy f64) void {
+    const b = engine.PageBox(page, "CropBox")
+    const subject = engine.PageRotation(page)
+    if subject == 90 {
+        vy = px - b.At(0)
+        vx = py - b.At(1)
+    }
+    if subject == 180 {
+        vx = b.At(2) - px
+        vy = py - b.At(1)
+    }
+    if subject == 270 {
+        vy = b.At(2) - px
+        vx = b.At(3) - py
+    }
+    if subject != 90 && subject != 180 && subject != 270 {
+        vx = px - b.At(0)
+        vy = b.At(3) - py
+    }
+}
+
+fn PageMapToView(engine pdfengine.Document, page i32, r pdfengine.Rect) poppler.Rectangle {
+    var x1 = 0.0
+    var y1 = 0.0
+    var x2 = 0.0
+    var y2 = 0.0
+    PageMapPointToView(engine, page, r.X1, r.Y1, &x1, &y1)
+    PageMapPointToView(engine, page, r.X2, r.Y2, &x2, &y2)
+    return GeometryRect(x1, y1, x2, y2)
+}
+
+struct proContextData {
+    window ReaderWindow
+    app ReaderApp
+    viewValue DocumentView
+    busy bool
+}
+
+struct ProContext implements cells.Handle<ProContext> {
+    cell cells.Cell<proContextData>
+
+    fn Clone(self) ProContext { ProContext { cell = self.cell.Clone() } }
+
+    fn Same(self, other ProContext) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Window(self) ReaderWindow { cells.Read(self.cell, fn(data proContextData) ReaderWindow { data.window.Clone() }) }
+
+    fn SetWindow(self, value ReaderWindow) void { self.cell.Edit(fn(&data proContextData) void capture(value) { data.window = value.Clone() }) }
+
+    fn App(self) ReaderApp { cells.Read(self.cell, fn(data proContextData) ReaderApp { data.app.Clone() }) }
+
+    fn SetApp(self, value ReaderApp) void { self.cell.Edit(fn(&data proContextData) void capture(value) { data.app = value.Clone() }) }
+
+    fn View(self) DocumentView { cells.Read(self.cell, fn(data proContextData) DocumentView { data.viewValue.Clone() }) }
+
+    fn SetView(self, value DocumentView) void { self.cell.Edit(fn(&data proContextData) void capture(value) { data.viewValue = value.Clone() }) }
+
+    fn Busy(self) bool { cells.Read(self.cell, fn(data proContextData) bool { data.busy }) }
+
+    fn SetBusy(self, value bool) void { self.cell.Edit(fn(&data proContextData) void capture(value) { data.busy = value }) }
+
+    fn Author(self) String {
+        const a = self.App().Settings().GetString("author")
+        return strings.Copy(a) if a != "" else values.RealName()
+    }
+
+    fn Document(self) ReaderDocument {
+        return self.View().Document()
+    }
+
+    fn CurrentPage(self) i32 {
+        return self.View().CurrentPage()
+    }
+
+    fn Engine(self) pdfengine.Document {
+        if self.Document().IsNull() return pdfengine.NoDocument()
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.Document().OpenEngine() else fault {
+                failure = .Some(fault)
+                break
+            }
+            return got.Clone()
+        }
+        match failure {
+            Some(e): {
+                self.ErrorDialog(i18n.Tr("Couldn't read the document"), e.Message)
+                return pdfengine.NoDocument()
+            }
+            None: {}
+        }
+        panic("not reached")
+    }
+
+    fn Run(self, doneMessage String, op EngineOp, options pdfengine.SaveOptions) bool {
+        if self.Busy() return false
+        self.SetBusy(true)
+        const ok = self.RunNow(doneMessage, op, options)
+        self.SetBusy(false)
+        return ok
+    }
+
+    fn RunNow(self, doneMessage String, op EngineOp, options pdfengine.SaveOptions) bool {
+        const engine = self.Engine()
+        if engine.IsNull() return false
+        var failure Option<values.Fault> = .None
+        while true {
+            op.Call(engine)
+            const done = self.Document().Apply(engine, options) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            if doneMessage != "" {
+                self.Toast(doneMessage)
+            }
+            return true
+        }
+        match failure {
+            Some(e): {
+                self.ErrorDialog(i18n.Tr("The operation could not be completed"), e.Message)
+                return false
+            }
+            None: {}
+        }
+        panic("not reached")
+    }
+
+    fn Toast(self, message String) void {
+        self.Window().base().AddLiveToast(sinty.NewLiveToast(message))
+    }
+
+    fn ErrorDialog(self, title String, detail String) void {
+        const dlg = unported("pro_pro_context:107", "new Singularity.Widgets.ConfirmDialog (Singularity.Widgets.ConfirmDialog.message)")
+        dlg.Dialog.Window.SetTransientFor(self.Window())
+        dlg.Present()
+    }
+
+    fn BaseName(self) String {
+        if self.Document().IsNull() return "document"
+        var name = cells.Or(self.Document().File().GetBasename(), "document.pdf")
+        if strings.EndsWith(values.Down(name), ".pdf") {
+            name = cells.Substring(name, 0, cells.Length(name) - 4)
+        }
+        return name
+    }
+
+    fn ChooseSave(self, title String, suggested String, mime Option<String>, pattern Option<String>) platform.File {
+        const dialog = sit.NewFileDialog()
+        dialog.SetTitle(title)
+        dialog.SetInitialName(suggested)
+        if !self.Document().IsNull() {
+            const folder = self.Document().File().GetParent()
+            if !folder.IsNull() && folder.QueryExists() {
+                dialog.SetInitialFolder(folder)
+            }
+        }
+        if !mime.IsNone() || !pattern.IsNone() {
+            const filter = sit.NewFileFilter()
+            if !mime.IsNone() {
+                filter.AddMimeType(cells.OrEmpty(mime))
+            }
+            if !pattern.IsNone() {
+                filter.AddPattern(cells.OrEmpty(pattern))
+            }
+            const filters = sinty.NewFileFilters()
+            filters.Append(filter)
+            dialog.SetFilters(filters)
+        }
+        var failure Option<values.Fault> = .None
+        while true {
+            return dialog.Save(.Some(self.Window()), .None)
+        }
+        match failure {
+            Some(e): {
+                return platform.NoFile()
+            }
+            None: {}
+        }
+        panic("not reached")
+    }
+
+    fn ChooseOpen(self, title String, mime Option<String>, pattern Option<String>) platform.File {
+        const dialog = sit.NewFileDialog()
+        dialog.SetTitle(title)
+        if !mime.IsNone() || !pattern.IsNone() {
+            const filter = sit.NewFileFilter()
+            if !mime.IsNone() {
+                filter.AddMimeType(cells.OrEmpty(mime))
+            }
+            if !pattern.IsNone() {
+                filter.AddPattern(cells.OrEmpty(pattern))
+            }
+            const filters = sinty.NewFileFilters()
+            filters.Append(filter)
+            dialog.SetFilters(filters)
+        }
+        var failure Option<values.Fault> = .None
+        while true {
+            return dialog.Open(.Some(self.Window()), .None)
+        }
+        match failure {
+            Some(e): {
+                return platform.NoFile()
+            }
+            None: {}
+        }
+        panic("not reached")
+    }
+
+    fn ChooseMany(self, title String, mimes cells.List<String>) cells.List<platform.File> {
+        const dialog = sit.NewFileDialog()
+        dialog.SetTitle(title)
+        if mimes.Size() > 0 {
+            const filter = sit.NewFileFilter()
+            for m in mimes.Items() {
+                filter.AddMimeType(m)
+            }
+            const filters = sinty.NewFileFilters()
+            filters.Append(filter)
+            dialog.SetFilters(filters)
+        }
+        var result = cells.NewList<platform.File>(fn(value platform.File) platform.File { value.Clone() }, fn(left platform.File, right platform.File) bool { false })
+        var failure Option<values.Fault> = .None
+        while true {
+            const list Option<sit.ListModel> = .Some(dialog.OpenMultiple(.Some(self.Window()), .None))
+            var i u32 = 0
+            while i < values.Must(list).GetNItems() {
+                result.Add(unported("pro_pro_context:177", "cast from #sit.ModelItem? to GLib.File"))
+                i = values.AddU32(i, 1)
+            }
+            break
+        }
+        return result.Copy()
+    }
+
+    fn ChooseFolder(self, title String) platform.File {
+        const dialog = sit.NewFileDialog()
+        dialog.SetTitle(title)
+        var failure Option<values.Fault> = .None
+        while true {
+            return dialog.SelectFolder(.Some(self.Window()), .None)
+        }
+        match failure {
+            Some(e): {
+                return platform.NoFile()
+            }
+            None: {}
+        }
+        panic("not reached")
+    }
+
+    fn WriteFile(self, target platform.File, data values.Octets) Result<bool, values.Fault> {
+        const path = target.GetPath()
+        const tmp = cells.OrEmpty(path) + ".part"
+        const done = values.WriteFile(tmp, data) else fault { return .Err(fault) }
+        discard done
+        if values.RenameFile(tmp, cells.OrEmpty(path)) != 0 {
+            discard values.RemoveFile(tmp)
+            return .Err(values.NewFault("GLib.IOError.FAILED", i18n.Tr("Couldn't write the file")))
+        }
+        .Ok(true)
+    }
+
+    fn OpenResult(self, file platform.File) void {
+        self.App().OpenFile(file, NoReaderWindow(), .None)
+    }
+
+    fn ParsePages(self, text String, total i32) cells.List<i32> {
+        var result = cells.Ints()
+        const t = cells.Strip(text)
+        if t == "" || values.Down(t) == values.Down(i18n.Tr("all")) {
+            for i in range(0, total, 1) {
+                result.Add(i)
+            }
+            return result.Copy()
+        }
+        for part in cells.Split(t, ",", 0).Items() {
+            const p = cells.Strip(part)
+            if p == "" continue
+            const dash = cells.IndexOfChar(p, 45, 0)
+            if dash >= 0 {
+                const a = 1 if dash == 0 else numeric.ParseInt(cells.Substring(p, 0, dash))
+                const rest = cells.Strip(cells.Substring(p, dash + 1, -1))
+                const b = total if rest == "" else numeric.ParseInt(rest)
+                var i = numeric.MaxInt(1, a)
+                while i <= numeric.MinInt(total, b) {
+                    result.Add(i - 1)
+                    i += 1
+                }
+            } else {
+                const n = numeric.ParseInt(p)
+                if n >= 1 && n <= total {
+                    result.Add(n - 1)
+                }
+            }
+        }
+        return result.Copy()
+    }
+}
+
+fn NoProContext() ProContext { ProContext { cell = cells.NullCell<proContextData>() } }
+
+fn proContextFields() proContextData {
+
+    proContextData {
+        window = NoReaderWindow()
+        app = NoReaderApp()
+        viewValue = NoDocumentView()
+        busy = false
+    }
+}
+
+fn freshProContext() ProContext {
+
+    ProContext { cell = cells.NewCell(proContextFields()) }
+}
+
+fn NewProContext(window ReaderWindow, app ReaderApp, viewValue DocumentView) ProContext {
+    const made = freshProContext()
+    made.SetWindow(window.Clone())
+    made.SetApp(app.Clone())
+    made.SetView(viewValue.Clone())
+    made
+}
+
+struct hintEntryRowData {
+    made bool
+}
+
+struct HintEntryRow implements cells.Handle<HintEntryRow> {
+    native Option<sinty.EntryRow>
+    cell cells.Cell<hintEntryRowData>
+
+    fn Clone(self) HintEntryRow { HintEntryRow { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other HintEntryRow) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sinty.EntryRow { values.Must(self.native) }
+}
+
+fn NoHintEntryRow() HintEntryRow { HintEntryRow { native = .None cell = cells.NullCell<hintEntryRowData>() } }
+
+fn hintEntryRowFields() hintEntryRowData {
+
+    hintEntryRowData {
+        made = true
+    }
+}
+
+fn freshHintEntryRow() HintEntryRow {
+    const base = unported("src_pro_pro_context.vala", "base widget Singularity.Widgets.EntryRow")
+    HintEntryRow { native = .Some(base) cell = cells.NewCell(hintEntryRowFields()) }
+}
+
+fn NewHintEntryRow(title String, hint String) HintEntryRow {
+    const made = freshHintEntryRow()
+    unported("pro_pro_context:234", "base constructor")
+    made.base().Entry.SetPlaceholderText(hint)
+    made
+}
+
+struct toolPageData {
+    ctx ProContext
+    modeRows cells.List<sinty.ActionRow>
+    title String
+    icon String
+    footer Option<sit.Box>
+}
+
+enum toolPageSort {
+    Plain
+    AttachmentsPage(cells.Cell<attachmentsPageData>)
+    BatchPage(cells.Cell<batchPageData>)
+    BookmarksPage(cells.Cell<bookmarksPageData>)
+    CommentPage(cells.Cell<commentPageData>)
+    ComparePage(cells.Cell<comparePageData>)
+    EditPage(cells.Cell<editPageData>)
+    ExportPage(cells.Cell<exportPageData>)
+    FillFormPage(cells.Cell<fillFormPageData>)
+    PrepareFormPage(cells.Cell<prepareFormPageData>)
+    MeasurePage(cells.Cell<measurePageData>)
+    OcrPage(cells.Cell<ocrPageData>)
+    OptimizePage(cells.Cell<optimizePageData>)
+    OrganizePage(cells.Cell<organizePageData>)
+    ProtectPage(cells.Cell<protectPageData>)
+    ReadPage(cells.Cell<readPageData>)
+    RedactPage(cells.Cell<redactPageData>)
+    SignPage(cells.Cell<signPageData>)
+    PageMarksPage(cells.Cell<pageMarksPageData>)
+    StandardsPage(cells.Cell<standardsPageData>)
+    AccessibilityPage(cells.Cell<accessibilityPageData>)
+}
+
+methods toolPageSort {
+    fn Clone(self) toolPageSort {
+        match self {
+            Plain: .Plain
+            AttachmentsPage(held): .AttachmentsPage(held.Clone())
+            BatchPage(held): .BatchPage(held.Clone())
+            BookmarksPage(held): .BookmarksPage(held.Clone())
+            CommentPage(held): .CommentPage(held.Clone())
+            ComparePage(held): .ComparePage(held.Clone())
+            EditPage(held): .EditPage(held.Clone())
+            ExportPage(held): .ExportPage(held.Clone())
+            FillFormPage(held): .FillFormPage(held.Clone())
+            PrepareFormPage(held): .PrepareFormPage(held.Clone())
+            MeasurePage(held): .MeasurePage(held.Clone())
+            OcrPage(held): .OcrPage(held.Clone())
+            OptimizePage(held): .OptimizePage(held.Clone())
+            OrganizePage(held): .OrganizePage(held.Clone())
+            ProtectPage(held): .ProtectPage(held.Clone())
+            ReadPage(held): .ReadPage(held.Clone())
+            RedactPage(held): .RedactPage(held.Clone())
+            SignPage(held): .SignPage(held.Clone())
+            PageMarksPage(held): .PageMarksPage(held.Clone())
+            StandardsPage(held): .StandardsPage(held.Clone())
+            AccessibilityPage(held): .AccessibilityPage(held.Clone())
+        }
+    }
+
+    fn asAttachmentsPage(self, node ToolPage) AttachmentsPage {
+        match self {
+            AttachmentsPage(held): AttachmentsPage { base = node.Clone() cell = held.Clone() }
+            _: NoAttachmentsPage()
+        }
+    }
+
+    fn isAttachmentsPage(self) bool {
+        match self {
+            AttachmentsPage(_held): true
+            _: false
+        }
+    }
+
+    fn asBatchPage(self, node ToolPage) BatchPage {
+        match self {
+            BatchPage(held): BatchPage { base = node.Clone() cell = held.Clone() }
+            _: NoBatchPage()
+        }
+    }
+
+    fn isBatchPage(self) bool {
+        match self {
+            BatchPage(_held): true
+            _: false
+        }
+    }
+
+    fn asBookmarksPage(self, node ToolPage) BookmarksPage {
+        match self {
+            BookmarksPage(held): BookmarksPage { base = node.Clone() cell = held.Clone() }
+            _: NoBookmarksPage()
+        }
+    }
+
+    fn isBookmarksPage(self) bool {
+        match self {
+            BookmarksPage(_held): true
+            _: false
+        }
+    }
+
+    fn asCommentPage(self, node ToolPage) CommentPage {
+        match self {
+            CommentPage(held): CommentPage { base = node.Clone() cell = held.Clone() }
+            _: NoCommentPage()
+        }
+    }
+
+    fn isCommentPage(self) bool {
+        match self {
+            CommentPage(_held): true
+            _: false
+        }
+    }
+
+    fn asComparePage(self, node ToolPage) ComparePage {
+        match self {
+            ComparePage(held): ComparePage { base = node.Clone() cell = held.Clone() }
+            _: NoComparePage()
+        }
+    }
+
+    fn isComparePage(self) bool {
+        match self {
+            ComparePage(_held): true
+            _: false
+        }
+    }
+
+    fn asEditPage(self, node ToolPage) EditPage {
+        match self {
+            EditPage(held): EditPage { base = node.Clone() cell = held.Clone() }
+            _: NoEditPage()
+        }
+    }
+
+    fn isEditPage(self) bool {
+        match self {
+            EditPage(_held): true
+            _: false
+        }
+    }
+
+    fn asExportPage(self, node ToolPage) ExportPage {
+        match self {
+            ExportPage(held): ExportPage { base = node.Clone() cell = held.Clone() }
+            _: NoExportPage()
+        }
+    }
+
+    fn isExportPage(self) bool {
+        match self {
+            ExportPage(_held): true
+            _: false
+        }
+    }
+
+    fn asFillFormPage(self, node ToolPage) FillFormPage {
+        match self {
+            FillFormPage(held): FillFormPage { base = node.Clone() cell = held.Clone() }
+            _: NoFillFormPage()
+        }
+    }
+
+    fn isFillFormPage(self) bool {
+        match self {
+            FillFormPage(_held): true
+            _: false
+        }
+    }
+
+    fn asPrepareFormPage(self, node ToolPage) PrepareFormPage {
+        match self {
+            PrepareFormPage(held): PrepareFormPage { base = node.Clone() cell = held.Clone() }
+            _: NoPrepareFormPage()
+        }
+    }
+
+    fn isPrepareFormPage(self) bool {
+        match self {
+            PrepareFormPage(_held): true
+            _: false
+        }
+    }
+
+    fn asMeasurePage(self, node ToolPage) MeasurePage {
+        match self {
+            MeasurePage(held): MeasurePage { base = node.Clone() cell = held.Clone() }
+            _: NoMeasurePage()
+        }
+    }
+
+    fn isMeasurePage(self) bool {
+        match self {
+            MeasurePage(_held): true
+            _: false
+        }
+    }
+
+    fn asOcrPage(self, node ToolPage) OcrPage {
+        match self {
+            OcrPage(held): OcrPage { base = node.Clone() cell = held.Clone() }
+            _: NoOcrPage()
+        }
+    }
+
+    fn isOcrPage(self) bool {
+        match self {
+            OcrPage(_held): true
+            _: false
+        }
+    }
+
+    fn asOptimizePage(self, node ToolPage) OptimizePage {
+        match self {
+            OptimizePage(held): OptimizePage { base = node.Clone() cell = held.Clone() }
+            _: NoOptimizePage()
+        }
+    }
+
+    fn isOptimizePage(self) bool {
+        match self {
+            OptimizePage(_held): true
+            _: false
+        }
+    }
+
+    fn asOrganizePage(self, node ToolPage) OrganizePage {
+        match self {
+            OrganizePage(held): OrganizePage { base = node.Clone() cell = held.Clone() }
+            _: NoOrganizePage()
+        }
+    }
+
+    fn isOrganizePage(self) bool {
+        match self {
+            OrganizePage(_held): true
+            _: false
+        }
+    }
+
+    fn asProtectPage(self, node ToolPage) ProtectPage {
+        match self {
+            ProtectPage(held): ProtectPage { base = node.Clone() cell = held.Clone() }
+            _: NoProtectPage()
+        }
+    }
+
+    fn isProtectPage(self) bool {
+        match self {
+            ProtectPage(_held): true
+            _: false
+        }
+    }
+
+    fn asReadPage(self, node ToolPage) ReadPage {
+        match self {
+            ReadPage(held): ReadPage { base = node.Clone() cell = held.Clone() }
+            _: NoReadPage()
+        }
+    }
+
+    fn isReadPage(self) bool {
+        match self {
+            ReadPage(_held): true
+            _: false
+        }
+    }
+
+    fn asRedactPage(self, node ToolPage) RedactPage {
+        match self {
+            RedactPage(held): RedactPage { base = node.Clone() cell = held.Clone() }
+            _: NoRedactPage()
+        }
+    }
+
+    fn isRedactPage(self) bool {
+        match self {
+            RedactPage(_held): true
+            _: false
+        }
+    }
+
+    fn asSignPage(self, node ToolPage) SignPage {
+        match self {
+            SignPage(held): SignPage { base = node.Clone() cell = held.Clone() }
+            _: NoSignPage()
+        }
+    }
+
+    fn isSignPage(self) bool {
+        match self {
+            SignPage(_held): true
+            _: false
+        }
+    }
+
+    fn asPageMarksPage(self, node ToolPage) PageMarksPage {
+        match self {
+            PageMarksPage(held): PageMarksPage { base = node.Clone() cell = held.Clone() }
+            _: NoPageMarksPage()
+        }
+    }
+
+    fn isPageMarksPage(self) bool {
+        match self {
+            PageMarksPage(_held): true
+            _: false
+        }
+    }
+
+    fn asStandardsPage(self, node ToolPage) StandardsPage {
+        match self {
+            StandardsPage(held): StandardsPage { base = node.Clone() cell = held.Clone() }
+            _: NoStandardsPage()
+        }
+    }
+
+    fn isStandardsPage(self) bool {
+        match self {
+            StandardsPage(_held): true
+            _: false
+        }
+    }
+
+    fn asAccessibilityPage(self, node ToolPage) AccessibilityPage {
+        match self {
+            AccessibilityPage(held): AccessibilityPage { base = node.Clone() cell = held.Clone() }
+            _: NoAccessibilityPage()
+        }
+    }
+
+    fn isAccessibilityPage(self) bool {
+        match self {
+            AccessibilityPage(_held): true
+            _: false
+        }
+    }
+}
+
+struct ToolPage implements cells.Handle<ToolPage> {
+    native Option<sit.Box>
+    cell cells.Cell<toolPageData>
+    sort toolPageSort
+
+    fn Clone(self) ToolPage { ToolPage { native = self.native cell = self.cell.Clone() sort = self.sort.Clone() } }
+
+    fn Same(self, other ToolPage) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sit.Box { values.Must(self.native) }
+
+    fn Ctx(self) ProContext { cells.Read(self.cell, fn(data toolPageData) ProContext { data.ctx.Clone() }) }
+
+    fn SetCtx(self, value ProContext) void { self.cell.Edit(fn(&data toolPageData) void capture(value) { data.ctx = value.Clone() }) }
+
+    fn ModeRows(self) cells.List<sinty.ActionRow> { cells.Read(self.cell, fn(data toolPageData) cells.List<sinty.ActionRow> { data.modeRows.Clone() }) }
+
+    fn SetModeRows(self, value cells.List<sinty.ActionRow>) void { self.cell.Edit(fn(&data toolPageData) void capture(value) { data.modeRows = value.Clone() }) }
+
+    fn Title(self) String { cells.Read(self.cell, fn(data toolPageData) String { strings.Copy(data.title) }) }
+
+    fn SetTitle(self, value String) void { self.cell.Edit(fn(&data toolPageData) void capture(value) { data.title = strings.Copy(value) }) }
+
+    fn Icon(self) String { cells.Read(self.cell, fn(data toolPageData) String { strings.Copy(data.icon) }) }
+
+    fn SetIcon(self, value String) void { self.cell.Edit(fn(&data toolPageData) void capture(value) { data.icon = strings.Copy(value) }) }
+
+    fn Footer(self) sit.Box { cells.Read(self.cell, fn(data toolPageData) sit.Box { values.Must(data.footer) }) }
+
+    fn SetFooter(self, value sit.Box) void { self.cell.Edit(fn(&data toolPageData) void capture(value) { data.footer = .Some(value) }) }
+
+    fn Build(self) void {
+        if self.IsAccessibilityPage() {
+            self.AsAccessibilityPage().Build()
+            return
+        }
+        if self.IsStandardsPage() {
+            self.AsStandardsPage().Build()
+            return
+        }
+        if self.IsPageMarksPage() {
+            self.AsPageMarksPage().Build()
+            return
+        }
+        if self.IsSignPage() {
+            self.AsSignPage().Build()
+            return
+        }
+        if self.IsRedactPage() {
+            self.AsRedactPage().Build()
+            return
+        }
+        if self.IsReadPage() {
+            self.AsReadPage().Build()
+            return
+        }
+        if self.IsProtectPage() {
+            self.AsProtectPage().Build()
+            return
+        }
+        if self.IsOrganizePage() {
+            self.AsOrganizePage().Build()
+            return
+        }
+        if self.IsOptimizePage() {
+            self.AsOptimizePage().Build()
+            return
+        }
+        if self.IsOcrPage() {
+            self.AsOcrPage().Build()
+            return
+        }
+        if self.IsMeasurePage() {
+            self.AsMeasurePage().Build()
+            return
+        }
+        if self.IsPrepareFormPage() {
+            self.AsPrepareFormPage().Build()
+            return
+        }
+        if self.IsFillFormPage() {
+            self.AsFillFormPage().Build()
+            return
+        }
+        if self.IsExportPage() {
+            self.AsExportPage().Build()
+            return
+        }
+        if self.IsEditPage() {
+            self.AsEditPage().Build()
+            return
+        }
+        if self.IsComparePage() {
+            self.AsComparePage().Build()
+            return
+        }
+        if self.IsCommentPage() {
+            self.AsCommentPage().Build()
+            return
+        }
+        if self.IsBookmarksPage() {
+            self.AsBookmarksPage().Build()
+            return
+        }
+        if self.IsBatchPage() {
+            self.AsBatchPage().Build()
+            return
+        }
+        if self.IsAttachmentsPage() {
+            self.AsAttachmentsPage().Build()
+            return
+        }
+        panic("abstract")
+    }
+
+    fn Enter(self) void {
+        if self.IsAccessibilityPage() {
+            self.AsAccessibilityPage().Enter()
+            return
+        }
+        if self.IsSignPage() {
+            self.AsSignPage().Enter()
+            return
+        }
+        if self.IsProtectPage() {
+            self.AsProtectPage().Enter()
+            return
+        }
+        if self.IsOrganizePage() {
+            self.AsOrganizePage().Enter()
+            return
+        }
+        if self.IsPrepareFormPage() {
+            self.AsPrepareFormPage().Enter()
+            return
+        }
+        if self.IsFillFormPage() {
+            self.AsFillFormPage().Enter()
+            return
+        }
+        if self.IsComparePage() {
+            self.AsComparePage().Enter()
+            return
+        }
+        if self.IsCommentPage() {
+            self.AsCommentPage().Enter()
+            return
+        }
+        if self.IsBookmarksPage() {
+            self.AsBookmarksPage().Enter()
+            return
+        }
+        if self.IsAttachmentsPage() {
+            self.AsAttachmentsPage().Enter()
+            return
+        }
+        self.ownEnter()
+    }
+
+    fn ownEnter(self) void {
+
+    }
+
+    fn Leave(self) void {
+        if self.IsSignPage() {
+            self.AsSignPage().Leave()
+            return
+        }
+        if self.IsRedactPage() {
+            self.AsRedactPage().Leave()
+            return
+        }
+        if self.IsReadPage() {
+            self.AsReadPage().Leave()
+            return
+        }
+        if self.IsOrganizePage() {
+            self.AsOrganizePage().Leave()
+            return
+        }
+        if self.IsMeasurePage() {
+            self.AsMeasurePage().Leave()
+            return
+        }
+        if self.IsPrepareFormPage() {
+            self.AsPrepareFormPage().Leave()
+            return
+        }
+        if self.IsEditPage() {
+            self.AsEditPage().Leave()
+            return
+        }
+        if self.IsComparePage() {
+            self.AsComparePage().Leave()
+            return
+        }
+        if self.IsCommentPage() {
+            self.AsCommentPage().Leave()
+            return
+        }
+        if self.IsBookmarksPage() {
+            self.AsBookmarksPage().Leave()
+            return
+        }
+        if self.IsAttachmentsPage() {
+            self.AsAttachmentsPage().Leave()
+            return
+        }
+        self.ownLeave()
+    }
+
+    fn ownLeave(self) void {
+
+    }
+
+    fn DocumentChanged(self) void {
+        if self.IsAccessibilityPage() {
+            self.AsAccessibilityPage().DocumentChanged()
+            return
+        }
+        if self.IsSignPage() {
+            self.AsSignPage().DocumentChanged()
+            return
+        }
+        if self.IsProtectPage() {
+            self.AsProtectPage().DocumentChanged()
+            return
+        }
+        if self.IsOrganizePage() {
+            self.AsOrganizePage().DocumentChanged()
+            return
+        }
+        if self.IsPrepareFormPage() {
+            self.AsPrepareFormPage().DocumentChanged()
+            return
+        }
+        if self.IsFillFormPage() {
+            self.AsFillFormPage().DocumentChanged()
+            return
+        }
+        if self.IsEditPage() {
+            self.AsEditPage().DocumentChanged()
+            return
+        }
+        if self.IsCommentPage() {
+            self.AsCommentPage().DocumentChanged()
+            return
+        }
+        if self.IsBookmarksPage() {
+            self.AsBookmarksPage().DocumentChanged()
+            return
+        }
+        if self.IsAttachmentsPage() {
+            self.AsAttachmentsPage().DocumentChanged()
+            return
+        }
+        self.ownDocumentChanged()
+    }
+
+    fn ownDocumentChanged(self) void {
+
+    }
+
+    fn AddGroup(self, title String, description Option<String>) sinty.PreferencesGroup {
+        const g = sinty.NewDescribedPreferencesGroup(title, cells.OrEmpty(description))
+        self.base().Append(g.AsWidget())
+        return g
+    }
+
+    fn HeaderButton(self, group sinty.PreferencesGroup, label String, suggested bool) sit.Button {
+        const b = sit.NewButtonWithLabel(label)
+        b.SetValign(sit.Align.Center)
+        if suggested {
+            b.AddCssClass("suggested-action")
+        }
+        group.AddHeaderSuffix(b)
+        return b
+    }
+
+    fn FooterButton(self, label String, suggested bool) sit.Button {
+        const b = sit.NewButtonWithLabel(label)
+        b.AddCssClass("pill")
+        if suggested {
+            b.AddCssClass("suggested-action")
+        }
+        self.Footer().Append(b)
+        return b
+    }
+
+    fn TextRow(self, group sinty.PreferencesGroup, text String) sit.Label {
+        const label = sit.NewLabel(text)
+        label.SetWrap(true)
+        label.SetWrapMode(sit.WrapMode.WordChar)
+        label.SetXalign(0)
+        label.SetSelectable(true)
+        label.SetMarginTop(12)
+        label.SetMarginBottom(12)
+        label.SetMarginStart(12)
+        label.SetMarginEnd(12)
+        const row = sinty.NewPreferencesRow()
+        row.Row.SetActivatable(false)
+        row.Row.SetChild(label)
+        group.AddRow(row.AsWidget())
+        return label
+    }
+
+    fn ModeRow(self, title String, subtitle Option<String>, icon String) sinty.ActionRow {
+        const row = sinty.NewActionRow(title, cells.OrEmpty(subtitle))
+        row.SetIconName(icon)
+        const row2 = row
+        const check = sit.NewImageFromIconName("object-select-symbolic")
+        check.AddCssClass("reader-mode-check")
+        check.SetVisible(false)
+        row2.AddSuffix(check)
+        unported("pro_pro_context:312", "call GLib.Object.set_data on Singularity.Widgets.ActionRow")
+        self.ModeRows().Add(row2)
+        return row2
+    }
+
+    fn SetActiveMode(self, active Option<sinty.ActionRow>) void {
+        for row in self.ModeRows().Items() {
+            const on = row.Same(active)
+            unported("pro_pro_context:320", "call GLib.Object.get_data on Singularity.Widgets.ActionRow").SetVisible(on)
+            if on {
+                row.Row.AddCssClass("reader-mode-active")
+            } else {
+                row.Row.RemoveCssClass("reader-mode-active")
+            }
+        }
+    }
+
+    fn ClearModes(self) void {
+        self.SetActiveMode(.None)
+    }
+
+    fn AsAttachmentsPage(self) AttachmentsPage { self.sort.asAttachmentsPage(self) }
+
+    fn IsAttachmentsPage(self) bool { self.sort.isAttachmentsPage() }
+
+    fn AsBatchPage(self) BatchPage { self.sort.asBatchPage(self) }
+
+    fn IsBatchPage(self) bool { self.sort.isBatchPage() }
+
+    fn AsBookmarksPage(self) BookmarksPage { self.sort.asBookmarksPage(self) }
+
+    fn IsBookmarksPage(self) bool { self.sort.isBookmarksPage() }
+
+    fn AsCommentPage(self) CommentPage { self.sort.asCommentPage(self) }
+
+    fn IsCommentPage(self) bool { self.sort.isCommentPage() }
+
+    fn AsComparePage(self) ComparePage { self.sort.asComparePage(self) }
+
+    fn IsComparePage(self) bool { self.sort.isComparePage() }
+
+    fn AsEditPage(self) EditPage { self.sort.asEditPage(self) }
+
+    fn IsEditPage(self) bool { self.sort.isEditPage() }
+
+    fn AsExportPage(self) ExportPage { self.sort.asExportPage(self) }
+
+    fn IsExportPage(self) bool { self.sort.isExportPage() }
+
+    fn AsFillFormPage(self) FillFormPage { self.sort.asFillFormPage(self) }
+
+    fn IsFillFormPage(self) bool { self.sort.isFillFormPage() }
+
+    fn AsPrepareFormPage(self) PrepareFormPage { self.sort.asPrepareFormPage(self) }
+
+    fn IsPrepareFormPage(self) bool { self.sort.isPrepareFormPage() }
+
+    fn AsMeasurePage(self) MeasurePage { self.sort.asMeasurePage(self) }
+
+    fn IsMeasurePage(self) bool { self.sort.isMeasurePage() }
+
+    fn AsOcrPage(self) OcrPage { self.sort.asOcrPage(self) }
+
+    fn IsOcrPage(self) bool { self.sort.isOcrPage() }
+
+    fn AsOptimizePage(self) OptimizePage { self.sort.asOptimizePage(self) }
+
+    fn IsOptimizePage(self) bool { self.sort.isOptimizePage() }
+
+    fn AsOrganizePage(self) OrganizePage { self.sort.asOrganizePage(self) }
+
+    fn IsOrganizePage(self) bool { self.sort.isOrganizePage() }
+
+    fn AsProtectPage(self) ProtectPage { self.sort.asProtectPage(self) }
+
+    fn IsProtectPage(self) bool { self.sort.isProtectPage() }
+
+    fn AsReadPage(self) ReadPage { self.sort.asReadPage(self) }
+
+    fn IsReadPage(self) bool { self.sort.isReadPage() }
+
+    fn AsRedactPage(self) RedactPage { self.sort.asRedactPage(self) }
+
+    fn IsRedactPage(self) bool { self.sort.isRedactPage() }
+
+    fn AsSignPage(self) SignPage { self.sort.asSignPage(self) }
+
+    fn IsSignPage(self) bool { self.sort.isSignPage() }
+
+    fn AsPageMarksPage(self) PageMarksPage { self.sort.asPageMarksPage(self) }
+
+    fn IsPageMarksPage(self) bool { self.sort.isPageMarksPage() }
+
+    fn AsStandardsPage(self) StandardsPage { self.sort.asStandardsPage(self) }
+
+    fn IsStandardsPage(self) bool { self.sort.isStandardsPage() }
+
+    fn AsAccessibilityPage(self) AccessibilityPage { self.sort.asAccessibilityPage(self) }
+
+    fn IsAccessibilityPage(self) bool { self.sort.isAccessibilityPage() }
+}
+
+fn NoToolPage() ToolPage { ToolPage { native = .None cell = cells.NullCell<toolPageData>() sort = .Plain } }
+
+fn toolPageFields() toolPageData {
+
+    toolPageData {
+        ctx = NoProContext()
+        modeRows = cells.NewList<sinty.ActionRow>(fn(value sinty.ActionRow) sinty.ActionRow { value }, fn(left sinty.ActionRow, right sinty.ActionRow) bool { false })
+        title = ""
+        icon = ""
+        footer = .None
+    }
+}

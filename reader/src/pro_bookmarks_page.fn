@@ -1,0 +1,391 @@
+package reader
+
+import sinty
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.pdfengine
+import sinty.poppler
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct bookmarksPageData {
+    treeGroup Option<sinty.PreferencesGroup>
+    linksGroup Option<sinty.PreferencesGroup>
+    items cells.List<pdfengine.OutlineItem>
+    areaHandler u64
+    linkTarget Option<sinty.EntryRow>
+}
+
+struct BookmarksPage implements cells.Handle<BookmarksPage> {
+    base ToolPage
+    cell cells.Cell<bookmarksPageData>
+
+    fn Clone(self) BookmarksPage { BookmarksPage { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other BookmarksPage) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn TreeGroup(self) Option<sinty.PreferencesGroup> { cells.Read(self.cell, fn(data bookmarksPageData) Option<sinty.PreferencesGroup> { data.treeGroup }) }
+
+    fn SetTreeGroup(self, value Option<sinty.PreferencesGroup>) void { self.cell.Edit(fn(&data bookmarksPageData) void capture(value) { data.treeGroup = value }) }
+
+    fn LinksGroup(self) sinty.PreferencesGroup { cells.Read(self.cell, fn(data bookmarksPageData) sinty.PreferencesGroup { values.Must(data.linksGroup) }) }
+
+    fn SetLinksGroup(self, value sinty.PreferencesGroup) void { self.cell.Edit(fn(&data bookmarksPageData) void capture(value) { data.linksGroup = .Some(value) }) }
+
+    fn Items(self) cells.List<pdfengine.OutlineItem> { cells.Read(self.cell, fn(data bookmarksPageData) cells.List<pdfengine.OutlineItem> { data.items.Clone() }) }
+
+    fn SetItems(self, value cells.List<pdfengine.OutlineItem>) void { self.cell.Edit(fn(&data bookmarksPageData) void capture(value) { data.items = value.Clone() }) }
+
+    fn AreaHandler(self) u64 { cells.Read(self.cell, fn(data bookmarksPageData) u64 { data.areaHandler }) }
+
+    fn SetAreaHandler(self, value u64) void { self.cell.Edit(fn(&data bookmarksPageData) void capture(value) { data.areaHandler = value }) }
+
+    fn LinkTarget(self) sinty.EntryRow { cells.Read(self.cell, fn(data bookmarksPageData) sinty.EntryRow { values.Must(data.linkTarget) }) }
+
+    fn SetLinkTarget(self, value sinty.EntryRow) void { self.cell.Edit(fn(&data bookmarksPageData) void capture(value) { data.linkTarget = .Some(value) }) }
+
+    fn Build(self) void {
+        const add = self.base.AddGroup(i18n.Tr("Add Bookmark"), .None)
+        const title = NewHintEntryRow(i18n.Tr("Title"), i18n.Tr("Type a title, then press Enter"))
+        const title2 = title.Clone()
+        const owner = self.Clone()
+        discard title.base().OnEntryActivated(fn() void capture($title2, $owner) {
+            if cells.Strip(title2.base().Entry.GetText()) == "" return
+            const item = pdfengine.NewOutlineItem()
+            item.SetTitle(cells.Strip(title2.base().Entry.GetText()))
+            item.SetPage(owner.base.Ctx().CurrentPage())
+            owner.Items().Add(item.Clone())
+            owner.Save()
+            title2.base().Entry.SetText("")
+        })
+        add.AddRow(title.base().AsWidget())
+        const row = sinty.NewActionRow(i18n.Tr("Add Bookmark for the Current Page"), "")
+        row.SetIconName("bookmark-new-symbolic")
+        const fromText = row
+        const owner2 = self.Clone()
+        discard fromText.OnActivated(fn() void capture($owner2) {
+            const item = pdfengine.NewOutlineItem()
+            const sel = cells.Strip(owner2.base.Ctx().View().SelectionText())
+            item.SetTitle(strings.Copy(sel) if sel != "" else i18n.Fill1(i18n.Tr("Page %d"), format.I32(owner2.base.Ctx().CurrentPage() + 1)))
+            item.SetPage(owner2.base.Ctx().CurrentPage())
+            owner2.Items().Add(item.Clone())
+            owner2.Save()
+        })
+        add.AddRow(fromText.AsWidget())
+        const row2 = sinty.NewActionRow(i18n.Tr("Create from Headings"), i18n.Tr("Uses the large text of every page"))
+        row2.SetIconName("view-list-symbolic")
+        const auto = row2
+        const owner3 = self.Clone()
+        discard auto.OnActivated(fn() void capture($owner3) {
+            const e = owner3.base.Ctx().Engine()
+            if e.IsNull() return
+            owner3.SetItems(owner3.Headings(e))
+            owner3.Save()
+        })
+        add.AddRow(auto.AsWidget())
+        self.SetTreeGroup(.Some(self.base.AddGroup(i18n.Tr("Bookmarks in This Document"), .None)))
+        const links = self.base.AddGroup(i18n.Tr("Add Link"), .None)
+        self.SetLinkTarget(NewHintEntryRow(i18n.Tr("Link To"), i18n.Tr("Web address, page number or file")).base().AsWidget())
+        links.AddRow(self.LinkTarget().AsWidget())
+        const draw = self.base.ModeRow(i18n.Tr("Draw a Link Area"), .Some(i18n.Tr("Drag over the text or picture to link")), "insert-link-symbolic")
+        const owner5 = self.Clone()
+        discard draw.OnActivated(fn() void capture($owner5, draw) {
+            if cells.Strip(owner5.LinkTarget().Entry.GetText()) == "" {
+                owner5.base.Ctx().Toast(i18n.Tr("Type where the link goes first"))
+                return
+            }
+            if owner5.AreaHandler() != 0 {
+                owner5.base.Ctx().View().DisconnectHandler(owner5.AreaHandler())
+            }
+            owner5.base.Ctx().View().SetTool(Tool.Area)
+            owner5.base.SetActiveMode(.Some(draw))
+            const owner4 = owner5.Clone()
+            owner5.SetAreaHandler(owner5.base.Ctx().View().OnAreaPicked(fn(page i32, area poppler.Rectangle, widget sit.WidgetRef) void capture($owner4) {
+                const target = cells.Strip(owner4.LinkTarget().Entry.GetText())
+                const target2 = strings.Copy(target)
+                discard owner4.base.Ctx().Run(i18n.Tr("Link added"), NewEngineOp(fn(e pdfengine.Document) void capture($target2, page, area) {
+                    var uri Option<String> = .None
+                    var file Option<String> = .None
+                    var tp = 0
+                    BookmarksPageParseTarget(target2, e.PageCount(), &uri, &tp, &file)
+                    discard pdfengine.AnnotationsLink(e, page, PageMapToPdf(e, page, area), uri, tp, -1.0, file)
+                }), pdfengine.NoSaveOptions())
+            }))
+        })
+        links.AddRow(draw.AsWidget())
+        self.SetLinksGroup(self.base.AddGroup(i18n.Tr("Links in This Document"), .None))
+    }
+
+    fn Headings(self, e pdfengine.Document) cells.List<pdfengine.OutlineItem> {
+        const result = cells.Handles<pdfengine.OutlineItem>()
+        const sizes = cells.Reals()
+        const all = cells.Handles<pdfengine.TextBlock>()
+        var p = 0
+        while p < e.PageCount() {
+            for b in pdfengine.EditorBlocks(e, p).Items() {
+                all.Add(b.Clone())
+                sizes.Add(b.Size())
+            }
+            p += 1
+        }
+        if sizes.Size() == 0 return result
+        sizes.Sort(fn(a f64, b f64) i32 {
+            -1 if a < b else (1 if a > b else 0)
+        })
+        const body = sizes.At(sizes.Size() / 2)
+        var parent = pdfengine.NoOutlineItem()
+        for b in all.Items() {
+            if b.Lines().Size() > 3 || b.Size() < body * 1.18 continue
+            const text = cells.Strip(values.Replaced(b.Text(), "\n", " "))
+            if cells.CharCount(text) < 2 || cells.CharCount(text) > 120 continue
+            const item = pdfengine.NewOutlineItem()
+            item.SetTitle(strings.Copy(text))
+            item.SetPage(b.Page())
+            item.SetTop(b.Box().Y2 + 4.0)
+            if b.Size() >= body * 1.5 || parent.IsNull() {
+                result.Add(item.Clone())
+                parent = item.Clone()
+            } else {
+                parent.Children().Add(item.Clone())
+            }
+        }
+        return result
+    }
+
+    fn Save(self) void {
+        const copy = self.Items()
+        const copy2 = copy.Clone()
+        discard self.base.Ctx().Run(i18n.Tr("Bookmarks saved"), NewEngineOp(fn(e pdfengine.Document) void capture($copy2) {
+            pdfengine.OutlineWrite(e, copy2)
+        }), pdfengine.NoSaveOptions())
+    }
+
+    fn Enter(self) void {
+        self.Refresh()
+    }
+
+    fn Leave(self) void {
+        if self.AreaHandler() != 0 {
+            self.base.Ctx().View().DisconnectHandler(self.AreaHandler())
+        }
+        self.SetAreaHandler(0)
+        if self.base.Ctx().View().Tool() == Tool.Area {
+            self.base.Ctx().View().SetTool(Tool.Select)
+        }
+    }
+
+    fn DocumentChanged(self) void {
+        self.Refresh()
+    }
+
+    fn Refresh(self) void {
+        if self.TreeGroup().IsNone() return
+        const e = self.base.Ctx().Engine()
+        if e.IsNull() return
+        self.SetItems(pdfengine.OutlineTree(e))
+        values.Must(self.TreeGroup()).Clear()
+        self.AddRows(values.Must(self.TreeGroup()), self.Items(), 0)
+        values.Must(self.TreeGroup()).SetDescription(i18n.Tr("This document has no bookmarks.") if self.Items().Size() == 0 else "")
+        self.LinksGroup().Clear()
+        const lg = self.LinksGroup()
+        var count = 0
+        for a in pdfengine.AnnotationsList(e, -1).Items() {
+            if a.Subtype() != "Link" continue
+            var page = 0
+            var top = 0.0
+            var uri Option<String> = .None
+            var result String = ""
+            pdfengine.OutlineTargetOf(e, a.Dict(), &page, &top, &result)
+            uri = .Some(strings.Copy(result))
+            var target = cells.CopyOption(uri)
+            if cells.IsText(target, "") {
+                target = .Some(i18n.Fill1(i18n.Tr("Page %d"), format.I32(page + 1))) if page >= 0 else .Some(i18n.Tr("No target"))
+            }
+            const exp = sinty.NewExpanderRow(cells.OrEmpty(target), i18n.Fill1(i18n.Tr("On page %d"), format.I32(a.Page() + 1)), "insert-link-symbolic")
+            const editValue = NewHintEntryRow(i18n.Tr("Link To"), i18n.Tr("Web address, page number or file"))
+            if !cells.IsText(uri, "") {
+                editValue.base().Entry.SetText(cells.OrEmpty(uri))
+            } else {
+                editValue.base().Entry.SetText(format.I32(page + 1) if page >= 0 else "")
+            }
+            const lp = a.Page()
+            const num = a.Reference().Num()
+            const editValue2 = editValue.Clone()
+            const owner = self.Clone()
+            discard editValue.base().OnEntryActivated(fn() void capture($editValue2, $owner, num) {
+                const t = cells.Strip(editValue2.base().Entry.GetText())
+                const t2 = strings.Copy(t)
+                discard owner.base.Ctx().Run(i18n.Tr("Link updated"), NewEngineOp(fn(en pdfengine.Document) void capture($t2, num) {
+                    var u Option<String> = .None
+                    var f Option<String> = .None
+                    var tp = 0
+                    BookmarksPageParseTarget(t2, en.PageCount(), &u, &tp, &f)
+                    pdfengine.AnnotationsSetLinkTarget(en, en.Resolve(pdfengine.ObjReference(num, 0)), u, tp, -1.0, f)
+                }), pdfengine.NoSaveOptions())
+            })
+            exp.AddRow(editValue.base().AsWidget())
+            const row = sinty.NewActionRow(i18n.Tr("Remove Link"), "")
+            row.SetIconName("user-trash-symbolic")
+            const del = row
+            const owner2 = self.Clone()
+            discard del.OnActivated(fn() void capture($owner2, lp, num) {
+                discard owner2.base.Ctx().Run(i18n.Tr("Link removed"), NewEngineOp(fn(en pdfengine.Document) void capture(lp, num) {
+                    pdfengine.AnnotationsRemove(en, lp, pdfengine.ObjReference(num, 0))
+                }), pdfengine.NoSaveOptions())
+            })
+            exp.AddRow(del.AsWidget())
+            lg.AddRow(exp.AsWidget())
+            count += 1
+            if count >= 300 break
+        }
+        self.LinksGroup().SetDescription(i18n.Tr("This document has no links.") if count == 0 else "")
+    }
+
+    fn AddRows(self, group sinty.PreferencesGroup, list cells.List<pdfengine.OutlineItem>, depth i32) void {
+        for i in range(0, list.Size(), 1) {
+            const item = list.At(i)
+            const exp = sinty.NewExpanderRow(values.RepeatText(32, depth * 2) + item.Title(), i18n.Fill1(i18n.Tr("Page %d"), format.I32(item.Page() + 1)) if item.Page() >= 0 else item.Uri(), "")
+            const rename = sinty.NewEntryRow(i18n.Tr("Title"), "")
+            rename.Entry.SetText(item.Title())
+            const item2 = item.Clone()
+            const owner = self.Clone()
+            discard rename.Entry.OnActivate(fn() void capture($item2, rename, $owner) {
+                item2.SetTitle(rename.Entry.GetText())
+                owner.Save()
+            })
+            exp.AddRow(rename.AsWidget())
+            const row = sinty.NewActionRow(i18n.Tr("Point to the Current Page"), "")
+            row.SetIconName("find-location-symbolic")
+            const here = row
+            const item3 = item.Clone()
+            const owner2 = self.Clone()
+            discard here.OnActivated(fn() void capture($item3, $owner2) {
+                item3.SetPage(owner2.base.Ctx().CurrentPage())
+                item3.SetTop(-1.0)
+                item3.SetUri("")
+                owner2.Save()
+            })
+            exp.AddRow(here.AsWidget())
+            const index = i
+            const owner3 = list.Clone()
+            const row2 = sinty.NewActionRow(i18n.Tr("Move Up"), "")
+            row2.SetIconName("go-up-symbolic")
+            const up = row2
+            const owner32 = owner3.Clone()
+            const owner4 = self.Clone()
+            discard up.OnActivated(fn() void capture(index, $owner32, $owner4) {
+                if index == 0 return
+                const t = owner32.At(index - 1)
+                owner32.Set(index - 1, owner32.At(index))
+                owner32.Set(index, t.Clone())
+                owner4.Save()
+            })
+            exp.AddRow(up.AsWidget())
+            const row3 = sinty.NewActionRow(i18n.Tr("Move Down"), "")
+            row3.SetIconName("go-down-symbolic")
+            const down = row3
+            const owner33 = owner3.Clone()
+            const owner5 = self.Clone()
+            discard down.OnActivated(fn() void capture(index, $owner33, $owner5) {
+                if index + 1 >= owner33.Size() return
+                const t = owner33.At(index + 1)
+                owner33.Set(index + 1, owner33.At(index))
+                owner33.Set(index, t.Clone())
+                owner5.Save()
+            })
+            exp.AddRow(down.AsWidget())
+            const row4 = sinty.NewActionRow(i18n.Tr("Make Child of Previous"), "")
+            row4.SetIconName("go-next-symbolic")
+            const indent = row4
+            const owner34 = owner3.Clone()
+            const item4 = item.Clone()
+            const owner6 = self.Clone()
+            discard indent.OnActivated(fn() void capture(index, $owner34, $item4, $owner6) {
+                if index == 0 return
+                discard owner34.RemoveAt(index)
+                owner34.At(index - 1).Children().Add(item4.Clone())
+                owner6.Save()
+            })
+            exp.AddRow(indent.AsWidget())
+            const row5 = sinty.NewActionRow(i18n.Tr("Delete Bookmark"), "")
+            row5.SetIconName("user-trash-symbolic")
+            const del = row5
+            const owner35 = owner3.Clone()
+            const item5 = item.Clone()
+            const owner7 = self.Clone()
+            discard del.OnActivated(fn() void capture($owner35, index, $item5, $owner7) {
+                discard owner35.RemoveAt(index)
+                values.InsertAll(owner35, index, item5.Children())
+                owner7.Save()
+            })
+            exp.AddRow(del.AsWidget())
+            group.AddRow(exp.AsWidget())
+            if item.Children().Size() > 0 {
+                self.AddRows(group, item.Children(), depth + 1)
+            }
+        }
+    }
+}
+
+fn NoBookmarksPage() BookmarksPage { BookmarksPage { base = NoToolPage() cell = cells.NullCell<bookmarksPageData>() } }
+
+fn bookmarksPageFields() bookmarksPageData {
+
+    bookmarksPageData {
+        treeGroup = .None
+        linksGroup = .None
+        items = cells.Handles<pdfengine.OutlineItem>()
+        areaHandler = 0
+        linkTarget = .None
+    }
+}
+
+fn freshBookmarksPage() BookmarksPage {
+    const cell0 = cells.NewCell(bookmarksPageFields())
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    BookmarksPage { base = ToolPage { native = .Some(base) cell = cells.NewCell(toolPageFields()) sort = .BookmarksPage(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewBookmarksPage() BookmarksPage {
+    const made = freshBookmarksPage()
+    const title = i18n.Tr("Bookmarks and Links")
+    const icon = "user-bookmarks-symbolic"
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(18)
+    made.base.SetTitle(strings.Copy(title))
+    made.base.SetIcon(strings.Copy(icon))
+    made.base.base().SetMarginTop(6)
+    made.base.base().SetMarginBottom(24)
+    made.base.base().SetMarginStart(14)
+    made.base.base().SetMarginEnd(14)
+    made.base.SetFooter(sit.NewBox(sit.Orientation.Horizontal, 8))
+    made.base.Footer().SetHalign(sit.Align.End)
+    made
+}
+
+fn BookmarksPageParseTarget(target String, pages i32, &uri Option<String>, &page i32, &file Option<String>) void {
+    uri = .None
+    file = .None
+    page = -1
+    const n = numeric.ParseInt(target)
+    if format.I32(n) == target && n >= 1 && n <= pages {
+        page = n - 1
+    } else {
+        if strings.Contains(target, "://") || strings.StartsWith(target, "mailto:") || strings.StartsWith(target, "www.") {
+            uri = .Some("https://" + target) if strings.StartsWith(target, "www.") else .Some(strings.Copy(target))
+        } else {
+            if strings.Contains(target, "@") && !strings.Contains(target, " ") {
+                uri = .Some("mailto:" + target)
+            } else {
+                file = .Some(strings.Copy(target))
+            }
+        }
+    }
+}

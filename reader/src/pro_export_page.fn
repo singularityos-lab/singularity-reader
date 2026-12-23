@@ -1,0 +1,289 @@
+package reader
+
+import sinty
+import sinty.cells
+import sinty.fibers
+import sinty.i18n
+import sinty.pdfengine
+import sinty.printing
+import sinty.values
+import sit
+import std.text as strings
+
+struct exportPageData {
+    dpi Option<sinty.SpinRow>
+    range Option<sinty.EntryRow>
+}
+
+struct ExportPage implements cells.Handle<ExportPage> {
+    base ToolPage
+    cell cells.Cell<exportPageData>
+
+    fn Clone(self) ExportPage { ExportPage { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other ExportPage) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Dpi(self) sinty.SpinRow { cells.Read(self.cell, fn(data exportPageData) sinty.SpinRow { values.Must(data.dpi) }) }
+
+    fn SetDpi(self, value sinty.SpinRow) void { self.cell.Edit(fn(&data exportPageData) void capture(value) { data.dpi = .Some(value) }) }
+
+    fn Range(self) sinty.EntryRow { cells.Read(self.cell, fn(data exportPageData) sinty.EntryRow { values.Must(data.range) }) }
+
+    fn SetRange(self, value sinty.EntryRow) void { self.cell.Edit(fn(&data exportPageData) void capture(value) { data.range = .Some(value) }) }
+
+    fn Build(self) void {
+        const options = self.base.AddGroup(i18n.Tr("Options"), .None)
+        self.SetRange(NewHintEntryRow(i18n.Tr("Pages"), i18n.Tr("For example 1-3, empty for all")).base().AsWidget())
+        options.AddRow(self.Range().AsWidget())
+        self.SetDpi(sinty.NewSpinRow(i18n.Tr("Image Resolution (dpi)"), i18n.Tr("For pictures and slides"), 36.0, 600.0, 12.0, 150.0))
+        options.AddRow(self.Dpi().AsWidget())
+        const export = self.base.AddGroup(i18n.Tr("Export To"), .Some(i18n.Tr("Office exports rebuild paragraphs, headings, simple tables and pictures. Complex layouts are approximated; for faithful copies export pages as images.")))
+        for formatValue in ExporterFormats().Items() {
+            const f = strings.Copy(formatValue)
+            const row = sinty.NewActionRow(ExporterLabel(f), "." + ExporterExtension(f))
+            row.SetIconName(ExportPageIconFor(f))
+            const row2 = row
+            const f3 = strings.Copy(f)
+            const owner2 = self.Clone()
+            discard row2.OnActivated(fn() void capture($f3, $owner2) {
+                const owner = owner2.Clone()
+                const f2 = strings.Copy(f3)
+                fibers.Start(fn() void capture($owner, $f2) {
+                    owner.Run(f2)
+                })
+            })
+            export.AddRow(row2.AsWidget())
+        }
+        const create = self.base.AddGroup(i18n.Tr("Create PDF"), .None)
+        const row = sinty.NewActionRow(i18n.Tr("From Images…"), "")
+        row.SetIconName("image-x-generic-symbolic")
+        const images = row
+        const owner2 = self.Clone()
+        discard images.OnActivated(fn() void capture($owner2) {
+            const owner = owner2.Clone()
+            fibers.Start(fn() void capture($owner) {
+                CreatePdfFromImages(owner.base.Ctx())
+            })
+        })
+        create.AddRow(images.AsWidget())
+        const row2 = sinty.NewActionRow(i18n.Tr("From a Text File…"), i18n.Tr("Opens the print dialog, choose Save as PDF"))
+        row2.SetIconName("text-x-generic-symbolic")
+        const text = row2
+        const owner4 = self.Clone()
+        discard text.OnActivated(fn() void capture($owner4) {
+            const owner3 = owner4.Clone()
+            fibers.Start(fn() void capture($owner3) {
+                CreatePdfFromText(owner3.base.Ctx())
+            })
+        })
+        create.AddRow(text.AsWidget())
+        const row3 = sinty.NewActionRow(i18n.Tr("From an Office Document…"), i18n.Tr("Opens it in its app, then use Print and Save as PDF"))
+        row3.SetIconName("x-office-document-symbolic")
+        const office = row3
+        const owner6 = self.Clone()
+        discard office.OnActivated(fn() void capture($owner6) {
+            const owner5 = owner6.Clone()
+            fibers.Start(fn() void capture($owner5) {
+                CreatePdfFromOther(owner5.base.Ctx())
+            })
+        })
+        create.AddRow(office.AsWidget())
+        const row4 = sinty.NewActionRow(i18n.Tr("Combine Several Files…"), "")
+        row4.SetIconName("folder-documents-symbolic")
+        const combine = row4
+        const owner7 = self.Clone()
+        discard combine.OnActivated(fn() void capture($owner7) {
+            owner7.base.Ctx().Window().OpenTool("organize")
+        })
+        create.AddRow(combine.AsWidget())
+    }
+
+    fn Run(self, formatValue String) void {
+        const file = self.base.Ctx().ChooseSave(i18n.Fill1(i18n.Tr("Export as %s"), ExporterLabel(formatValue)), self.base.Ctx().BaseName() + "." + ExporterExtension(formatValue), .None, .None)
+        if file.IsNull() return
+        const pages = self.base.Ctx().ParsePages(self.Range().Entry.GetText(), self.base.Ctx().Document().NPages())
+        const first = pages.At(0) if pages.Size() > 0 else 0
+        const last = pages.At(pages.Size() - 1) if pages.Size() > 0 else -1
+        var failure Option<values.Fault> = .None
+        while true {
+            const done = ExporterExport(self.base.Ctx().Document().Doc(), formatValue, file, first, last, self.Dpi().Spin.GetValue()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            self.base.Ctx().Toast(i18n.Fill1(i18n.Tr("Exported to %s"), cells.OrEmpty(file.GetBasename())))
+            break
+        }
+        match failure {
+            Some(e): {
+                self.base.Ctx().ErrorDialog(i18n.Tr("Couldn't export the document"), e.Message)
+            }
+            None: {}
+        }
+    }
+}
+
+fn NoExportPage() ExportPage { ExportPage { base = NoToolPage() cell = cells.NullCell<exportPageData>() } }
+
+fn exportPageFields() exportPageData {
+
+    exportPageData {
+        dpi = .None
+        range = .None
+    }
+}
+
+fn freshExportPage() ExportPage {
+    const cell0 = cells.NewCell(exportPageFields())
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    ExportPage { base = ToolPage { native = .Some(base) cell = cells.NewCell(toolPageFields()) sort = .ExportPage(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewExportPage() ExportPage {
+    const made = freshExportPage()
+    const title = i18n.Tr("Export and Create")
+    const icon = "document-send-symbolic"
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(18)
+    made.base.SetTitle(strings.Copy(title))
+    made.base.SetIcon(strings.Copy(icon))
+    made.base.base().SetMarginTop(6)
+    made.base.base().SetMarginBottom(24)
+    made.base.base().SetMarginStart(14)
+    made.base.base().SetMarginEnd(14)
+    made.base.SetFooter(sit.NewBox(sit.Orientation.Horizontal, 8))
+    made.base.Footer().SetHalign(sit.Align.End)
+    made
+}
+
+fn ExportPageIconFor(f String) String {
+    if f == "docx" || f == "odt" || f == "html" return "x-office-document-symbolic"
+    if f == "xlsx" || f == "ods" return "x-office-spreadsheet-symbolic"
+    if f == "pptx" || f == "odp" return "x-office-presentation-symbolic"
+    if f == "txt" return "text-x-generic-symbolic"
+    return "image-x-generic-symbolic"
+}
+
+struct createPdfData {
+    made bool
+}
+
+struct CreatePdf implements cells.Handle<CreatePdf> {
+    cell cells.Cell<createPdfData>
+
+    fn Clone(self) CreatePdf { CreatePdf { cell = self.cell.Clone() } }
+
+    fn Same(self, other CreatePdf) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoCreatePdf() CreatePdf { CreatePdf { cell = cells.NullCell<createPdfData>() } }
+
+fn createPdfFields() createPdfData {
+
+    createPdfData {
+        made = true
+    }
+}
+
+fn freshCreatePdf() CreatePdf {
+
+    CreatePdf { cell = cells.NewCell(createPdfFields()) }
+}
+
+fn NewCreatePdf() CreatePdf {
+    const made = freshCreatePdf()
+    made
+}
+
+fn CreatePdfFromImages(ctx ProContext) void {
+    const files = ctx.ChooseMany(i18n.Tr("Choose Images"), cells.TextsOf(["image/png", "image/jpeg", "image/tiff", "image/webp", "image/bmp", "image/gif"]))
+    if files.Size() == 0 return
+    const target = ctx.ChooseSave(i18n.Tr("Save PDF"), i18n.Tr("Images.pdf"), .Some("application/pdf"), .None)
+    if target.IsNull() return
+    var failure Option<values.Fault> = .None
+    while true {
+        var paths = cells.Texts()
+        for f in files.Items() {
+            paths.Add(cells.OrEmpty(f.GetPath()))
+        }
+        const got = pdfengine.ScansFromImages(paths, 0.0, 0.0) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const got2 = got.Save(pdfengine.NoSaveOptions()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const done = ctx.WriteFile(target, got2) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        ctx.OpenResult(target)
+        break
+    }
+    match failure {
+        Some(e): {
+            ctx.ErrorDialog(i18n.Tr("Couldn't create the PDF"), e.Message)
+        }
+        None: {}
+    }
+}
+
+fn CreatePdfFromText(ctx ProContext) void {
+    const file = ctx.ChooseOpen(i18n.Tr("Choose a Text File"), .Some("text/plain"), .None)
+    if file.IsNull() return
+    var failure Option<values.Fault> = .None
+    while true {
+        var data = values.NoOctets()
+        const got = values.ReadFile(cells.OrEmpty(file.GetPath())) else fault {
+            failure = .Some(fault)
+            break
+        }
+        data = got.Clone()
+        const copy = values.NewOctets(data.Size() + 1)
+        copy.Write(0, data, 0, data.Size())
+        var text = copy.Text()
+        if !values.IsUtf8(text) {
+            text = values.ValidText(text)
+        }
+        const buffer = sit.NewTextBuffer(.None)
+        buffer.SetText(strings.Copy(text), -1)
+        const baseName = file.GetBasename()
+        const source = printing.NewTextBufferSource(buffer, cells.Or(baseName, i18n.Tr("Text")))
+        discard printing.RunSource(.Some(ctx.Window().base().Window), source.Base(), printing.NoJobOptions())
+        break
+    }
+    match failure {
+        Some(e): {
+            ctx.ErrorDialog(i18n.Tr("Couldn't read the file"), e.Message)
+        }
+        None: {}
+    }
+}
+
+fn CreatePdfFromOther(ctx ProContext) void {
+    const file = ctx.ChooseOpen(i18n.Tr("Choose a Document"), .None, .None)
+    if file.IsNull() return
+    const launcher = sit.NewFileLauncher(.Some(file.Clone()))
+    var failure Option<values.Fault> = .None
+    while true {
+        discard launcher.Launch(.Some(ctx.Window()), .None)
+        ctx.Toast(i18n.Tr("In the app that opened, choose Print, then Save as PDF"))
+        break
+    }
+    match failure {
+        Some(e): {
+            ctx.ErrorDialog(i18n.Tr("Couldn't open the document"), e.Message)
+        }
+        None: {}
+    }
+}

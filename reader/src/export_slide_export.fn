@@ -1,0 +1,170 @@
+package reader
+
+import sinty.cells
+import sinty.numeric
+import sinty.poppler
+import sinty.values
+import std.format
+
+struct slideExportData {
+    made bool
+}
+
+struct SlideExport implements cells.Handle<SlideExport> {
+    cell cells.Cell<slideExportData>
+
+    fn Clone(self) SlideExport { SlideExport { cell = self.cell.Clone() } }
+
+    fn Same(self, other SlideExport) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoSlideExport() SlideExport { SlideExport { cell = cells.NullCell<slideExportData>() } }
+
+fn slideExportFields() slideExportData {
+
+    slideExportData {
+        made = true
+    }
+}
+
+fn freshSlideExport() SlideExport {
+
+    SlideExport { cell = cells.NewCell(slideExportFields()) }
+}
+
+fn NewSlideExport() SlideExport {
+    const made = freshSlideExport()
+    made
+}
+
+fn SlideExportOdfNs() String { "xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" xmlns:presentation=\"urn:oasis:names:tc:opendocument:xmlns:presentation:1.0\"" }
+
+fn SlideExportPNs() String { "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"" }
+
+fn SlideExportXmlHead() String { "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n" }
+
+fn SlideExportEmptyTree() String { "<p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree></p:cSld>" }
+
+fn SlideExportBuild(doc poppler.Document, first i32, last i32, dpi f64, pptx bool) Result<values.Octets, values.Fault> {
+    var chosen values.Octets = values.NoOctets()
+    if pptx {
+        const got = SlideExportBuildPptx(doc, first, last, dpi) else fault { return .Err(fault) }
+        chosen = got.Clone()
+    } else {
+        const got2 = SlideExportBuildOdp(doc, first, last, dpi) else fault { return .Err(fault) }
+        chosen = got2.Clone()
+    }
+    return .Ok(chosen.Clone())
+}
+
+fn SlideExportBuildPptx(doc poppler.Document, first i32, last i32, dpi f64) Result<values.Octets, values.Fault> {
+    const zip = NewZipWriter()
+    var pw = 0.0
+    var ph = 0.0
+    const size = doc.GetPage(first).GetSize()
+    pw = size.Width
+    ph = size.Height
+    const cx = values.LongOfF64(pw * 12700.0)
+    const cy = values.LongOfF64(ph * 12700.0)
+    const types = cells.NewWriterWith(SlideExportXmlHead() + "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Default Extension=\"png\" ContentType=\"image/png\"/><Override PartName=\"/ppt/presentation.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml\"/><Override PartName=\"/ppt/slideMasters/slideMaster1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml\"/><Override PartName=\"/ppt/slideLayouts/slideLayout1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml\"/><Override PartName=\"/ppt/theme/theme1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.theme+xml\"/>")
+    const ids = cells.NewWriter()
+    const presRels = cells.NewWriterWith(SlideExportXmlHead() + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster\" Target=\"slideMasters/slideMaster1.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme\" Target=\"theme/theme1.xml\"/>")
+    for i in range(first, last + 1, 1) {
+        const n = i - first + 1
+        const page = doc.GetPage(i)
+        var w = 0.0
+        var h = 0.0
+        const size2 = page.GetSize()
+        w = size2.Width
+        h = size2.Height
+        const s = numeric.Min(pw / w, ph / h)
+        const ex = values.LongOfF64(w * s * 12700.0)
+        const ey = values.LongOfF64(h * s * 12700.0)
+        const ox = (cx - ex) / 2
+        const oy = (cy - ey) / 2
+        const got = ExporterRenderPng(page, dpi) else fault { return .Err(fault) }
+        const done = zip.Add("ppt/media/page" + format.I32(n) + ".png", got, false) else fault { return .Err(fault) }
+        discard done
+        types.Append("<Override PartName=\"/ppt/slides/slide" + format.I32(n) + ".xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slide+xml\"/>")
+        ids.Append("<p:sldId id=\"" + format.I32(255 + n) + "\" r:id=\"rIdS" + format.I32(n) + "\"/>")
+        presRels.Append("<Relationship Id=\"rIdS" + format.I32(n) + "\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide\" Target=\"slides/slide" + format.I32(n) + ".xml\"/>")
+        const done2 = zip.AddText("ppt/slides/slide" + format.I32(n) + ".xml", SlideExportXmlHead() + "<p:sld " + SlideExportPNs() + "><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>" + ("<p:pic><p:nvPicPr><p:cNvPr id=\"2\" name=\"Page " + format.I32(n) + "\"/><p:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed=\"rIdImg\"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x=\"" + format.I64(ox) + "\" y=\"" + format.I64(oy) + "\"/><a:ext cx=\"" + format.I64(ex) + "\" cy=\"" + format.I64(ey) + "\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr></p:pic>") + "</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>", true) else fault { return .Err(fault) }
+        discard done2
+        const done3 = zip.AddText("ppt/slides/_rels/slide" + format.I32(n) + ".xml.rels", SlideExportXmlHead() + ("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rIdLayout\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout\" Target=\"../slideLayouts/slideLayout1.xml\"/><Relationship Id=\"rIdImg\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"../media/page" + format.I32(n) + ".png\"/></Relationships>"), true) else fault { return .Err(fault) }
+        discard done3
+    }
+    types.Append("</Types>")
+    presRels.Append("</Relationships>")
+    const done = zip.AddText("[Content_Types].xml", types.Text(), true) else fault { return .Err(fault) }
+    discard done
+    const done2 = zip.AddText("_rels/.rels", SlideExportXmlHead() + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"ppt/presentation.xml\"/></Relationships>", true) else fault { return .Err(fault) }
+    discard done2
+    const done3 = zip.AddText("ppt/presentation.xml", SlideExportXmlHead() + "<p:presentation " + SlideExportPNs() + "><p:sldMasterIdLst><p:sldMasterId id=\"2147483648\" r:id=\"rId1\"/></p:sldMasterIdLst><p:sldIdLst>" + ids.Text() + ("</p:sldIdLst><p:sldSz cx=\"" + format.I64(cx) + "\" cy=\"" + format.I64(cy) + "\"/><p:notesSz cx=\"6858000\" cy=\"9144000\"/></p:presentation>"), true) else fault { return .Err(fault) }
+    discard done3
+    const done4 = zip.AddText("ppt/_rels/presentation.xml.rels", presRels.Text(), true) else fault { return .Err(fault) }
+    discard done4
+    const done5 = zip.AddText("ppt/slideMasters/slideMaster1.xml", SlideExportXmlHead() + "<p:sldMaster " + SlideExportPNs() + ">" + SlideExportEmptyTree() + "<p:clrMap bg1=\"lt1\" tx1=\"dk1\" bg2=\"lt2\" tx2=\"dk2\" accent1=\"accent1\" accent2=\"accent2\" accent3=\"accent3\" accent4=\"accent4\" accent5=\"accent5\" accent6=\"accent6\" hlink=\"hlink\" folHlink=\"folHlink\"/><p:sldLayoutIdLst><p:sldLayoutId id=\"2147483649\" r:id=\"rId1\"/></p:sldLayoutIdLst></p:sldMaster>", true) else fault { return .Err(fault) }
+    discard done5
+    const done6 = zip.AddText("ppt/slideMasters/_rels/slideMaster1.xml.rels", SlideExportXmlHead() + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout\" Target=\"../slideLayouts/slideLayout1.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme\" Target=\"../theme/theme1.xml\"/></Relationships>", true) else fault { return .Err(fault) }
+    discard done6
+    const done7 = zip.AddText("ppt/slideLayouts/slideLayout1.xml", SlideExportXmlHead() + "<p:sldLayout " + SlideExportPNs() + " type=\"blank\">" + SlideExportEmptyTree() + "<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>", true) else fault { return .Err(fault) }
+    discard done7
+    const done8 = zip.AddText("ppt/slideLayouts/_rels/slideLayout1.xml.rels", SlideExportXmlHead() + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster\" Target=\"../slideMasters/slideMaster1.xml\"/></Relationships>", true) else fault { return .Err(fault) }
+    discard done8
+    const done9 = zip.AddText("ppt/theme/theme1.xml", SlideExportTheme(), true) else fault { return .Err(fault) }
+    discard done9
+    return .Ok(zip.Finish())
+}
+
+fn SlideExportTheme() String {
+    const c = cells.NewWriter()
+    const names = cells.TextsOf(["dk1", "lt1", "dk2", "lt2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"])
+    const valuesValue = cells.TextsOf(["000000", "FFFFFF", "1F2937", "F3F4F6", "3584E4", "E01B24", "33D17A", "F6D32D", "9141AC", "FF7800", "1C71D8", "813D9C"])
+    for i in range(0, names.Size(), 1) {
+        c.Append("<a:" + names.At(i) + "><a:srgbClr val=\"" + valuesValue.At(i) + "\"/></a:" + names.At(i) + ">")
+    }
+    const fill = "<a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill>"
+    const line = "<a:ln w=\"9525\"><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill></a:ln>"
+    const effect = "<a:effectStyle><a:effectLst/></a:effectStyle>"
+    return SlideExportXmlHead() + "<a:theme xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" name=\"Reader\"><a:themeElements><a:clrScheme name=\"Reader\">" + c.Text() + "</a:clrScheme><a:fontScheme name=\"Reader\"><a:majorFont><a:latin typeface=\"Sans\"/><a:ea typeface=\"\"/><a:cs typeface=\"\"/></a:majorFont><a:minorFont><a:latin typeface=\"Sans\"/><a:ea typeface=\"\"/><a:cs typeface=\"\"/></a:minorFont></a:fontScheme><a:fmtScheme name=\"Reader\"><a:fillStyleLst>" + fill + fill + fill + "</a:fillStyleLst><a:lnStyleLst>" + line + line + line + "</a:lnStyleLst><a:effectStyleLst>" + effect + effect + effect + "</a:effectStyleLst><a:bgFillStyleLst>" + fill + fill + fill + "</a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>"
+}
+
+fn SlideExportBuildOdp(doc poppler.Document, first i32, last i32, dpi f64) Result<values.Octets, values.Fault> {
+    const zip = NewZipWriter()
+    const done = zip.AddText("mimetype", "application/vnd.oasis.opendocument.presentation", false) else fault { return .Err(fault) }
+    discard done
+    var pw = 0.0
+    var ph = 0.0
+    const size = doc.GetPage(first).GetSize()
+    pw = size.Width
+    ph = size.Height
+    const body = cells.NewWriter()
+    const manifest = cells.NewWriter()
+    for i in range(first, last + 1, 1) {
+        const n = i - first + 1
+        const page = doc.GetPage(i)
+        var w = 0.0
+        var h = 0.0
+        const size2 = page.GetSize()
+        w = size2.Width
+        h = size2.Height
+        const s = numeric.Min(pw / w, ph / h)
+        const path = "Pictures/page" + format.I32(n) + ".png"
+        const got = ExporterRenderPng(page, dpi) else fault { return .Err(fault) }
+        const done2 = zip.Add(path, got, false) else fault { return .Err(fault) }
+        discard done2
+        manifest.Append("<manifest:file-entry manifest:full-path=\"" + path + "\" manifest:media-type=\"image/png\"/>")
+        body.Append("<draw:page draw:name=\"page" + format.I32(n) + "\" draw:master-page-name=\"Default\"><draw:frame svg:x=\"" + values.General(numeric.Round((pw - w * s) / 2.0), 6) + "pt\" svg:y=\"" + values.General(numeric.Round((ph - h * s) / 2.0), 6) + "pt\" svg:width=\"" + values.General(numeric.Round(w * s), 6) + "pt\" svg:height=\"" + values.General(numeric.Round(h * s), 6) + "pt\"><draw:image xlink:href=\"" + path + "\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/></draw:frame></draw:page>")
+    }
+    const done2 = zip.AddText("content.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-content " + SlideExportOdfNs() + " office:version=\"1.3\"><office:body><office:presentation>" + body.Text() + "</office:presentation></office:body></office:document-content>", true) else fault { return .Err(fault) }
+    discard done2
+    const done3 = zip.AddText("styles.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-styles " + SlideExportOdfNs() + (" office:version=\"1.3\"><office:automatic-styles><style:page-layout style:name=\"PM\"><style:page-layout-properties fo:page-width=\"" + values.General(numeric.Round(pw), 6) + "pt\" fo:page-height=\"" + values.General(numeric.Round(ph), 6) + "pt\" fo:margin-top=\"0pt\" fo:margin-bottom=\"0pt\" fo:margin-left=\"0pt\" fo:margin-right=\"0pt\"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Default\" style:page-layout-name=\"PM\"/></office:master-styles></office:document-styles>"), true) else fault { return .Err(fault) }
+    discard done3
+    const done4 = zip.AddText("META-INF/manifest.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"1.3\"><manifest:file-entry manifest:full-path=\"/\" manifest:version=\"1.3\" manifest:media-type=\"application/vnd.oasis.opendocument.presentation\"/><manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/><manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/>" + manifest.Text() + "</manifest:manifest>", true) else fault { return .Err(fault) }
+    discard done4
+    return .Ok(zip.Finish())
+}

@@ -1,0 +1,245 @@
+package reader
+
+import sinty
+import sinty.cells
+import sinty.i18n
+import sinty.values
+import sit
+import std.text as strings
+
+struct toolPanelData {
+    ctx ProContext
+    stack Option<sit.Stack>
+    footers Option<sit.Stack>
+    titleLabel Option<sit.Label>
+    backButton Option<sit.Button>
+    pages cells.Map<String, ToolPage>
+    order cells.List<String>
+    active ToolPage
+    closeRequestedEvent cells.Signal<bool>
+}
+
+struct ToolPanel implements cells.Handle<ToolPanel> {
+    base InspectorPanel
+    cell cells.Cell<toolPanelData>
+
+    fn Clone(self) ToolPanel { ToolPanel { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other ToolPanel) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Ctx(self) ProContext { cells.Read(self.cell, fn(data toolPanelData) ProContext { data.ctx.Clone() }) }
+
+    fn SetCtx(self, value ProContext) void { self.cell.Edit(fn(&data toolPanelData) void capture(value) { data.ctx = value.Clone() }) }
+
+    fn Stack(self) sit.Stack { cells.Read(self.cell, fn(data toolPanelData) sit.Stack { values.Must(data.stack) }) }
+
+    fn SetStack(self, value sit.Stack) void { self.cell.Edit(fn(&data toolPanelData) void capture(value) { data.stack = .Some(value) }) }
+
+    fn Footers(self) sit.Stack { cells.Read(self.cell, fn(data toolPanelData) sit.Stack { values.Must(data.footers) }) }
+
+    fn SetFooters(self, value sit.Stack) void { self.cell.Edit(fn(&data toolPanelData) void capture(value) { data.footers = .Some(value) }) }
+
+    fn TitleLabel(self) sit.Label { cells.Read(self.cell, fn(data toolPanelData) sit.Label { values.Must(data.titleLabel) }) }
+
+    fn SetTitleLabel(self, value sit.Label) void { self.cell.Edit(fn(&data toolPanelData) void capture(value) { data.titleLabel = .Some(value) }) }
+
+    fn BackButton(self) sit.Button { cells.Read(self.cell, fn(data toolPanelData) sit.Button { values.Must(data.backButton) }) }
+
+    fn SetBackButton(self, value sit.Button) void { self.cell.Edit(fn(&data toolPanelData) void capture(value) { data.backButton = .Some(value) }) }
+
+    fn Pages(self) cells.Map<String, ToolPage> { cells.Read(self.cell, fn(data toolPanelData) cells.Map<String, ToolPage> { data.pages.Clone() }) }
+
+    fn SetPages(self, value cells.Map<String, ToolPage>) void { self.cell.Edit(fn(&data toolPanelData) void capture(value) { data.pages = value.Clone() }) }
+
+    fn Order(self) cells.List<String> { cells.Read(self.cell, fn(data toolPanelData) cells.List<String> { data.order.Clone() }) }
+
+    fn SetOrder(self, value cells.List<String>) void { self.cell.Edit(fn(&data toolPanelData) void capture(value) { data.order = value.Clone() }) }
+
+    fn Active(self) ToolPage { cells.Read(self.cell, fn(data toolPanelData) ToolPage { data.active.Clone() }) }
+
+    fn SetActive(self, value ToolPage) void { self.cell.Edit(fn(&data toolPanelData) void capture(value) { data.active = value.Clone() }) }
+
+    fn OnCloseRequested(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data toolPanelData) cells.Signal<bool> { data.closeRequestedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitCloseRequested(self) void { cells.Read(self.cell, fn(data toolPanelData) cells.Signal<bool> { data.closeRequestedEvent.Clone() }).Emit(true) }
+
+    fn ForgetCloseRequested(self, id u64) void { cells.Read(self.cell, fn(data toolPanelData) cells.Signal<bool> { data.closeRequestedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data toolPanelData) cells.Signal<bool> { data.closeRequestedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn Register(self, id String, page ToolPage, group String) void {
+        page.SetCtx(self.Ctx())
+        sinty.SetWidgetData(page.base(), "group", group)
+        self.Pages().Set(strings.Copy(id), page.Clone())
+        self.Order().Add(strings.Copy(id))
+    }
+
+    fn FinishRegistration(self) void {
+        discard self.Stack().AddNamed(self.BuildHub(), "hub")
+        self.ShowHub()
+    }
+
+    fn BuildHub(self) sit.WidgetRef {
+        const box = sit.NewBox(sit.Orientation.Vertical, 18)
+        box.SetMarginTop(6)
+        box.SetMarginBottom(24)
+        box.SetMarginStart(14)
+        box.SetMarginEnd(14)
+        const groups = cells.TextMap<sinty.PreferencesGroup>(fn(value sinty.PreferencesGroup) sinty.PreferencesGroup { value })
+        for id in self.Order().Items() {
+            const page = values.ValueOr<ToolPage>(self.Pages().Get(id), NoToolPage())
+            const group = cells.OrEmpty(sinty.WidgetData(page.base(), "group"))
+            if !groups.Has(group) {
+                const g = sinty.NewPreferencesGroup(group)
+                groups.Set(strings.Copy(group), g)
+                box.Append(g.AsWidget())
+            }
+            const row = sinty.NewActionRow(page.Title(), "")
+            row.SetIconName(page.Icon())
+            const row2 = row
+            row2.Row.SetActivatable(true)
+            const target = strings.Copy(id)
+            const owner = self.Clone()
+            const target2 = strings.Copy(target)
+            discard row2.OnActivated(fn() void capture($owner, $target2) {
+                owner.Open(target2)
+            })
+            const arrow = sit.NewImageFromIconName("go-next-symbolic")
+            arrow.AddCssClass("dim-label")
+            row2.AddSuffix(arrow)
+            const home = groups.Get(group) else { continue }
+            home.AddRow(row2.AsWidget())
+        }
+        return box.AsWidget()
+    }
+
+    fn ShowHub(self) void {
+        if !self.Active().IsNull() {
+            self.Active().ClearModes()
+            self.Active().Leave()
+            self.SetActive(NoToolPage())
+        }
+        self.Stack().SetVisibleChildName("hub")
+        self.TitleLabel().SetLabel(i18n.Tr("Tools"))
+        self.BackButton().SetVisible(false)
+        self.base.Footer().SetVisible(false)
+        self.base.Scroller().GetVadjustment().SetValue(0.0)
+    }
+
+    fn Open(self, id String) void {
+        if !self.Pages().Has(id) return
+        const page = values.ValueOr<ToolPage>(self.Pages().Get(id), NoToolPage())
+        if !self.Active().IsNull() && !self.Active().Same(page) {
+            self.Active().ClearModes()
+            self.Active().Leave()
+        }
+        if page.base().GetParent().IsNone() {
+            page.Build()
+            discard self.Stack().AddNamed(page.base(), id)
+            discard self.Footers().AddNamed(page.Footer(), id)
+        }
+        self.Stack().SetVisibleChildName(id)
+        self.Footers().SetVisibleChildName(id)
+        self.base.Footer().SetVisible(!page.Footer().GetFirstChild().IsNone())
+        self.TitleLabel().SetLabel(page.Title())
+        self.BackButton().SetVisible(true)
+        self.base.Scroller().GetVadjustment().SetValue(0.0)
+        self.SetActive(page.Clone())
+        page.Enter()
+    }
+
+    fn Current(self) String {
+        const found = self.Stack().GetVisibleChildName()
+        return strings.Copy(found) if !false else "hub"
+    }
+
+    fn LeaveActive(self) void {
+        if !self.Active().IsNull() {
+            self.Active().ClearModes()
+            self.Active().Leave()
+        }
+    }
+
+    fn DocumentChanged(self) void {
+        for page in self.Pages().Values().Items() {
+            if !page.base().GetParent().IsNone() {
+                page.DocumentChanged()
+            }
+        }
+    }
+}
+
+fn NoToolPanel() ToolPanel { ToolPanel { base = NoInspectorPanel() cell = cells.NullCell<toolPanelData>() } }
+
+fn toolPanelFields() toolPanelData {
+
+    toolPanelData {
+        ctx = NoProContext()
+        stack = .None
+        footers = .None
+        titleLabel = .None
+        backButton = .None
+        pages = cells.TextMap<ToolPage>(fn(value ToolPage) ToolPage { value.Clone() })
+        order = cells.Texts()
+        active = NoToolPage()
+        closeRequestedEvent = cells.NewSignal<bool>()
+    }
+}
+
+fn NewToolPanel(ctx ProContext) ToolPanel {
+    const cell0 = cells.NewCell(toolPanelFields())
+    const made = ToolPanel { base = freshPanel(ToolPanelWidth(), .ToolPanel(cell0.Clone())) cell = cell0 }
+    made.SetCtx(ctx.Clone())
+    made.base.base.AddCssClass("reader-tool-panel")
+    sinty.ApplyTitlebarInset(made.base.base)
+    made.SetBackButton(sit.NewButtonFromIconName("go-previous-symbolic"))
+    made.BackButton().AddCssClass("sx-inspector-more")
+    made.BackButton().SetValign(sit.Align.Center)
+    made.BackButton().SetTooltipText(i18n.Tr("All Tools"))
+    const owner = made.Clone()
+    discard made.BackButton().OnClicked(fn() void capture($owner) {
+        owner.ShowHub()
+    })
+    made.base.Header().Append(made.BackButton())
+    made.SetTitleLabel(sit.NewLabel(i18n.Tr("Tools")))
+    made.TitleLabel().AddCssClass("title-4")
+    made.TitleLabel().SetHexpand(true)
+    made.TitleLabel().SetXalign(0)
+    made.TitleLabel().SetEllipsize(sit.EllipsizeMode.End)
+    made.base.Header().Append(made.TitleLabel())
+    const close = sit.NewButtonFromIconName("window-close-symbolic")
+    close.AddCssClass("sx-inspector-more")
+    close.SetValign(sit.Align.Center)
+    close.SetTooltipText(i18n.Tr("Close Tools"))
+    const owner2 = made.Clone()
+    discard close.OnClicked(fn() void capture($owner2) {
+        owner2.EmitCloseRequested()
+    })
+    made.base.Header().Append(close)
+    made.SetStack(sit.NewStack())
+    made.Stack().SetTransitionType(sit.StackTransitionType.Crossfade)
+    made.Stack().SetVhomogeneous(false)
+    made.Stack().SetHhomogeneous(false)
+    made.base.SetBody(made.Stack().AsWidget())
+    made.SetFooters(sit.NewStack())
+    made.Footers().SetTransitionType(sit.StackTransitionType.Crossfade)
+    made.Footers().SetVhomogeneous(false)
+    made.base.SetFooterContent(.Some(made.Footers().AsWidget()))
+    made.base.Footer().SetVisible(false)
+    const owner3 = made.Clone()
+    const ctx2 = ctx.Clone()
+    discard ctx.View().OnNotify("tool", fn() void capture($owner3, $ctx2) {
+        if !owner3.Active().IsNull() && ctx2.View().Tool() == Tool.Select {
+            owner3.Active().ClearModes()
+        }
+    })
+    made
+}
+
+fn ToolPanelWidth() i32 { 340 }

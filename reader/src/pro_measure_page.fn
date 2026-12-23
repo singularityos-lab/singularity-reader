@@ -1,0 +1,300 @@
+package reader
+
+import sinty
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.pdfengine
+import sinty.values
+import sit
+import std.text as strings
+
+enum Kind {
+    Distance
+    Perimeter
+    Area
+}
+
+methods Kind {
+    fn Value(self) i32 {
+        match self {
+            Distance: 0
+            Perimeter: 1
+            Area: 2
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn KindOf(value i32) Kind {
+    if value == 1 return Kind.Perimeter
+    if value == 2 return Kind.Area
+    Kind.Distance
+}
+
+struct measurePageData {
+    kind Kind
+    polyHandler u64
+    paperRow Option<sinty.SpinRow>
+    paperUnit Option<sinty.SelectionRow>
+    realRow Option<sinty.SpinRow>
+    realUnit Option<sinty.EntryRow>
+    result Option<sit.Label>
+    resultGroup Option<sinty.PreferencesGroup>
+    keepRow Option<sinty.SwitchRow>
+}
+
+struct MeasurePage implements cells.Handle<MeasurePage> {
+    base ToolPage
+    cell cells.Cell<measurePageData>
+
+    fn Clone(self) MeasurePage { MeasurePage { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other MeasurePage) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Kind(self) Kind { cells.Read(self.cell, fn(data measurePageData) Kind { data.kind }) }
+
+    fn SetKind(self, value Kind) void { self.cell.Edit(fn(&data measurePageData) void capture(value) { data.kind = value }) }
+
+    fn PolyHandler(self) u64 { cells.Read(self.cell, fn(data measurePageData) u64 { data.polyHandler }) }
+
+    fn SetPolyHandler(self, value u64) void { self.cell.Edit(fn(&data measurePageData) void capture(value) { data.polyHandler = value }) }
+
+    fn PaperRow(self) sinty.SpinRow { cells.Read(self.cell, fn(data measurePageData) sinty.SpinRow { values.Must(data.paperRow) }) }
+
+    fn SetPaperRow(self, value sinty.SpinRow) void { self.cell.Edit(fn(&data measurePageData) void capture(value) { data.paperRow = .Some(value) }) }
+
+    fn PaperUnit(self) sinty.SelectionRow { cells.Read(self.cell, fn(data measurePageData) sinty.SelectionRow { values.Must(data.paperUnit) }) }
+
+    fn SetPaperUnit(self, value sinty.SelectionRow) void { self.cell.Edit(fn(&data measurePageData) void capture(value) { data.paperUnit = .Some(value) }) }
+
+    fn RealRow(self) sinty.SpinRow { cells.Read(self.cell, fn(data measurePageData) sinty.SpinRow { values.Must(data.realRow) }) }
+
+    fn SetRealRow(self, value sinty.SpinRow) void { self.cell.Edit(fn(&data measurePageData) void capture(value) { data.realRow = .Some(value) }) }
+
+    fn RealUnit(self) sinty.EntryRow { cells.Read(self.cell, fn(data measurePageData) sinty.EntryRow { values.Must(data.realUnit) }) }
+
+    fn SetRealUnit(self, value sinty.EntryRow) void { self.cell.Edit(fn(&data measurePageData) void capture(value) { data.realUnit = .Some(value) }) }
+
+    fn Result(self) sit.Label { cells.Read(self.cell, fn(data measurePageData) sit.Label { values.Must(data.result) }) }
+
+    fn SetResult(self, value sit.Label) void { self.cell.Edit(fn(&data measurePageData) void capture(value) { data.result = .Some(value) }) }
+
+    fn ResultGroup(self) sinty.PreferencesGroup { cells.Read(self.cell, fn(data measurePageData) sinty.PreferencesGroup { values.Must(data.resultGroup) }) }
+
+    fn SetResultGroup(self, value sinty.PreferencesGroup) void { self.cell.Edit(fn(&data measurePageData) void capture(value) { data.resultGroup = .Some(value) }) }
+
+    fn KeepRow(self) sinty.SwitchRow { cells.Read(self.cell, fn(data measurePageData) sinty.SwitchRow { values.Must(data.keepRow) }) }
+
+    fn SetKeepRow(self, value sinty.SwitchRow) void { self.cell.Edit(fn(&data measurePageData) void capture(value) { data.keepRow = .Some(value) }) }
+
+    fn Build(self) void {
+        const scale = self.base.AddGroup(i18n.Tr("Scale"), .None)
+        self.SetPaperRow(sinty.NewSpinRow(i18n.Tr("On Paper"), "", 0.001, 100000.0, 0.1, 1.0))
+        self.SetPaperUnit(sinty.NewSelectionRow(i18n.Tr("Paper Unit"), values.PlainTexts(cells.TextsOf(["cm", "mm", "in", "pt"])), "cm"))
+        self.SetRealRow(sinty.NewSpinRow(i18n.Tr("In Reality"), "", 0.001, 1000000.0, 0.1, 1.0))
+        self.SetRealUnit(sinty.NewEntryRow(i18n.Tr("Real Unit"), ""))
+        self.RealUnit().Entry.SetText("m")
+        const items = cells.NewList<sit.WidgetRef>(fn(value sit.WidgetRef) sit.WidgetRef { value }, fn(left sit.WidgetRef, right sit.WidgetRef) bool { false })
+        items.Add(self.PaperRow().AsWidget())
+        items.Add(self.PaperUnit().AsWidget())
+        items.Add(self.RealRow().AsWidget())
+        items.Add(self.RealUnit().AsWidget())
+        for r in items.Items() {
+            scale.AddRow(r)
+        }
+        const tools = self.base.AddGroup(i18n.Tr("Measure"), .None)
+        const dist = self.base.ModeRow(i18n.Tr("Distance"), .Some(i18n.Tr("Click two points")), "list-remove-symbolic")
+        const owner = self.Clone()
+        discard dist.OnActivated(fn() void capture($owner, dist) {
+            owner.Start(Kind.Distance)
+            owner.base.SetActiveMode(.Some(dist))
+        })
+        const per = self.base.ModeRow(i18n.Tr("Perimeter"), .Some(i18n.Tr("Click each point, double-click to end")), "non-starred-symbolic")
+        const owner2 = self.Clone()
+        discard per.OnActivated(fn() void capture($owner2, per) {
+            owner2.Start(Kind.Perimeter)
+            owner2.base.SetActiveMode(.Some(per))
+        })
+        const area = self.base.ModeRow(i18n.Tr("Area"), .Some(i18n.Tr("Click each corner, double-click to end")), "media-playback-stop-symbolic")
+        const owner3 = self.Clone()
+        discard area.OnActivated(fn() void capture($owner3, area) {
+            owner3.Start(Kind.Area)
+            owner3.base.SetActiveMode(.Some(area))
+        })
+        tools.AddRow(dist.AsWidget())
+        tools.AddRow(per.AsWidget())
+        tools.AddRow(area.AsWidget())
+        self.SetKeepRow(sinty.NewSwitchRow(i18n.Tr("Keep Measurements as Comments"), "", true))
+        tools.AddRow(self.KeepRow().AsWidget())
+        self.SetResultGroup(self.base.AddGroup(i18n.Tr("Last Measurement"), .None))
+        self.ResultGroup().Root.SetVisible(false)
+        self.SetResult(self.base.TextRow(self.ResultGroup(), ""))
+        self.Result().AddCssClass("title-3")
+    }
+
+    fn PointsPerUnit(self) f64 {
+        const subject = self.PaperUnit().CurrentValue()
+        if subject == "mm" return 72.0 / 25.4
+        if subject == "in" return 72.0
+        if subject == "pt" return 1.0
+        return 72.0 / 2.54
+    }
+
+    fn Factor(self) f64 {
+        return self.RealRow().Spin.GetValue() / (self.PaperRow().Spin.GetValue() * self.PointsPerUnit())
+    }
+
+    fn Start(self, k Kind) void {
+        self.SetKind(k)
+        if self.PolyHandler() != 0 {
+            self.base.Ctx().View().DisconnectHandler(self.PolyHandler())
+        }
+        self.base.Ctx().View().SetTool(Tool.Polyline)
+        const owner = self.Clone()
+        self.SetPolyHandler(self.base.Ctx().View().OnPolylineDone(fn(value1 i32, value2 cells.List<f64>, value3 sit.WidgetRef) void capture($owner) { discard owner.OnDone(value1, value2, value3) }))
+        self.base.Ctx().View().SetPolyLimit(2 if k == Kind.Distance else 0)
+    }
+
+    fn OnDone(self, page i32, viewPts cells.List<f64>, widget sit.WidgetRef) void {
+        const e = self.base.Ctx().Engine()
+        if e.IsNull() return
+        const pts = values.NewVar<cells.List<f64>>(cells.Reals(), fn(value cells.List<f64>) cells.List<f64> { value.Clone() })
+        var i = 0
+        while i + 1 < viewPts.Size() {
+            var x = 0.0
+            var y = 0.0
+            PageMapPointToPdf(e, page, viewPts.At(i), viewPts.At(i + 1), &x, &y)
+            pts.Get().Add(x)
+            pts.Get().Add(y)
+            i += 2
+        }
+        if self.Kind() == Kind.Distance && pts.Get().Size() > 4 {
+            pts.Set(pts.Get().Slice(0, 4))
+        }
+        const f = self.Factor()
+        const unit = cells.Strip(self.RealUnit().Entry.GetText()) if cells.Strip(self.RealUnit().Entry.GetText()) != "" else "m"
+        var valueValue = 0.0
+        const text = values.NewVar<Option<String>>(.None, fn(value Option<String>) Option<String> { cells.CopyOption(value) })
+        if self.Kind() == Kind.Area {
+            var a = 0.0
+            const n = pts.Get().Size() / 2
+            for i2 in range(0, n, 1) {
+                const j = (i2 + 1) % n
+                a += pts.Get().At(i2 * 2) * pts.Get().At(j * 2 + 1) - pts.Get().At(j * 2) * pts.Get().At(i2 * 2 + 1)
+            }
+            valueValue = numeric.Abs(a) / 2.0 * f * f
+            text.Set(.Some(MeasurePageFmt(valueValue) + " " + unit + "²"))
+        } else {
+            var len = 0.0
+            var i2 = 2
+            while i2 + 1 < pts.Get().Size() {
+                len += numeric.Sqrt(numeric.Pow(pts.Get().At(i2) - pts.Get().At(i2 - 2), 2.0) + numeric.Pow(pts.Get().At(i2 + 1) - pts.Get().At(i2 - 1), 2.0))
+                i2 += 2
+            }
+            valueValue = len * f
+            text.Set(.Some(MeasurePageFmt(valueValue) + " " + unit))
+        }
+        self.Result().SetLabel(cells.OrEmpty(text.Get()))
+        self.ResultGroup().Root.SetVisible(true)
+        if !self.KeepRow().GetActive() return
+        const ratio = MeasurePageFmt(self.PaperRow().Spin.GetValue()) + " " + self.PaperUnit().CurrentValue() + " = " + MeasurePageFmt(self.RealRow().Spin.GetValue()) + " " + unit
+        const k = self.Kind()
+        const pts2 = pts.Clone()
+        const owner = self.Clone()
+        const text2 = text.Clone()
+        const ratio2 = strings.Copy(ratio)
+        const unit2 = strings.Copy(unit)
+        discard self.base.Ctx().Run(i18n.Tr("Measurement added"), NewEngineOp(fn(en pdfengine.Document) void capture(k, page, $pts2, $owner, $text2, $ratio2, $unit2, f) {
+            const shape = pdfengine.ShapeKind.Polygon if k == Kind.Area else (pdfengine.ShapeKind.Polyline if k == Kind.Perimeter else pdfengine.ShapeKind.Line)
+            const r = pdfengine.AnnotationsShape(en, page, shape, pts2.Get(), cells.RealsOf([0.1, 0.45, 0.85]), cells.NullList<f64>(), 1.0, 1.0, owner.base.Ctx().Author(), cells.OrEmpty(text2.Get()))
+            const a = en.Resolve(r)
+            a.Set("IT", pdfengine.ObjNameObj("PolygonDimension" if k == Kind.Area else ("PolyLineDimension" if k == Kind.Perimeter else "LineDimension")))
+            const measure = pdfengine.ObjDictionary()
+            measure.Set("Type", pdfengine.ObjNameObj("Measure"))
+            measure.Set("Subtype", pdfengine.ObjNameObj("RL"))
+            measure.Set("R", pdfengine.ObjText(ratio2))
+            const x = pdfengine.ObjArray()
+            const nf = pdfengine.ObjDictionary()
+            nf.Set("Type", pdfengine.ObjNameObj("NumberFormat"))
+            nf.Set("U", pdfengine.ObjText(unit2))
+            nf.Set("C", pdfengine.ObjNumber(f))
+            nf.Set("D", pdfengine.ObjInteger(100))
+            x.Add(nf)
+            measure.Set("X", x)
+            measure.Set("D", x.Duplicate())
+            const ar = pdfengine.ObjArray()
+            const af = nf.Duplicate()
+            af.Set("U", pdfengine.ObjText(unit2 + "²"))
+            af.Set("C", pdfengine.ObjNumber(f * f))
+            ar.Add(af)
+            measure.Set("A", ar)
+            a.Set("Measure", measure)
+            if k == Kind.Distance {
+                a.Set("Cap", pdfengine.ObjBoolean(true))
+            }
+        }), pdfengine.NoSaveOptions())
+    }
+
+    fn Leave(self) void {
+        if self.PolyHandler() != 0 {
+            self.base.Ctx().View().DisconnectHandler(self.PolyHandler())
+        }
+        self.SetPolyHandler(0)
+        self.base.Ctx().View().SetPolyLimit(0)
+        self.base.Ctx().View().CancelPolyline()
+        if self.base.Ctx().View().Tool() == Tool.Polyline {
+            self.base.Ctx().View().SetTool(Tool.Select)
+        }
+    }
+}
+
+fn NoMeasurePage() MeasurePage { MeasurePage { base = NoToolPage() cell = cells.NullCell<measurePageData>() } }
+
+fn measurePageFields() measurePageData {
+
+    measurePageData {
+        kind = Kind.Distance
+        polyHandler = 0
+        paperRow = .None
+        paperUnit = .None
+        realRow = .None
+        realUnit = .None
+        result = .None
+        resultGroup = .None
+        keepRow = .None
+    }
+}
+
+fn freshMeasurePage() MeasurePage {
+    const cell0 = cells.NewCell(measurePageFields())
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    MeasurePage { base = ToolPage { native = .Some(base) cell = cells.NewCell(toolPageFields()) sort = .MeasurePage(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewMeasurePage() MeasurePage {
+    const made = freshMeasurePage()
+    const title = i18n.Tr("Measure")
+    const icon = "applications-engineering-symbolic"
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(18)
+    made.base.SetTitle(strings.Copy(title))
+    made.base.SetIcon(strings.Copy(icon))
+    made.base.base().SetMarginTop(6)
+    made.base.base().SetMarginBottom(24)
+    made.base.base().SetMarginStart(14)
+    made.base.base().SetMarginEnd(14)
+    made.base.SetFooter(sit.NewBox(sit.Orientation.Horizontal, 8))
+    made.base.Footer().SetHalign(sit.Align.End)
+    made
+}
+
+fn MeasurePageFmt(v f64) String {
+    if v >= 100.0 return values.Fixed(v, 1)
+    if v >= 1.0 return values.Fixed(v, 2)
+    return values.Fixed(v, 4)
+}

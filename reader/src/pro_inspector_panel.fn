@@ -1,0 +1,145 @@
+package reader
+
+import sinty.cells
+import sinty.values
+import sit
+
+struct inspectorPanelData {
+    column Option<sit.Box>
+    panelWidth i32
+    header Option<sit.Box>
+    scroller Option<sit.ScrolledWindow>
+    footer Option<sit.Box>
+}
+
+enum inspectorPanelSort {
+    Plain
+    ToolPanel(cells.Cell<toolPanelData>)
+}
+
+methods inspectorPanelSort {
+    fn Clone(self) inspectorPanelSort {
+        match self {
+            Plain: .Plain
+            ToolPanel(held): .ToolPanel(held.Clone())
+        }
+    }
+
+    fn asToolPanel(self, node InspectorPanel) ToolPanel {
+        match self {
+            ToolPanel(held): ToolPanel { base = node.Clone() cell = held.Clone() }
+            _: NoToolPanel()
+        }
+    }
+
+    fn isToolPanel(self) bool {
+        match self {
+            ToolPanel(_held): true
+            _: false
+        }
+    }
+}
+
+struct InspectorPanel implements cells.Handle<InspectorPanel> {
+    base sit.WidgetRef
+    cell cells.Cell<inspectorPanelData>
+    sort inspectorPanelSort
+
+    fn Clone(self) InspectorPanel { InspectorPanel { base = self.base cell = self.cell.Clone() sort = self.sort.Clone() } }
+
+    fn Same(self, other InspectorPanel) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Column(self) sit.Box { cells.Read(self.cell, fn(data inspectorPanelData) sit.Box { values.Must(data.column) }) }
+
+    fn SetColumn(self, value sit.Box) void { self.cell.Edit(fn(&data inspectorPanelData) void capture(value) { data.column = .Some(value) }) }
+
+    fn PanelWidth(self) i32 { cells.Read(self.cell, fn(data inspectorPanelData) i32 { data.panelWidth }) }
+
+    fn SetPanelWidth(self, value i32) void { self.cell.Edit(fn(&data inspectorPanelData) void capture(value) { data.panelWidth = value }) }
+
+    fn Header(self) sit.Box { cells.Read(self.cell, fn(data inspectorPanelData) sit.Box { values.Must(data.header) }) }
+
+    fn SetHeader(self, value sit.Box) void { self.cell.Edit(fn(&data inspectorPanelData) void capture(value) { data.header = .Some(value) }) }
+
+    fn Scroller(self) sit.ScrolledWindow { cells.Read(self.cell, fn(data inspectorPanelData) sit.ScrolledWindow { values.Must(data.scroller) }) }
+
+    fn SetScroller(self, value sit.ScrolledWindow) void { self.cell.Edit(fn(&data inspectorPanelData) void capture(value) { data.scroller = .Some(value) }) }
+
+    fn Footer(self) sit.Box { cells.Read(self.cell, fn(data inspectorPanelData) sit.Box { values.Must(data.footer) }) }
+
+    fn SetFooter(self, value sit.Box) void { self.cell.Edit(fn(&data inspectorPanelData) void capture(value) { data.footer = .Some(value) }) }
+
+    fn SetBody(self, body sit.WidgetRef) void {
+        self.Scroller().SetChild(body)
+    }
+
+    fn SetFooterContent(self, content Option<sit.WidgetRef>) void {
+        var child Option<sit.WidgetRef> = .None
+        while true {
+            child = self.Footer().GetFirstChild()
+            if !(!child.IsNone()) break
+            self.Footer().Remove(values.Must(child))
+        }
+        if !content.IsNone() {
+            values.Must(content).SetHexpand(true)
+            self.Footer().Append(values.Must(content))
+        }
+        self.Footer().SetVisible(!content.IsNone())
+    }
+
+    fn AsToolPanel(self) ToolPanel { self.sort.asToolPanel(self) }
+
+    fn IsToolPanel(self) bool { self.sort.isToolPanel() }
+}
+
+fn NoInspectorPanel() InspectorPanel { InspectorPanel { base = sit.NoWidget() cell = cells.NullCell<inspectorPanelData>() sort = .Plain } }
+
+fn inspectorPanelFields() inspectorPanelData {
+
+    inspectorPanelData {
+        column = .None
+        panelWidth = 0
+        header = .None
+        scroller = .None
+        footer = .None
+    }
+}
+
+fn freshPanel(panelWidth i32, sort inspectorPanelSort) InspectorPanel {
+    const custom = sit.NewCustomWidget("widget")
+    const made = InspectorPanel { base = custom.AsWidget() cell = cells.NewCell(inspectorPanelFields()) sort = sort.Clone() }
+    made.SetPanelWidth(panelWidth)
+    custom.SetRequestMode(.HeightForWidth)
+    const column = sit.NewBox(sit.Orientation.Vertical, 0)
+    custom.OnMeasure(fn(orientation sit.Orientation, forSize i32) sit.CustomMeasure capture(panelWidth, column) {
+        if orientation == sit.Orientation.Horizontal return sit.CustomMeasure { Minimum = panelWidth Natural = panelWidth MinimumBaseline = -1 NaturalBaseline = -1 }
+        const tall = column.Measure(orientation, panelWidth)
+        sit.CustomMeasure { Minimum = tall.Minimum Natural = tall.Natural MinimumBaseline = -1 NaturalBaseline = -1 }
+    })
+    custom.OnAllocate(fn(width i32, height i32, baseline i32) void capture(column) { column.Allocate(width, height, baseline, sit.NewTransform()) })
+    made.base.AddCssClass("sx-inspector")
+    made.base.SetHexpand(false)
+    made.base.SetOverflow(sit.Overflow.Hidden)
+    made.SetColumn(column)
+    column.SetParent(made.base)
+    discard made.base.OnDestroy(fn() void capture(column) { column.Unparent() })
+    made.SetHeader(sit.NewBox(sit.Orientation.Horizontal, 8))
+    made.Header().AddCssClass("sx-inspector-header")
+    column.Append(made.Header())
+    made.SetScroller(sit.NewScrolledWindow())
+    made.Scroller().SetPolicy(sit.PolicyType.Never, sit.PolicyType.Automatic)
+    made.Scroller().SetPropagateNaturalWidth(false)
+    made.Scroller().SetVexpand(true)
+    column.Append(made.Scroller())
+    made.SetFooter(sit.NewBox(sit.Orientation.Horizontal, 8))
+    made.Footer().AddCssClass("sx-inspector-footer")
+    made.Footer().SetVisible(false)
+    column.Append(made.Footer())
+    made
+}
+
+fn NewInspectorPanel(panelWidth i32) InspectorPanel { freshPanel(panelWidth, .Plain) }

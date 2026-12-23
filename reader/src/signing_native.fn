@@ -1,0 +1,227 @@
+package reader
+
+import sinty.cells
+import sinty.values
+
+extern c fn bufferFree(buffer u64) void as reader_signing_buffer_free
+extern c fn bufferData(buffer u64) *const u8 as reader_signing_buffer_data
+extern c fn bufferSize(buffer u64) u64 as reader_signing_buffer_size
+extern c fn keyFile(path String, password String, &message String) u64 as reader_signing_key_file
+extern c fn keyCard(url String, pin String, &message String) u64 as reader_signing_key_card
+extern c fn keyFree(key u64) void as reader_signing_key_free
+extern c fn keySubject(key u64, &result String) void as reader_signing_key_subject
+extern c fn cmsNew(key u64, data *const u8, length u64, &message String) u64 as reader_signing_cms
+extern c fn cmsFree(cms u64) void as reader_signing_cms_free
+extern c fn cmsRequest(cms u64) u64 as reader_signing_cms_request
+extern c fn cmsStamp(cms u64, data *const u8, length u64, &message String) i32 as reader_signing_cms_stamp
+extern c fn cmsEncode(cms u64) u64 as reader_signing_cms_encode
+extern c fn verifyNative(cms *const u8, cmsLength u64, data *const u8, length u64, trust String, token i32) u64 as reader_signing_verify
+extern c fn resultFree(result u64) void as reader_signing_result_free
+extern c fn resultNumber(result u64, which i32) i64 as reader_signing_result_number
+extern c fn resultText(result u64, which i32, &text String) i32 as reader_signing_result_text
+extern c fn dataRequest(data *const u8, length u64) u64 as reader_signing_data_request
+extern c fn tokenNative(data *const u8, length u64, &message String) u64 as reader_signing_token
+extern c fn ocspRequest(cms *const u8, length u64, trust String, &url String, &known i32) u64 as reader_signing_ocsp_request
+extern c fn ocspStatus(response *const u8, length u64) i32 as reader_signing_ocsp_status
+extern c fn cardsNative() u64 as reader_signing_cards
+extern c fn envelopeNative(certificate String, content *const u8, length u64, &message String) u64 as reader_signing_envelope
+extern c fn openEnvelope(key u64, data *const u8, length u64, &message String) u64 as reader_signing_open_envelope
+
+fn signingFault(message String) values.Fault { values.NewFault("reader-signing-error", message) }
+
+fn keptBuffer(handle u64) values.Octets {
+    if handle == 0 return values.NoOctets()
+    // SAFETY: the buffer holds the counted bytes until it is freed below.
+    unsafe {
+        const found = values.OctetsOfRaw(bufferData(handle), bufferSize(handle))
+        bufferFree(handle)
+        return found
+    }
+}
+
+fn octetCount(data values.Octets) u64 { values.UlongOfI32(data.Size()) }
+
+struct SignKey {
+    handle u64
+
+    /// Returns the name of the certificate's owner.
+    fn Subject(self) String {
+        var name = ""
+        keySubject(self.handle, &name)
+        name
+    }
+
+    fn drop(&self) void { keyFree(self.handle) }
+}
+
+/// Reads the key and the certificates of a PKCS#12 file.
+fn SignKeyPkcs12(path String, password String) Result<SignKey, values.Fault> {
+    var message = ""
+    const handle = keyFile(path, password, &message)
+    if handle == 0 return .Err(signingFault(message))
+    .Ok(SignKey { handle = handle })
+}
+
+/// Opens a key on a smart card.
+fn SignKeyPkcs11(url String, pin String) Result<SignKey, values.Fault> {
+    var message = ""
+    const handle = keyCard(url, pin, &message)
+    if handle == 0 return .Err(signingFault(message))
+    .Ok(SignKey { handle = handle })
+}
+
+/// Holds a signature made with a key that lives longer.
+struct Cms {
+    handle u64
+
+    /// Returns the question for a timestamp of the signature.
+    fn TimestampRequest(self) values.Octets { keptBuffer(cmsRequest(self.handle)) }
+
+    /// Adds the answer of a timestamp server.
+    fn AddTimestampResponse(self, data values.Octets) Result<bool, values.Fault> {
+        var message = ""
+        var added = 0
+        // SAFETY: the bytes are read before the call returns.
+        unsafe { added = cmsStamp(self.handle, pointerCast<*const u8>(data.Data()), octetCount(data), &message) }
+        if added == 0 return .Err(signingFault(message))
+        .Ok(true)
+    }
+
+    /// Returns the encoded signature.
+    fn Encode(self) values.Octets { keptBuffer(cmsEncode(self.handle)) }
+
+    fn drop(&self) void { cmsFree(self.handle) }
+}
+
+/// Signs bytes with a key.
+fn CmsCreate(key SignKey, data values.Octets) Result<Cms, values.Fault> {
+    var message = ""
+    var handle u64 = 0
+    // SAFETY: the bytes are read before the call returns.
+    unsafe { handle = cmsNew(key.handle, pointerCast<*const u8>(data.Data()), octetCount(data), &message) }
+    if handle == 0 return .Err(signingFault(message))
+    .Ok(Cms { handle = handle })
+}
+
+/// Tells what the check of a signature found.
+struct VerifyResult {
+    handle u64
+
+    fn text(self, which i32) Option<String> {
+        var found = ""
+        if resultText(self.handle, which, &found) == 0 return .None
+        .Some(found)
+    }
+
+    /// Returns 0 when trusted, 1 when valid, 2 when changed and 3 when it cannot be read.
+    fn Status(self) i64 { resultNumber(self.handle, 0) }
+
+    /// Returns when the certificate starts to be valid, in seconds since 1970.
+    fn NotBefore(self) i64 { resultNumber(self.handle, 1) }
+
+    /// Returns when the certificate ends, in seconds since 1970.
+    fn NotAfter(self) i64 { resultNumber(self.handle, 2) }
+
+    /// Returns the time the signer wrote, or 0.
+    fn SigningTime(self) i64 { resultNumber(self.handle, 3) }
+
+    /// Returns the time of the timestamp, or 0.
+    fn TimestampTime(self) i64 { resultNumber(self.handle, 4) }
+
+    /// Tells whether there is a timestamp.
+    fn Timestamped(self) bool { resultNumber(self.handle, 5) != 0 }
+
+    /// Returns the name of the signer.
+    fn Signer(self) Option<String> { self.text(0) }
+
+    /// Returns the full name of the signer.
+    fn SignerDn(self) Option<String> { self.text(1) }
+
+    /// Returns the name of who issued the certificate.
+    fn Issuer(self) Option<String> { self.text(2) }
+
+    /// Returns the serial number of the certificate.
+    fn Serial(self) Option<String> { self.text(3) }
+
+    /// Says what is wrong.
+    fn Message(self) Option<String> { self.text(4) }
+
+    /// Returns the address that knows whether the certificate was revoked.
+    fn OcspUrl(self) Option<String> { self.text(5) }
+
+    fn drop(&self) void { resultFree(self.handle) }
+}
+
+/// Checks a signature or a timestamp token over bytes.
+fn SigningVerify(cms values.Octets, data values.Octets, trustDir String, timestampToken bool) VerifyResult {
+    // SAFETY: the bytes are read before the call returns.
+    unsafe {
+        return VerifyResult { handle = verifyNative(pointerCast<*const u8>(cms.Data()), octetCount(cms), pointerCast<*const u8>(data.Data()), octetCount(data), trustDir, if timestampToken { 1 } else { 0 }) }
+    }
+}
+
+/// Returns the question for a timestamp of bytes.
+fn TimestampRequestForData(data values.Octets) values.Octets {
+    // SAFETY: the bytes are read before the call returns.
+    unsafe { return keptBuffer(dataRequest(pointerCast<*const u8>(data.Data()), octetCount(data))) }
+}
+
+/// Returns the token in the answer of a timestamp server.
+fn TimestampTokenFromResponse(data values.Octets) Result<values.Octets, values.Fault> {
+    var message = ""
+    var handle u64 = 0
+    // SAFETY: the bytes are read before the call returns.
+    unsafe { handle = tokenNative(pointerCast<*const u8>(data.Data()), octetCount(data), &message) }
+    if handle == 0 return .Err(signingFault(message))
+    .Ok(keptBuffer(handle))
+}
+
+/// Returns the question about the revocation of the signer, or the missing bytes, and where to ask.
+fn OcspRequest(cms values.Octets, trustDir String, &url Option<String>) values.Octets {
+    var address = ""
+    var known = 0
+    var handle u64 = 0
+    // SAFETY: the bytes are read before the call returns.
+    unsafe { handle = ocspRequest(pointerCast<*const u8>(cms.Data()), octetCount(cms), trustDir, &address, &known) }
+    url = if known != 0 { .Some(address) } else { .None }
+    keptBuffer(handle)
+}
+
+/// Returns 0 for a good certificate, 1 for a revoked one, and -1 for an answer that cannot be read.
+fn OcspStatus(response values.Octets) i32 {
+    // SAFETY: the bytes are read before the call returns.
+    unsafe { return ocspStatus(pointerCast<*const u8>(response.Data()), octetCount(response)) }
+}
+
+/// Lists the certificates on smart cards: a label, a tab and the address of the key.
+fn Pkcs11List() cells.List<String> {
+    const found = keptBuffer(cardsNative())
+    const all = cells.Texts()
+    var start = 0
+    for at in range(0, found.Size(), 1) {
+        if found.At(at) != 0 continue
+        all.Add(found.TextAt(start, at - start))
+        start = at + 1
+    }
+    all
+}
+
+/// Encrypts bytes for the owner of a certificate file.
+fn EnvelopeEncrypt(certPath String, content values.Octets) Result<values.Octets, values.Fault> {
+    var message = ""
+    var handle u64 = 0
+    // SAFETY: the bytes are read before the call returns.
+    unsafe { handle = envelopeNative(certPath, pointerCast<*const u8>(content.Data()), octetCount(content), &message) }
+    if handle == 0 return .Err(signingFault(message))
+    .Ok(keptBuffer(handle))
+}
+
+/// Decrypts bytes with a key.
+fn EnvelopeDecrypt(key SignKey, data values.Octets) Result<values.Octets, values.Fault> {
+    var message = ""
+    var handle u64 = 0
+    // SAFETY: the bytes are read before the call returns.
+    unsafe { handle = openEnvelope(key.handle, pointerCast<*const u8>(data.Data()), octetCount(data), &message) }
+    if handle == 0 return .Err(signingFault(message))
+    .Ok(keptBuffer(handle))
+}

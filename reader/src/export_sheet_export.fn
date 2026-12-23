@@ -1,0 +1,229 @@
+package reader
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.values
+import std.format
+import std.text as strings
+
+struct sheetDataData {
+    name String
+    rows cells.List<cells.List<String>>
+}
+
+struct SheetData implements cells.Handle<SheetData> {
+    cell cells.Cell<sheetDataData>
+
+    fn Clone(self) SheetData { SheetData { cell = self.cell.Clone() } }
+
+    fn Same(self, other SheetData) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data sheetDataData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data sheetDataData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Rows(self) cells.List<cells.List<String>> { cells.Read(self.cell, fn(data sheetDataData) cells.List<cells.List<String>> { data.rows.Clone() }) }
+
+    fn SetRows(self, value cells.List<cells.List<String>>) void { self.cell.Edit(fn(&data sheetDataData) void capture(value) { data.rows = value.Clone() }) }
+}
+
+fn NoSheetData() SheetData { SheetData { cell = cells.NullCell<sheetDataData>() } }
+
+fn sheetDataFields() sheetDataData {
+
+    sheetDataData {
+        name = ""
+        rows = cells.Handles<cells.List<String>>()
+    }
+}
+
+fn freshSheetData() SheetData {
+
+    SheetData { cell = cells.NewCell(sheetDataFields()) }
+}
+
+fn NewSheetData() SheetData {
+    const made = freshSheetData()
+    made
+}
+
+struct sheetExportData {
+    made bool
+}
+
+struct SheetExport implements cells.Handle<SheetExport> {
+    cell cells.Cell<sheetExportData>
+
+    fn Clone(self) SheetExport { SheetExport { cell = self.cell.Clone() } }
+
+    fn Same(self, other SheetExport) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoSheetExport() SheetExport { SheetExport { cell = cells.NullCell<sheetExportData>() } }
+
+fn sheetExportFields() sheetExportData {
+
+    sheetExportData {
+        made = true
+    }
+}
+
+fn freshSheetExport() SheetExport {
+
+    SheetExport { cell = cells.NewCell(sheetExportFields()) }
+}
+
+fn NewSheetExport() SheetExport {
+    const made = freshSheetExport()
+    made
+}
+
+fn SheetExportTables(pages cells.List<PageLayout>) cells.List<SheetData> {
+    const sheets = cells.Handles<SheetData>()
+    for p in range(0, pages.Size(), 1) {
+        const sheet = NewSheetData()
+        sheet.SetName(i18n.Fill1(i18n.Tr("Page %d"), format.I32(p + 1)))
+        var anyTable = false
+        for b in pages.At(p).Blocks().Items() {
+            if b.Kind() != BlockKind.Table continue
+            if anyTable {
+                sheet.Rows().Add(cells.Texts())
+            }
+            anyTable = true
+            for row in b.Rows().Items() {
+                sheet.Rows().Add(row.Clone())
+            }
+        }
+        if !anyTable {
+            for line in pages.At(p).Lines().Items() {
+                const row = cells.Texts()
+                for cell in line.Cells().Items() {
+                    const s = cells.NewWriter()
+                    for w in cell.Items() {
+                        if s.Len() > 0 {
+                            s.AppendChar(32)
+                        }
+                        s.Append(w.Text())
+                    }
+                    row.Add(s.Text())
+                }
+                sheet.Rows().Add(row.Clone())
+            }
+        }
+        sheets.Add(sheet.Clone())
+    }
+    return sheets
+}
+
+fn SheetExportColumnName(index i32) String {
+    var s = ""
+    var n = index + 1
+    while n > 0 {
+        const r = (n - 1) % 26
+        s = values.ByteText(values.ByteOfI32(65 + r)) + s
+        n = (n - 1) / 26
+    }
+    return s
+}
+
+fn SheetExportNum(v f64) String {
+    if v == numeric.Floor(v) && numeric.Abs(v) < 1e15 return format.I64(values.LongOfF64(v))
+    return values.Replaced(values.General(v, 15), ",", ".")
+}
+
+fn SheetExportXlsx(sheets cells.List<SheetData>) Result<values.Octets, values.Fault> {
+    const zip = NewZipWriter()
+    const types = cells.NewWriterWith("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/>")
+    const book = cells.NewWriterWith("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets>")
+    const rels = cells.NewWriterWith("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">")
+    for i in range(0, sheets.Size(), 1) {
+        const n = i + 1
+        types.Append("<Override PartName=\"/xl/worksheets/sheet" + format.I32(n) + ".xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>")
+        book.Append("<sheet name=\"" + TextExportEsc(sheets.At(i).Name()) + "\" sheetId=\"" + format.I32(n) + "\" r:id=\"rId" + format.I32(n) + "\"/>")
+        rels.Append("<Relationship Id=\"rId" + format.I32(n) + "\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet" + format.I32(n) + ".xml\"/>")
+        const ws = cells.NewWriterWith("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>")
+        var r = 0
+        while r < sheets.At(i).Rows().Size() {
+            const row = sheets.At(i).Rows().At(r)
+            ws.Append("<row r=\"" + format.I32(r + 1) + "\">")
+            for c in range(0, row.Size(), 1) {
+                const cell = row.At(c)
+                if cell == "" continue
+                const refName = SheetExportColumnName(c) + format.I32(r + 1)
+                var v = 0.0
+                if PageLayoutParseNumber(cell, &v) {
+                    ws.Append("<c r=\"" + refName + "\"><v>" + SheetExportNum(v) + "</v></c>")
+                } else {
+                    ws.Append("<c r=\"" + refName + "\" t=\"inlineStr\"><is><t xml:space=\"preserve\">" + TextExportEsc(cell) + "</t></is></c>")
+                }
+            }
+            ws.Append("</row>")
+            r += 1
+        }
+        ws.Append("</sheetData></worksheet>")
+        const done = zip.AddText("xl/worksheets/sheet" + format.I32(n) + ".xml", ws.Text(), true) else fault { return .Err(fault) }
+        discard done
+    }
+    types.Append("</Types>")
+    book.Append("</sheets></workbook>")
+    rels.Append("<Relationship Id=\"rId" + format.I32(sheets.Size() + 1) + "\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/></Relationships>")
+    const done = zip.AddText("[Content_Types].xml", types.Text(), true) else fault { return .Err(fault) }
+    discard done
+    const done2 = zip.AddText("_rels/.rels", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>", true) else fault { return .Err(fault) }
+    discard done2
+    const done3 = zip.AddText("xl/workbook.xml", book.Text(), true) else fault { return .Err(fault) }
+    discard done3
+    const done4 = zip.AddText("xl/_rels/workbook.xml.rels", rels.Text(), true) else fault { return .Err(fault) }
+    discard done4
+    const done5 = zip.AddText("xl/styles.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font></fonts><fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill></fills><borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/></cellXfs></styleSheet>", true) else fault { return .Err(fault) }
+    discard done5
+    return .Ok(zip.Finish())
+}
+
+fn SheetExportOds(sheets cells.List<SheetData>) Result<values.Octets, values.Fault> {
+    const zip = NewZipWriter()
+    const done = zip.AddText("mimetype", "application/vnd.oasis.opendocument.spreadsheet", false) else fault { return .Err(fault) }
+    discard done
+    const body = cells.NewWriter()
+    for sheet in sheets.Items() {
+        var cols = 1
+        for row in sheet.Rows().Items() {
+            cols = numeric.MaxInt(cols, row.Size())
+        }
+        body.Append("<table:table table:name=\"" + TextExportEsc(sheet.Name()) + "\"><table:table-column table:number-columns-repeated=\"" + format.I32(cols) + "\"/>")
+        for row2 in sheet.Rows().Items() {
+            body.Append("<table:table-row>")
+            for c in range(0, cols, 1) {
+                const cell Option<String> = .Some(row2.At(c)) if c < row2.Size() else .Some("")
+                var v = 0.0
+                if cells.IsText(cell, "") {
+                    body.Append("<table:table-cell/>")
+                } else {
+                    if PageLayoutParseNumber(cells.OrEmpty(cell), &v) {
+                        body.Append("<table:table-cell office:value-type=\"float\" office:value=\"" + SheetExportNum(v) + "\"><text:p>" + TextExportEsc(cells.OrEmpty(cell)) + "</text:p></table:table-cell>")
+                    } else {
+                        body.Append("<table:table-cell office:value-type=\"string\"><text:p>" + TextExportEsc(cells.OrEmpty(cell)) + "</text:p></table:table-cell>")
+                    }
+                }
+            }
+            body.Append("</table:table-row>")
+        }
+        body.Append("</table:table>")
+    }
+    const done2 = zip.AddText("content.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" office:version=\"1.3\"><office:body><office:spreadsheet>" + body.Text() + "</office:spreadsheet></office:body></office:document-content>", true) else fault { return .Err(fault) }
+    discard done2
+    const done3 = zip.AddText("styles.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-styles xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" office:version=\"1.3\"/>", true) else fault { return .Err(fault) }
+    discard done3
+    const done4 = zip.AddText("META-INF/manifest.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"1.3\"><manifest:file-entry manifest:full-path=\"/\" manifest:version=\"1.3\" manifest:media-type=\"application/vnd.oasis.opendocument.spreadsheet\"/><manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/><manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/></manifest:manifest>", true) else fault { return .Err(fault) }
+    discard done4
+    return .Ok(zip.Finish())
+}

@@ -1,0 +1,714 @@
+package reader
+
+import sinty.cells
+import sinty.collab
+import sinty.i18n
+import sinty.jsondoc
+import sinty.numeric
+import sinty.platform
+import sinty.poppler
+import sinty.streams
+import sinty.values
+import std.format
+import std.text as strings
+
+struct knownData {
+    id String
+    data String
+}
+
+struct Known implements cells.Handle<Known> {
+    cell cells.Cell<knownData>
+
+    fn Clone(self) Known { Known { cell = self.cell.Clone() } }
+
+    fn Same(self, other Known) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn IdValue(self) String { cells.Read(self.cell, fn(data knownData) String { strings.Copy(data.id) }) }
+
+    fn SetIdValue(self, value String) void { self.cell.Edit(fn(&data knownData) void capture(value) { data.id = strings.Copy(value) }) }
+
+    fn Data(self) String { cells.Read(self.cell, fn(data knownData) String { strings.Copy(data.data) }) }
+
+    fn SetData(self, value String) void { self.cell.Edit(fn(&data knownData) void capture(value) { data.data = strings.Copy(value) }) }
+}
+
+fn NoKnown() Known { Known { cell = cells.NullCell<knownData>() } }
+
+fn knownFields() knownData {
+
+    knownData {
+        id = ""
+        data = ""
+    }
+}
+
+fn freshKnown() Known {
+
+    Known { cell = cells.NewCell(knownFields()) }
+}
+
+fn NewKnown() Known {
+    const made = freshKnown()
+    made
+}
+
+struct readTogetherData {
+    pagesOfPeople cells.Map<String, i32>
+    record collab.Record
+    basePart collab.Document
+    notes collab.Document
+    files collab.FileShare
+    document ReaderDocument
+    pages cells.Map<i32, cells.List<Known>>
+    where cells.Map<String, i32>
+    applying bool
+    changedId u64
+    reloadedId u64
+    rawId u64
+    session collab.Session
+    hosting bool
+    title String
+    fileName String
+    readOnly bool
+    peopleChangedEvent cells.Signal<bool>
+    baseChangedEvent cells.Signal<bool>
+    endedEvent cells.Signal<bool>
+}
+
+struct ReadTogether implements cells.Handle<ReadTogether> {
+    cell cells.Cell<readTogetherData>
+
+    fn Clone(self) ReadTogether { ReadTogether { cell = self.cell.Clone() } }
+
+    fn Same(self, other ReadTogether) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn PagesOfPeople(self) cells.Map<String, i32> { cells.Read(self.cell, fn(data readTogetherData) cells.Map<String, i32> { data.pagesOfPeople.Clone() }) }
+
+    fn SetPagesOfPeople(self, value cells.Map<String, i32>) void { self.cell.Edit(fn(&data readTogetherData) void capture(value) { data.pagesOfPeople = value.Clone() }) }
+
+    fn Record(self) collab.Record { cells.Read(self.cell, fn(data readTogetherData) collab.Record { data.record.Clone() }) }
+
+    fn SetRecord(self, value collab.Record) void { self.cell.Edit(fn(&data readTogetherData) void capture(value) { data.record = value.Clone() }) }
+
+    fn BasePart(self) collab.Document { cells.Read(self.cell, fn(data readTogetherData) collab.Document { data.basePart.Clone() }) }
+
+    fn SetBasePart(self, value collab.Document) void { self.cell.Edit(fn(&data readTogetherData) void capture(value) { data.basePart = value.Clone() }) }
+
+    fn Notes(self) collab.Document { cells.Read(self.cell, fn(data readTogetherData) collab.Document { data.notes.Clone() }) }
+
+    fn SetNotes(self, value collab.Document) void { self.cell.Edit(fn(&data readTogetherData) void capture(value) { data.notes = value.Clone() }) }
+
+    fn Files(self) collab.FileShare { cells.Read(self.cell, fn(data readTogetherData) collab.FileShare { data.files.Clone() }) }
+
+    fn SetFiles(self, value collab.FileShare) void { self.cell.Edit(fn(&data readTogetherData) void capture(value) { data.files = value.Clone() }) }
+
+    fn Document(self) ReaderDocument { cells.Read(self.cell, fn(data readTogetherData) ReaderDocument { data.document.Clone() }) }
+
+    fn SetDocument(self, value ReaderDocument) void { self.cell.Edit(fn(&data readTogetherData) void capture(value) { data.document = value.Clone() }) }
+
+    fn Pages(self) cells.Map<i32, cells.List<Known>> { cells.Read(self.cell, fn(data readTogetherData) cells.Map<i32, cells.List<Known>> { data.pages.Clone() }) }
+
+    fn SetPages(self, value cells.Map<i32, cells.List<Known>>) void { self.cell.Edit(fn(&data readTogetherData) void capture(value) { data.pages = value.Clone() }) }
+
+    fn Where(self) cells.Map<String, i32> { cells.Read(self.cell, fn(data readTogetherData) cells.Map<String, i32> { data.where.Clone() }) }
+
+    fn SetWhere(self, value cells.Map<String, i32>) void { self.cell.Edit(fn(&data readTogetherData) void capture(value) { data.where = value.Clone() }) }
+
+    fn Applying(self) bool { cells.Read(self.cell, fn(data readTogetherData) bool { data.applying }) }
+
+    fn SetApplying(self, value bool) void { self.cell.Edit(fn(&data readTogetherData) void capture(value) { data.applying = value }) }
+
+    fn ChangedId(self) u64 { cells.Read(self.cell, fn(data readTogetherData) u64 { data.changedId }) }
+
+    fn SetChangedId(self, value u64) void { self.cell.Edit(fn(&data readTogetherData) void capture(value) { data.changedId = value }) }
+
+    fn ReloadedId(self) u64 { cells.Read(self.cell, fn(data readTogetherData) u64 { data.reloadedId }) }
+
+    fn SetReloadedId(self, value u64) void { self.cell.Edit(fn(&data readTogetherData) void capture(value) { data.reloadedId = value }) }
+
+    fn RawId(self) u64 { cells.Read(self.cell, fn(data readTogetherData) u64 { data.rawId }) }
+
+    fn SetRawId(self, value u64) void { self.cell.Edit(fn(&data readTogetherData) void capture(value) { data.rawId = value }) }
+
+    fn Session(self) collab.Session { cells.Read(self.cell, fn(data readTogetherData) collab.Session { data.session.Clone() }) }
+
+    fn SetSession(self, value collab.Session) void { self.cell.Edit(fn(&data readTogetherData) void capture(value) { data.session = value.Clone() }) }
+
+    fn Hosting(self) bool { cells.Read(self.cell, fn(data readTogetherData) bool { data.hosting }) }
+
+    fn SetHosting(self, value bool) void { self.cell.Edit(fn(&data readTogetherData) void capture(value) { data.hosting = value }) }
+
+    fn Title(self) String { cells.Read(self.cell, fn(data readTogetherData) String { strings.Copy(data.title) }) }
+
+    fn SetTitle(self, value String) void { self.cell.Edit(fn(&data readTogetherData) void capture(value) { data.title = strings.Copy(value) }) }
+
+    fn FileName(self) String { cells.Read(self.cell, fn(data readTogetherData) String { strings.Copy(data.fileName) }) }
+
+    fn SetFileName(self, value String) void { self.cell.Edit(fn(&data readTogetherData) void capture(value) { data.fileName = strings.Copy(value) }) }
+
+    fn ReadOnly(self) bool { cells.Read(self.cell, fn(data readTogetherData) bool { data.readOnly }) }
+
+    fn SetReadOnly(self, value bool) void { self.cell.Edit(fn(&data readTogetherData) void capture(value) { data.readOnly = value }) }
+
+    fn OnPeopleChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data readTogetherData) cells.Signal<bool> { data.peopleChangedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitPeopleChanged(self) void { cells.Read(self.cell, fn(data readTogetherData) cells.Signal<bool> { data.peopleChangedEvent.Clone() }).Emit(true) }
+
+    fn ForgetPeopleChanged(self, id u64) void { cells.Read(self.cell, fn(data readTogetherData) cells.Signal<bool> { data.peopleChangedEvent.Clone() }).Disconnect(id) }
+
+    fn OnBaseChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data readTogetherData) cells.Signal<bool> { data.baseChangedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitBaseChanged(self) void { cells.Read(self.cell, fn(data readTogetherData) cells.Signal<bool> { data.baseChangedEvent.Clone() }).Emit(true) }
+
+    fn ForgetBaseChanged(self, id u64) void { cells.Read(self.cell, fn(data readTogetherData) cells.Signal<bool> { data.baseChangedEvent.Clone() }).Disconnect(id) }
+
+    fn OnEnded(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data readTogetherData) cells.Signal<bool> { data.endedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitEnded(self) void { cells.Read(self.cell, fn(data readTogetherData) cells.Signal<bool> { data.endedEvent.Clone() }).Emit(true) }
+
+    fn ForgetEnded(self, id u64) void { cells.Read(self.cell, fn(data readTogetherData) cells.Signal<bool> { data.endedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data readTogetherData) cells.Signal<bool> { data.peopleChangedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data readTogetherData) cells.Signal<bool> { data.baseChangedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data readTogetherData) cells.Signal<bool> { data.endedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn Host(self, doc ReaderDocument, name String) Result<bool, values.Fault> {
+        self.SetFileName(strings.Copy(name))
+        const got = self.WriteCopy(doc, name) else fault { return .Err(fault) }
+        const copy = got.Clone()
+        self.Files().ServeFile(copy, name)
+        self.BasePart().Set("name", .Some(strings.Copy(name)))
+        self.BasePart().Set("v", .Some("1"))
+        self.Attach(doc)
+        .Ok(true)
+    }
+
+    fn WriteCopy(self, doc ReaderDocument, name String) Result<platform.File, values.Fault> {
+        const dir = values.JoinPath([ReadTogetherCacheDir(), "hosted-" + cells.Substring(values.NewUuid(), 0, 8)])
+        discard values.MakeDirectories(dir)
+        const copy = platform.FileForPath(values.JoinPath([strings.Copy(dir), strings.Copy(name)]))
+        const got = doc.CurrentBytes() else fault { return .Err(fault) }
+        const done = values.WriteFile(cells.OrEmpty(copy.GetPath()), got) else fault { return .Err(fault) }
+        discard done
+        return .Ok(copy)
+    }
+
+    fn Join(self, sessionId String, snapshot String, role String, from String) void {
+        self.SetReadOnly(role == "view")
+        self.Record().Load(snapshot)
+        self.SetFileName(cells.Or(self.BasePart().Get("name"), ""))
+        self.Session().Join(sessionId, from)
+    }
+
+    fn FetchBase(self) Result<platform.File, values.Fault> {
+        if !collab.FileShareValidPath(self.FileName()) || strings.Contains(self.FileName(), "/") {
+            return .Err(values.NewFault("GLib.IOError.INVALID_FILENAME", i18n.Tr("The shared document has an invalid name")))
+        }
+        const dir = values.JoinPath([ReadTogetherCacheDir(), self.Session().IdValue()])
+        discard values.MakeDirectories(dir)
+        const target = platform.FileForPath(values.JoinPath([strings.Copy(dir), self.FileName()]))
+        const part = platform.FileForPath(values.JoinPath([strings.Copy(dir), "." + self.FileName() + ".part"]))
+        const done = self.Files().Fetch(self.FileName(), part, streams.NoCancellable()) else fault { return .Err(fault) }
+        discard done
+        const got = platform.MoveFile(part, target, 1) else fault { return .Err(fault) }
+        return .Ok(target)
+    }
+
+    fn Attach(self, doc ReaderDocument) void {
+        self.DetachDocument()
+        self.SetDocument(doc.Clone())
+        self.Pages().Clear()
+        self.Where().Clear()
+        var i = 0
+        while i < doc.NPages() {
+            const list = cells.Handles<Known>()
+            var k = 0
+            for annot in ReadTogetherShareable(doc, i).Items() {
+                const known = NewKnown()
+                const before = k
+                k += 1
+                known.SetIdValue("p" + format.I32(i) + "-" + format.I32(before))
+                known.SetData(ReadTogetherSerialize(doc, i, annot))
+                list.Add(known.Clone())
+                self.Where().Set(known.IdValue(), i)
+            }
+            self.Pages().Set(i, list.Clone())
+            i += 1
+        }
+        self.SetApplying(true)
+        const table = self.Notes().Values()
+        for key in table.Keys().Items() {
+            const entry = table.At(key)
+            self.ApplyRemote(key, .Some(strings.Copy(entry)), "")
+        }
+        for key2 in self.Notes().Keys().Items() {
+            if self.Notes().Get(key2).IsNone() && self.Where().Has(key2) {
+                self.ApplyRemote(key2, .None, "")
+            }
+        }
+        self.SetApplying(false)
+        const owner = self.Clone()
+        self.SetChangedId(doc.OnPageChanged(fn(value1 i32) void capture($owner) { discard owner.OnPageChanged(value1) }))
+        const owner2 = self.Clone()
+        self.SetReloadedId(doc.OnReloaded(fn() void capture($owner2) { discard owner2.OnReloaded() }))
+    }
+
+    fn DetachDocument(self) void {
+        if !self.Document().IsNull() {
+            if self.ChangedId() != 0 {
+                self.Document().DisconnectHandler(self.ChangedId())
+            }
+            if self.ReloadedId() != 0 {
+                self.Document().DisconnectHandler(self.ReloadedId())
+            }
+        }
+        self.SetChangedId(0)
+        self.SetReloadedId(0)
+        self.SetDocument(NoReaderDocument())
+    }
+
+    fn Detach(self) void {
+        self.DetachDocument()
+        if self.RawId() != 0 {
+            collab.ClientGetDefault().DisconnectHandler(self.RawId())
+        }
+        self.SetRawId(0)
+    }
+
+    fn Stop(self) void {
+        self.Session().Stop()
+        self.Detach()
+    }
+
+    fn ShowPage(self, page i32) void {
+        const p = jsondoc.NewObject()
+        p.SetIntMember("pg", i64.From(page))
+        self.Record().base.SetPresence(p)
+    }
+
+    fn PeoplePages(self) cells.Map<String, i32> {
+        return self.PagesOfPeople()
+    }
+
+    fn OnReloaded(self) void {
+        if !self.Hosting() || self.Document().IsNull() return
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.WriteCopy(self.Document(), self.FileName()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const copy = got.Clone()
+            self.Files().ServeFile(copy, self.FileName())
+            for key in self.Notes().Keys().Items() {
+                self.Notes().Remove(key)
+            }
+            const v = numeric.ParseInt(cells.Or(self.BasePart().Get("v"), "1")) + 1
+            self.BasePart().Set("v", .Some(format.I32(v)))
+            self.Attach(self.Document())
+            break
+        }
+        match failure {
+            Some(e): {
+                values.Warn("together: " + e.Message)
+            }
+            None: {}
+        }
+    }
+
+    fn PageList(self, index i32) cells.List<Known> {
+        var list = values.ValueOr<cells.List<Known>>(self.Pages().Get(index), cells.NullList<Known>())
+        if list.IsNull() {
+            list = cells.Handles<Known>()
+            self.Pages().Set(index, list.Clone())
+        }
+        return list
+    }
+
+    fn OnPageChanged(self, index i32) void {
+        if self.Applying() || self.Document().IsNull() return
+        if self.ReadOnly() return
+        const known = self.PageList(index)
+        var current = cells.Texts()
+        for annot in ReadTogetherShareable(self.Document(), index).Items() {
+            current.Add(ReadTogetherSerialize(self.Document(), index, annot))
+        }
+        const next = cells.Handles<Known>()
+        if current.Size() == known.Size() {
+            for i in range(0, current.Size(), 1) {
+                const k = known.At(i)
+                if k.Data() != current.At(i) {
+                    k.SetData(current.At(i))
+                    self.Notes().Set(k.IdValue(), .Some(current.At(i)))
+                }
+                next.Add(k.Clone())
+            }
+        } else {
+            var i = 0
+            var j = 0
+            while i < current.Size() || j < known.Size() {
+                if i < current.Size() && j < known.Size() && current.At(i) == known.At(j).Data() {
+                    next.Add(known.At(j))
+                    i += 1
+                    j += 1
+                } else {
+                    if i < current.Size() && (current.Size() > known.Size() || j >= known.Size()) {
+                        const k = NewKnown()
+                        k.SetIdValue(values.NewUuid())
+                        k.SetData(current.At(i))
+                        next.Add(k.Clone())
+                        self.Where().Set(k.IdValue(), index)
+                        self.Notes().Set(k.IdValue(), .Some(current.At(i)))
+                        i += 1
+                    } else {
+                        self.Notes().Remove(known.At(j).IdValue())
+                        discard self.Where().Unset(known.At(j).IdValue())
+                        j += 1
+                    }
+                }
+            }
+        }
+        self.Pages().Set(index, next.Clone())
+    }
+
+    fn Position(self, index i32, id String) i32 {
+        const list = self.PageList(index)
+        for i in range(0, list.Size(), 1) {
+            if list.At(i).IdValue() == id return i
+        }
+        return -1
+    }
+
+    fn ApplyRemote(self, id String, valueValue Option<String>, who String) void {
+        if self.Document().IsNull() return
+        const was = self.Applying()
+        self.SetApplying(true)
+        if self.Where().Has(id) {
+            const index = values.ValueOr<i32>(self.Where().Get(id), 0)
+            const pos = self.Position(index, id)
+            const current = ReadTogetherShareable(self.Document(), index)
+            if pos >= 0 && pos < current.Size() {
+                if !valueValue.IsNone() && cells.IsText(valueValue, self.PageList(index).At(pos).Data()) {
+                    self.SetApplying(was)
+                    return
+                }
+                AnnotationsRemove(self.Document(), index, current.At(pos))
+                discard self.PageList(index).RemoveAt(pos)
+            }
+            discard self.Where().Unset(id)
+        }
+        if !valueValue.IsNone() {
+            const o = collab.SharedDecode(cells.OrEmpty(valueValue))
+            const index = values.IntOfI64(o.GetIntMemberWithDefault("pg", -1)) if !o.IsNull() else -1
+            if index >= 0 && index < self.Document().NPages() && self.Create(index, o) {
+                const k = NewKnown()
+                k.SetIdValue(strings.Copy(id))
+                const list = ReadTogetherShareable(self.Document(), index)
+                k.SetData(cells.OrEmpty(.Some(ReadTogetherSerialize(self.Document(), index, list.At(list.Size() - 1))) if list.Size() > 0 else cells.CopyOption(valueValue)))
+                self.PageList(index).Add(k.Clone())
+                self.Where().Set(strings.Copy(id), index)
+            }
+        }
+        self.SetApplying(was)
+    }
+
+    fn Create(self, index i32, o jsondoc.Object) bool {
+        const r = ReadTogetherFloats(o.GetArrayMember("r") if o.HasMember("r") else jsondoc.NoArray())
+        if r.Size() != 4 return false
+        const rect = GeometryRect(r.At(0), r.At(1), r.At(2), r.At(3))
+        const typeValue = unported("together:358", "cast from int64 to Poppler.AnnotType")
+        var annot = poppler.NilAnnot()
+        if typeValue == poppler.AnnotType.Highlight || typeValue == poppler.AnnotType.Underline || typeValue == poppler.AnnotType.StrikeOut || typeValue == poppler.AnnotType.Squiggly {
+            const quads = cells.NewList<poppler.Quadrilateral>(fn(value poppler.Quadrilateral) poppler.Quadrilateral { value }, fn(left poppler.Quadrilateral, right poppler.Quadrilateral) bool { false })
+            const list = o.GetArrayMember("q") if o.HasMember("q") else jsondoc.NoArray()
+            if list.IsNull() return false
+            var i u32 = 0
+            while i < list.GetLength() {
+                const q = ReadTogetherFloats(list.GetArrayElement(i))
+                if q.Size() != 8 {
+                    i = values.AddU32(i, 1)
+                    continue
+                }
+                var quad = poppler.NoQuadrilateral()
+                quad.P1 = ReadTogetherPoint(q.At(0), q.At(1))
+                quad.P2 = ReadTogetherPoint(q.At(2), q.At(3))
+                quad.P3 = ReadTogetherPoint(q.At(4), q.At(5))
+                quad.P4 = ReadTogetherPoint(q.At(6), q.At(7))
+                quads.Add(quad)
+                i = values.AddU32(i, 1)
+            }
+            if quads.Size() == 0 return false
+            if typeValue == poppler.AnnotType.Underline {
+                annot = poppler.NewUnderlineAnnot(self.Document().Doc(), rect, quads)
+            } else {
+                if typeValue == poppler.AnnotType.StrikeOut {
+                    annot = poppler.NewStrikeOutAnnot(self.Document().Doc(), rect, quads)
+                } else {
+                    if typeValue == poppler.AnnotType.Squiggly {
+                        annot = poppler.NewSquigglyAnnot(self.Document().Doc(), rect, quads)
+                    } else {
+                        annot = poppler.NewHighlightAnnot(self.Document().Doc(), rect, quads)
+                    }
+                }
+            }
+        }
+        if typeValue == poppler.AnnotType.Text {
+            const note = poppler.NewTextAnnot(self.Document().Doc(), rect)
+            note.SetIcon("Note")
+            annot = note.Clone()
+        }
+        if typeValue == poppler.AnnotType.FreeText {
+            annot = poppler.NewFreeTextAnnot(self.Document().Doc(), rect)
+        }
+        if typeValue == poppler.AnnotType.Ink {
+            if !AnnotationsInkSupported() return false
+            const ink = poppler.NewInkAnnot(self.Document().Doc(), rect)
+            if o.HasMember("w") {
+                ink.SetBorderWidth(o.GetDoubleMember("w"))
+            }
+            annot = ink.Clone()
+        }
+        if typeValue != poppler.AnnotType.Highlight && typeValue != poppler.AnnotType.Underline && typeValue != poppler.AnnotType.StrikeOut && typeValue != poppler.AnnotType.Squiggly && typeValue != poppler.AnnotType.Text && typeValue != poppler.AnnotType.FreeText && typeValue != poppler.AnnotType.Ink {
+            return false
+        }
+        const hex = o.GetStringMemberWithDefault("c", "")
+        if hex != "" {
+            annot.SetColor(GeometryColor(hex))
+        }
+        annot.SetContents(o.GetStringMemberWithDefault("x", ""))
+        const annot2 = annot.Clone()
+        const markup = if annot2.IsMarkup() { annot2.Clone() } else { poppler.NilAnnot() }
+        if !markup.IsNull() {
+            if o.HasMember("o") {
+                markup.SetOpacity(o.GetDoubleMember("o"))
+            }
+            markup.SetLabel(o.GetStringMemberWithDefault("a", ""))
+        }
+        annot.SetFlags(annot.Flags() | poppler.FlagPrint())
+        self.Document().Page(index).AddAnnot(annot)
+        const annot3 = annot.Clone()
+        const ink = if annot3.Type() == poppler.AnnotType.Ink { annot3.Clone() } else { poppler.NilAnnot() }
+        if !ink.IsNull() {
+            var paths = cells.NewList<cells.List<poppler.Point>>(fn(value cells.List<poppler.Point>) cells.List<poppler.Point> { value.Clone() }, fn(left cells.List<poppler.Point>, right cells.List<poppler.Point>) bool { false })
+            const list = o.GetArrayMember("i") if o.HasMember("i") else jsondoc.NoArray()
+            var i u32 = 0
+            while !list.IsNull() && i < list.GetLength() {
+                const flat = ReadTogetherFloats(list.GetArrayElement(i))
+                const items = cells.NewList<poppler.Point>(fn(value poppler.Point) poppler.Point { value }, fn(left poppler.Point, right poppler.Point) bool { false })
+                items.Resize(flat.Size() / 2, poppler.Point { X = 0.0 Y = 0.0 })
+                const points = items.Clone()
+                var k = 0
+                while k + 1 < flat.Size() {
+                    points.Set(k / 2, ReadTogetherPoint(flat.At(k), flat.At(k + 1)))
+                    k += 2
+                }
+                if points.Size() > 0 {
+                    paths.Add(points.Clone())
+                }
+                i = values.AddU32(i, 1)
+            }
+            ink.SetInkList(paths)
+        }
+        self.Document().Changed(index)
+        return true
+    }
+}
+
+fn NoReadTogether() ReadTogether { ReadTogether { cell = cells.NullCell<readTogetherData>() } }
+
+fn readTogetherFields() readTogetherData {
+
+    readTogetherData {
+        pagesOfPeople = cells.TextMap<i32>(fn(value i32) i32 { value })
+        record = collab.NoRecord()
+        basePart = collab.NoDocument()
+        notes = collab.NoDocument()
+        files = collab.NoFileShare()
+        document = NoReaderDocument()
+        pages = cells.IntMap<cells.List<Known>>(fn(value cells.List<Known>) cells.List<Known> { value.Clone() })
+        where = cells.TextMap<i32>(fn(value i32) i32 { value })
+        applying = false
+        changedId = 0
+        reloadedId = 0
+        rawId = 0
+        session = collab.NoSession()
+        hosting = false
+        title = ""
+        fileName = ""
+        readOnly = false
+        peopleChangedEvent = cells.NewSignal<bool>()
+        baseChangedEvent = cells.NewSignal<bool>()
+        endedEvent = cells.NewSignal<bool>()
+    }
+}
+
+fn freshReadTogether() ReadTogether {
+
+    ReadTogether { cell = cells.NewCell(readTogetherFields()) }
+}
+
+fn NewReadTogether(kindTitle String, hosting bool) ReadTogether {
+    const made = freshReadTogether()
+    made.SetHosting(hosting)
+    made.SetTitle(strings.Copy(kindTitle))
+    made.SetRecord(collab.NewRecord())
+    made.SetBasePart(collab.NewDocument())
+    made.SetNotes(collab.NewDocument())
+    made.Record().Add("base", made.BasePart().base)
+    made.Record().Add("notes", made.Notes().base)
+    made.SetSession(collab.NewSession(ReadTogetherKind(), kindTitle, made.Record().base))
+    const owner = made.Clone()
+    made.SetFiles(collab.NewFileShare(collab.NewWhisper(fn(data String) void capture($owner) {
+        if owner.Session().IdValue() != "" {
+            collab.ClientGetDefault().Whisper(owner.Session().IdValue(), data)
+        }
+    })))
+    const owner2 = made.Clone()
+    made.SetRawId(collab.ClientGetDefault().OnRaw(fn(sid String, who String, data String) void capture($owner2) {
+        if strings.Equal(sid, owner2.Session().IdValue()) {
+            owner2.Files().Handle(who, data)
+        }
+    }))
+    const owner3 = made.Clone()
+    discard made.Notes().OnChanged(fn(key String, valueValue Option<String>, who String) void capture($owner3) {
+        owner3.ApplyRemote(key, valueValue, who)
+    })
+    const owner4 = made.Clone()
+    discard made.BasePart().OnChanged(fn(key String, valueValue Option<String>, who String) void capture(hosting, $owner4) {
+        if key == "v" && !hosting {
+            owner4.EmitBaseChanged()
+        }
+    })
+    const owner5 = made.Clone()
+    discard made.Record().base.OnPresence(fn(who String, stateValue jsondoc.Object) void capture($owner5) {
+        owner5.PagesOfPeople().Set(strings.Copy(who), values.IntOfI64(stateValue.GetIntMemberWithDefault("pg", -1)))
+        owner5.EmitPeopleChanged()
+    })
+    const owner6 = made.Clone()
+    discard made.Session().OnPersonJoined(fn(name String) void capture($owner6) {
+        owner6.EmitPeopleChanged()
+    })
+    const owner7 = made.Clone()
+    discard made.Session().OnPersonLeft(fn(name String) void capture($owner7) {
+        discard owner7.PagesOfPeople().Unset(name)
+        owner7.EmitPeopleChanged()
+    })
+    const owner8 = made.Clone()
+    discard made.Session().OnClosed(fn() void capture($owner8) {
+        owner8.Detach()
+        owner8.EmitEnded()
+    })
+    made
+}
+
+fn ReadTogetherKind() String { "Pdf" }
+
+fn ReadTogetherCacheDir() String {
+    return values.JoinPath([values.UserCacheDirectory(), "singularity-reader", "together"])
+}
+
+fn ReadTogetherSupported(annot poppler.Annot) bool {
+    const subject = annot.Type()
+    if subject == poppler.AnnotType.Highlight || subject == poppler.AnnotType.Underline || subject == poppler.AnnotType.StrikeOut || subject == poppler.AnnotType.Squiggly || subject == poppler.AnnotType.Text || subject == poppler.AnnotType.FreeText || subject == poppler.AnnotType.Ink {
+        return true
+    }
+    return false
+}
+
+fn ReadTogetherShareable(doc ReaderDocument, index i32) cells.List<poppler.Annot> {
+    const list = cells.NewList<poppler.Annot>(fn(value poppler.Annot) poppler.Annot { value.Clone() }, fn(left poppler.Annot, right poppler.Annot) bool { false })
+    for mapping in doc.Page(index).GetAnnotMapping().Items() {
+        if ReadTogetherSupported(mapping.Annot) {
+            list.Add(mapping.Annot.Clone())
+        }
+    }
+    return list
+}
+
+fn ReadTogetherNumbers(valuesValue cells.List<f64>) jsondoc.Array {
+    const a = jsondoc.NewArray()
+    for v in valuesValue.Items() {
+        a.AddDoubleElement(numeric.Round(v * 100.0) / 100.0)
+    }
+    return a
+}
+
+fn ReadTogetherSerialize(doc ReaderDocument, index i32, annot poppler.Annot) String {
+    const o = jsondoc.NewObject()
+    o.SetIntMember("pg", i64.From(index))
+    o.SetIntMember("t", annot.Type())
+    const r = unported("together:211", "call Poppler.Annot.get_rectangle on Poppler.Annot")
+    o.SetArrayMember("r", ReadTogetherNumbers(cells.RealsOf([r.X1, r.Y1, r.X2, r.Y2])))
+    const color = annot.Color()
+    if !color.IsNull() {
+        o.SetStringMember("c", GeometryHex(color))
+    }
+    o.SetStringMember("x", cells.Or(annot.Contents(), ""))
+    const annot2 = annot.Clone()
+    const markup = if annot2.IsMarkup() { annot2.Clone() } else { poppler.NilAnnot() }
+    if !markup.IsNull() {
+        o.SetStringMember("a", cells.Or(markup.Label(), ""))
+        o.SetDoubleMember("o", numeric.Round(markup.Opacity() * 100.0) / 100.0)
+    }
+    const annot3 = annot.Clone()
+    const textMarkup = if annot3.IsTextMarkup() { annot3.Clone() } else { poppler.NilAnnot() }
+    if !textMarkup.IsNull() {
+        const quads = jsondoc.NewArray()
+        const list = textMarkup.Quadrilaterals()
+        var i u32 = 0
+        while i < values.UintOfI32(list.Size()) {
+            const q = list.At(values.IntOfU32(i))
+            quads.AddArrayElement(ReadTogetherNumbers(cells.RealsOf([q.P1.X, q.P1.Y, q.P2.X, q.P2.Y, q.P3.X, q.P3.Y, q.P4.X, q.P4.Y])))
+            i = values.AddU32(i, 1)
+        }
+        o.SetArrayMember("q", quads)
+    }
+    const annot4 = annot.Clone()
+    const ink = if annot4.Type() == poppler.AnnotType.Ink { annot4.Clone() } else { poppler.NilAnnot() }
+    if !ink.IsNull() {
+        const paths = jsondoc.NewArray()
+        for path in unported("together:235", "call Poppler.AnnotInk.get_ink_list on Poppler.AnnotInk?").Items() {
+            var flat = cells.Reals()
+            for p in unported("together:237", "call Poppler.Path.get_points on Poppler.Path").Items() {
+                flat.Add(p.X)
+                flat.Add(p.Y)
+            }
+            paths.AddArrayElement(ReadTogetherNumbers(flat))
+        }
+        o.SetArrayMember("i", paths)
+        var width = 0.0
+        if unported("together:245", "call Poppler.Annot.get_border_width on Poppler.Annot") {
+            o.SetDoubleMember("w", width)
+        }
+    }
+    return collab.SharedEncode(o)
+}
+
+fn ReadTogetherFloats(a jsondoc.Array) cells.List<f64> {
+    var v = cells.Reals()
+    if a.IsNull() return v.Copy()
+    var i u32 = 0
+    while i < a.GetLength() {
+        v.Add(a.GetDoubleElement(i))
+        i = values.AddU32(i, 1)
+    }
+    return v.Copy()
+}
+
+fn ReadTogetherPoint(x f64, y f64) poppler.Point {
+    var p = poppler.Point { X = 0.0 Y = 0.0 }
+    p.X = x
+    p.Y = y
+    return p
+}

@@ -1,0 +1,359 @@
+package reader
+
+import sinty.cells
+import sinty.drawing
+import sinty.numeric
+import sinty.poppler
+import sinty.values
+import sit
+import std.text as strings
+
+struct pageOverlayData {
+    area poppler.Rectangle
+    color String
+    filled bool
+    label String
+}
+
+struct PageOverlay implements cells.Handle<PageOverlay> {
+    cell cells.Cell<pageOverlayData>
+
+    fn Clone(self) PageOverlay { PageOverlay { cell = self.cell.Clone() } }
+
+    fn Same(self, other PageOverlay) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Area(self) poppler.Rectangle { cells.Read(self.cell, fn(data pageOverlayData) poppler.Rectangle { data.area }) }
+
+    fn SetArea(self, value poppler.Rectangle) void { self.cell.Edit(fn(&data pageOverlayData) void capture(value) { data.area = value }) }
+
+    fn Color(self) String { cells.Read(self.cell, fn(data pageOverlayData) String { strings.Copy(data.color) }) }
+
+    fn SetColor(self, value String) void { self.cell.Edit(fn(&data pageOverlayData) void capture(value) { data.color = strings.Copy(value) }) }
+
+    fn Filled(self) bool { cells.Read(self.cell, fn(data pageOverlayData) bool { data.filled }) }
+
+    fn SetFilled(self, value bool) void { self.cell.Edit(fn(&data pageOverlayData) void capture(value) { data.filled = value }) }
+
+    fn Label(self) String { cells.Read(self.cell, fn(data pageOverlayData) String { strings.Copy(data.label) }) }
+
+    fn SetLabel(self, value String) void { self.cell.Edit(fn(&data pageOverlayData) void capture(value) { data.label = strings.Copy(value) }) }
+}
+
+fn NoPageOverlay() PageOverlay { PageOverlay { cell = cells.NullCell<pageOverlayData>() } }
+
+fn pageOverlayFields() pageOverlayData {
+
+    pageOverlayData {
+        area = poppler.NoRectangle()
+        color = ""
+        filled = false
+        label = ""
+    }
+}
+
+fn freshPageOverlay() PageOverlay {
+
+    PageOverlay { cell = cells.NewCell(pageOverlayFields()) }
+}
+
+fn NewPageOverlay(area poppler.Rectangle, color String, filled bool, label String) PageOverlay {
+    const made = freshPageOverlay()
+    made.SetArea(area)
+    made.SetColor(strings.Copy(color))
+    made.SetFilled(filled)
+    made.SetLabel(strings.Copy(label))
+    made
+}
+
+struct pageWidgetData {
+    viewValue weakDocumentView
+    texture Option<sit.Texture>
+    textureZoom f64
+    selection cells.List<poppler.Rectangle>
+    selectionScale f64
+    hits cells.List<poppler.Rectangle>
+    currentHit i32
+    strokes cells.List<cells.List<f64>>
+    strokeColor String
+    strokeWidth f64
+    strokeAlpha f64
+    outline poppler.Rectangle
+    outlineHandles bool
+    ghost poppler.Rectangle
+    poly cells.List<f64>
+    overlays cells.List<PageOverlay>
+    index i32
+}
+
+struct PageWidget implements cells.Handle<PageWidget> {
+    base sit.WidgetRef
+    cell cells.Cell<pageWidgetData>
+
+    fn Clone(self) PageWidget { PageWidget { base = self.base cell = self.cell.Clone() } }
+
+    fn Same(self, other PageWidget) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn View(self) DocumentView { cells.Read(self.cell, fn(data pageWidgetData) DocumentView { data.viewValue.Get() }) }
+
+    fn SetView(self, value DocumentView) void { self.cell.Edit(fn(&data pageWidgetData) void capture(value) { data.viewValue = value.Weak() }) }
+
+    fn Texture(self) Option<sit.Texture> { cells.Read(self.cell, fn(data pageWidgetData) Option<sit.Texture> { data.texture }) }
+
+    fn SetTexture(self, value Option<sit.Texture>) void { self.cell.Edit(fn(&data pageWidgetData) void capture(value) { data.texture = value }) }
+
+    fn TextureZoom(self) f64 { cells.Read(self.cell, fn(data pageWidgetData) f64 { data.textureZoom }) }
+
+    fn SetTextureZoom(self, value f64) void { self.cell.Edit(fn(&data pageWidgetData) void capture(value) { data.textureZoom = value }) }
+
+    fn Selection(self) cells.List<poppler.Rectangle> { cells.Read(self.cell, fn(data pageWidgetData) cells.List<poppler.Rectangle> { data.selection.Clone() }) }
+
+    fn SetSelection(self, value cells.List<poppler.Rectangle>) void { self.cell.Edit(fn(&data pageWidgetData) void capture(value) { data.selection = value.Clone() }) }
+
+    fn HasSelection(self) bool {
+        const selection = self.Selection()
+        !selection.IsNull() && selection.Size() > 0
+    }
+
+    fn SelectionScale(self) f64 { cells.Read(self.cell, fn(data pageWidgetData) f64 { data.selectionScale }) }
+
+    fn SetSelectionScale(self, value f64) void { self.cell.Edit(fn(&data pageWidgetData) void capture(value) { data.selectionScale = value }) }
+
+    fn Hits(self) cells.List<poppler.Rectangle> { cells.Read(self.cell, fn(data pageWidgetData) cells.List<poppler.Rectangle> { data.hits.Clone() }) }
+
+    fn SetHits(self, value cells.List<poppler.Rectangle>) void { self.cell.Edit(fn(&data pageWidgetData) void capture(value) { data.hits = value.Clone() }) }
+
+    fn CurrentHit(self) i32 { cells.Read(self.cell, fn(data pageWidgetData) i32 { data.currentHit }) }
+
+    fn SetCurrentHit(self, value i32) void { self.cell.Edit(fn(&data pageWidgetData) void capture(value) { data.currentHit = value }) }
+
+    fn Strokes(self) cells.List<cells.List<f64>> { cells.Read(self.cell, fn(data pageWidgetData) cells.List<cells.List<f64>> { data.strokes.Clone() }) }
+
+    fn SetStrokes(self, value cells.List<cells.List<f64>>) void { self.cell.Edit(fn(&data pageWidgetData) void capture(value) { data.strokes = value.Clone() }) }
+
+    fn StrokeColor(self) String { cells.Read(self.cell, fn(data pageWidgetData) String { strings.Copy(data.strokeColor) }) }
+
+    fn SetStrokeColor(self, value String) void { self.cell.Edit(fn(&data pageWidgetData) void capture(value) { data.strokeColor = strings.Copy(value) }) }
+
+    fn StrokeWidth(self) f64 { cells.Read(self.cell, fn(data pageWidgetData) f64 { data.strokeWidth }) }
+
+    fn SetStrokeWidth(self, value f64) void { self.cell.Edit(fn(&data pageWidgetData) void capture(value) { data.strokeWidth = value }) }
+
+    fn StrokeAlpha(self) f64 { cells.Read(self.cell, fn(data pageWidgetData) f64 { data.strokeAlpha }) }
+
+    fn SetStrokeAlpha(self, value f64) void { self.cell.Edit(fn(&data pageWidgetData) void capture(value) { data.strokeAlpha = value }) }
+
+    fn Outline(self) poppler.Rectangle { cells.Read(self.cell, fn(data pageWidgetData) poppler.Rectangle { data.outline }) }
+
+    fn SetOutline(self, value poppler.Rectangle) void { self.cell.Edit(fn(&data pageWidgetData) void capture(value) { data.outline = value }) }
+
+    fn OutlineHandles(self) bool { cells.Read(self.cell, fn(data pageWidgetData) bool { data.outlineHandles }) }
+
+    fn SetOutlineHandles(self, value bool) void { self.cell.Edit(fn(&data pageWidgetData) void capture(value) { data.outlineHandles = value }) }
+
+    fn Ghost(self) poppler.Rectangle { cells.Read(self.cell, fn(data pageWidgetData) poppler.Rectangle { data.ghost }) }
+
+    fn SetGhost(self, value poppler.Rectangle) void { self.cell.Edit(fn(&data pageWidgetData) void capture(value) { data.ghost = value }) }
+
+    fn Poly(self) cells.List<f64> { cells.Read(self.cell, fn(data pageWidgetData) cells.List<f64> { data.poly.Clone() }) }
+
+    fn SetPoly(self, value cells.List<f64>) void { self.cell.Edit(fn(&data pageWidgetData) void capture(value) { data.poly = value.Clone() }) }
+
+    fn Overlays(self) cells.List<PageOverlay> { cells.Read(self.cell, fn(data pageWidgetData) cells.List<PageOverlay> { data.overlays.Clone() }) }
+
+    fn SetOverlays(self, value cells.List<PageOverlay>) void { self.cell.Edit(fn(&data pageWidgetData) void capture(value) { data.overlays = value.Clone() }) }
+
+    fn Index(self) i32 { cells.Read(self.cell, fn(data pageWidgetData) i32 { data.index }) }
+
+    fn SetIndex(self, value i32) void { self.cell.Edit(fn(&data pageWidgetData) void capture(value) { data.index = value }) }
+
+    fn Measure(self, orientation sit.Orientation) sit.CustomMeasure {
+        const size = self.View().Document().Width(self.Index()) if orientation == sit.Orientation.Horizontal else self.View().Document().Height(self.Index())
+        const length = values.IntOfF64(numeric.Round(size * self.View().Zoom()))
+        sit.CustomMeasure { Minimum = length Natural = length MinimumBaseline = -1 NaturalBaseline = -1 }
+    }
+
+    fn Invalidate(self) void {
+        self.SetTexture(.None)
+        self.SetTextureZoom(0.0)
+        self.base.QueueDraw()
+    }
+
+    fn Snapshot(self, snapshot sit.Snapshot, width i32, height i32) void {
+        const w = f64.From(width)
+        const h = f64.From(height)
+        const owner = self.View()
+        const z = owner.Zoom()
+        const texture = self.Texture()
+        const tint = owner.PageTint()
+        match tint {
+            Some(matrix): snapshot.PushColorMatrix(matrix, owner.PageTintOffset())
+            None: {}
+        }
+        snapshot.AppendColor(tinted("white", 1.0), 0.0, 0.0, w, h)
+        match texture {
+            Some(image): snapshot.AppendScaledTexture(image, sit.CanvasFilter.Good, 0.0, 0.0, w, h)
+            None: {}
+        }
+        if tint.IsSome() { snapshot.Pop() }
+        if texture.IsNone() || self.TextureZoom() != z { owner.RequestRender(self) }
+        const hits = self.Hits()
+        for i in range(0, hits.Size(), 1) {
+            const r = hits.At(i)
+            const color = tinted("#ff7800", 0.55) if i == self.CurrentHit() else tinted("#f6d32d", 0.45)
+            snapshot.AppendColor(color, r.X1 * z, r.Y1 * z, (r.X2 - r.X1) * z, (r.Y2 - r.Y1) * z)
+        }
+        const selection = self.Selection()
+        if !selection.IsNull() {
+            const k = z / self.SelectionScale()
+            for r in selection.Items() { snapshot.AppendColor(tinted("#3584e4", 0.30), r.X1 * k, r.Y1 * k, (r.X2 - r.X1) * k, (r.Y2 - r.Y1) * k) }
+        }
+        if self.Strokes().Size() > 0 { snapshot.AppendCairo(0.0, 0.0, w, h, fn(cr sit.Canvas) void capture(self, z) { self.drawStrokes(cr, z) }) }
+        if self.Overlays().Size() > 0 { snapshot.AppendCairo(0.0, 0.0, w, h, fn(cr sit.Canvas) void capture(self, z) { self.drawOverlays(cr, z) }) }
+        if self.Poly().Size() >= 2 { snapshot.AppendCairo(0.0, 0.0, w, h, fn(cr sit.Canvas) void capture(self, z) { self.drawPoly(cr, z) }) }
+        if !self.Ghost().IsNull() { snapshot.AppendCairo(0.0, 0.0, w, h, fn(cr sit.Canvas) void capture(self, z) { self.drawGhost(cr, z) }) }
+        if !self.Outline().IsNull() { snapshot.AppendCairo(0.0, 0.0, w, h, fn(cr sit.Canvas) void capture(self, z) { self.drawOutline(cr, z) }) }
+    }
+
+    fn drawStrokes(self, cr sit.Canvas, z f64) void {
+        setColor(cr, tinted(self.StrokeColor(), self.StrokeAlpha()))
+        cr.SetLineWidth(self.StrokeWidth() * z)
+        cr.SetLineCap(sit.LineCap.Round)
+        cr.SetLineJoin(sit.LineJoin.Round)
+        for stroke in self.Strokes().Items() {
+            tracePoints(cr, stroke, z)
+            cr.Stroke()
+        }
+    }
+
+    fn drawOverlays(self, cr sit.Canvas, z f64) void {
+        for o in self.Overlays().Items() {
+            const c = o.Color()
+            const area = o.Area()
+            cr.Rectangle(area.X1 * z, area.Y1 * z, (area.X2 - area.X1) * z, (area.Y2 - area.Y1) * z)
+            if o.Filled() {
+                setColor(cr, tinted(c, 0.28))
+                cr.FillPreserve()
+            }
+            setColor(cr, tinted(c, 0.95))
+            cr.SetLineWidth(1.5)
+            cr.Stroke()
+            if o.Label() != "" {
+                cr.SelectFontFace("Sans", .Normal, .Bold)
+                cr.SetFontSize(10.0)
+                cr.MoveTo(area.X1 * z + 2.0, area.Y1 * z - 3.0)
+                cr.ShowText(o.Label())
+            }
+        }
+    }
+
+    fn drawPoly(self, cr sit.Canvas, z f64) void {
+        const poly = self.Poly()
+        setColor(cr, tinted("#3584e4", 0.95))
+        cr.SetLineWidth(1.5)
+        tracePoints(cr, poly, z)
+        cr.Stroke()
+        var i = 0
+        while i + 1 < poly.Size() {
+            cr.Arc(poly.At(i) * z, poly.At(i + 1) * z, 3.0, 0.0, 2.0 * numeric.Pi())
+            cr.Fill()
+            i += 2
+        }
+    }
+
+    fn drawGhost(self, cr sit.Canvas, z f64) void {
+        const ghost = self.Ghost()
+        setColor(cr, tinted("#3584e4", 0.15))
+        cr.Rectangle(ghost.X1 * z, ghost.Y1 * z, (ghost.X2 - ghost.X1) * z, (ghost.Y2 - ghost.Y1) * z)
+        cr.FillPreserve()
+        setColor(cr, tinted("#3584e4", 0.9))
+        cr.SetLineWidth(1.5)
+        drawing.SetDash(cr, cells.RealsOf([5.0, 3.0]), 0.0)
+        cr.Stroke()
+    }
+
+    fn drawOutline(self, cr sit.Canvas, z f64) void {
+        const outline = self.Outline()
+        setColor(cr, tinted("#3584e4", 0.95))
+        cr.SetLineWidth(1.5)
+        const x = outline.X1 * z - 3.0
+        const y = outline.Y1 * z - 3.0
+        const ow = (outline.X2 - outline.X1) * z + 6.0
+        const oh = (outline.Y2 - outline.Y1) * z + 6.0
+        cr.Rectangle(x, y, ow, oh)
+        cr.Stroke()
+        if !self.OutlineHandles() return
+        const hx = cells.RealsOf([x, x + ow, x, x + ow])
+        const hy = cells.RealsOf([y, y, y + oh, y + oh])
+        for i in range(0, 4, 1) {
+            cr.Arc(hx.At(i), hy.At(i), 5.0, 0.0, 2.0 * numeric.Pi())
+            cr.SetSourceRgba(1.0, 1.0, 1.0, 1.0)
+            cr.FillPreserve()
+            setColor(cr, tinted("#3584e4", 1.0))
+            cr.Stroke()
+        }
+    }
+}
+
+fn setColor(cr sit.Canvas, color sit.Rgba) void { cr.SetSourceRgba(color.Red, color.Green, color.Blue, color.Alpha) }
+
+fn tracePoints(cr sit.Canvas, points cells.List<f64>, z f64) void {
+    var i = 0
+    while i + 1 < points.Size() {
+        if i == 0 { cr.MoveTo(points.At(i) * z, points.At(i + 1) * z) } else { cr.LineTo(points.At(i) * z, points.At(i + 1) * z) }
+        i += 2
+    }
+}
+
+fn tinted(hex String, alpha f64) sit.Rgba {
+    const usual = sit.Rgba { Red = 0.11 Green = 0.443 Blue = 0.847 Alpha = alpha }
+    const color = sit.ParseRgba(hex) else { return usual }
+    sit.Rgba { Red = color.Red Green = color.Green Blue = color.Blue Alpha = alpha }
+}
+
+fn NoPageWidget() PageWidget { PageWidget { base = sit.NoWidget() cell = cells.NullCell<pageWidgetData>() } }
+
+fn pageWidgetFields() pageWidgetData {
+
+    pageWidgetData {
+        viewValue = NoDocumentView().Weak()
+        texture = .None
+        textureZoom = 0.0
+        selection = cells.NullList<poppler.Rectangle>()
+        selectionScale = 1.0
+        hits = cells.NewList<poppler.Rectangle>(fn(value poppler.Rectangle) poppler.Rectangle { value }, fn(left poppler.Rectangle, right poppler.Rectangle) bool { false })
+        currentHit = -1
+        strokes = cells.Handles<cells.List<f64>>()
+        strokeColor = "#1c71d8"
+        strokeWidth = 2.0
+        strokeAlpha = 1.0
+        outline = poppler.NoRectangle()
+        outlineHandles = false
+        ghost = poppler.NoRectangle()
+        poly = cells.Reals()
+        overlays = cells.Handles<PageOverlay>()
+        index = 0
+    }
+}
+
+fn NewPageWidget(viewValue DocumentView, index i32) PageWidget {
+    const custom = sit.NewCustomWidget("widget")
+    const made = PageWidget { base = custom.AsWidget() cell = cells.NewCell(pageWidgetFields()) }
+    made.SetView(viewValue.Clone())
+    made.SetIndex(index)
+    const measured = made.Clone()
+    custom.OnMeasure(fn(orientation sit.Orientation, forSize i32) sit.CustomMeasure capture($measured) { measured.Measure(orientation) })
+    const drawn = made.Clone()
+    custom.OnDraw(fn(snapshot sit.Snapshot, width i32, height i32) void capture($drawn) { drawn.Snapshot(snapshot, width, height) })
+    made.base.AddCssClass("reader-page")
+    made.base.SetOverflow(sit.Overflow.Hidden)
+    made.base.SetHalign(sit.Align.Center)
+    made
+}

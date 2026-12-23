@@ -1,0 +1,571 @@
+package reader
+
+import sinty
+import sinty.cells
+import sinty.drawing
+import sinty.fibers
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import sit
+import std.text as strings
+
+struct signatureStoreData {
+    changedEvent cells.Signal<bool>
+}
+
+struct SignatureStore implements cells.Handle<SignatureStore> {
+    cell cells.Cell<signatureStoreData>
+
+    fn Clone(self) SignatureStore { SignatureStore { cell = self.cell.Clone() } }
+
+    fn Same(self, other SignatureStore) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn OnChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data signatureStoreData) cells.Signal<bool> { data.changedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitChanged(self) void { cells.Read(self.cell, fn(data signatureStoreData) cells.Signal<bool> { data.changedEvent.Clone() }).Emit(true) }
+
+    fn ForgetChanged(self, id u64) void { cells.Read(self.cell, fn(data signatureStoreData) cells.Signal<bool> { data.changedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data signatureStoreData) cells.Signal<bool> { data.changedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn List(self) cells.List<String> {
+        const result = cells.Texts()
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = values.OpenFolder(SignatureStoreDirectory()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const dir = got.Clone()
+            var name Option<String> = .None
+            while true {
+                name = dir.ReadName()
+                if !(!name.IsNone()) break
+                if strings.EndsWith(cells.OrEmpty(name), ".png") {
+                    result.Add(values.JoinPath([SignatureStoreDirectory(), cells.OrEmpty(name)]))
+                }
+            }
+            break
+        }
+        match failure {
+            Some(raised): {
+                if raised.Matches("GLib.FileError") {
+                } else {
+                }
+            }
+            None: {}
+        }
+        result.Sort(fn(a String, b String) i32 {
+            strings.Compare(strings.Copy(b), strings.Copy(a))
+        })
+        return result
+    }
+
+    fn Save(self, surface drawing.Picture) Result<String, values.Fault> {
+        discard values.MakeDirectories(SignatureStoreDirectory())
+        const path = values.JoinPath([SignatureStoreDirectory(), "signature-" + platform.DateTimeNowUtc().Format("%Y%m%d%H%M%S") + ".png"])
+        const status = drawing.StatusOf(surface.WritePng(path))
+        if status != 0 {
+            return .Err(values.NewFault("GLib.IOError.FAILED", status.NickName()))
+        }
+        self.EmitChanged()
+        return .Ok(path)
+    }
+
+    fn Remove(self, path String) void {
+        discard values.RemoveFile(path)
+        self.EmitChanged()
+    }
+}
+
+fn NoSignatureStore() SignatureStore { SignatureStore { cell = cells.NullCell<signatureStoreData>() } }
+
+fn signatureStoreFields() signatureStoreData {
+
+    signatureStoreData {
+        changedEvent = cells.NewSignal<bool>()
+    }
+}
+
+fn freshSignatureStore() SignatureStore {
+
+    SignatureStore { cell = cells.NewCell(signatureStoreFields()) }
+}
+
+fn NewSignatureStore() SignatureStore {
+    const made = freshSignatureStore()
+    made
+}
+
+fn SignatureStoreDirectory() String {
+    return values.JoinPath([values.UserDataDirectory(), "singularity-reader", "signatures"])
+}
+
+fn SignatureStoreLoad(path String) drawing.Picture {
+    const surface = drawing.LoadPicture(path)
+    if surface.Surface().Status() != 0 return drawing.NoPicture()
+    return surface
+}
+
+fn SignatureStoreCrop(source drawing.Picture) drawing.Picture {
+    const w = source.Width()
+    const h = source.Height()
+    const stride = unported("signatures:49", "call Cairo.ImageSurface.get_stride on Cairo.ImageSurface")
+    const data = unported("signatures:50", "call Cairo.ImageSurface.get_data on Cairo.ImageSurface")
+    var x1 = w
+    var y1 = h
+    var x2 = -1
+    var y2 = -1
+    for y in range(0, h, 1) {
+        for x in range(0, w, 1) {
+            if i32.From(data.At(y * stride + x * 4 + 3)) > 8 {
+                x1 = numeric.MinInt(x1, x)
+                x2 = numeric.MaxInt(x2, x)
+                y1 = numeric.MinInt(y1, y)
+                y2 = numeric.MaxInt(y2, y)
+            }
+        }
+    }
+    if x2 < 0 return source.Clone()
+    const pad = 6
+    x1 = numeric.MaxInt(0, x1 - pad)
+    y1 = numeric.MaxInt(0, y1 - pad)
+    x2 = numeric.MinInt(w - 1, x2 + pad)
+    y2 = numeric.MinInt(h - 1, y2 + pad)
+    const result = drawing.NewPicture(x2 - x1 + 1, y2 - y1 + 1)
+    const cr = result.Canvas()
+    cr.SetSourceSurface(source.Surface(), f64.From(-x1), f64.From(-y1))
+    cr.Paint()
+    return result
+}
+
+fn SignatureStoreFromImage(path String) drawing.Picture {
+    var texture Option<sit.Texture> = .None
+    var failure Option<values.Fault> = .None
+    while true {
+        texture = .Some(unported("signatures:74", "function Sit.Texture.from_filename"))
+        break
+    }
+    match failure {
+        Some(e): {
+            return drawing.NoPicture()
+        }
+        None: {}
+    }
+    const w = values.Must(texture).GetWidth()
+    const h = values.Must(texture).GetHeight()
+    const scale = numeric.Min(1.0, 1200.0 / f64.From(numeric.MaxInt(w, h)))
+    const tw = numeric.MaxInt(1, values.IntOfF64(f64.From(w) * scale))
+    const th = numeric.MaxInt(1, values.IntOfF64(f64.From(h) * scale))
+    const full = drawing.NewPicture(w, h)
+    unported("signatures:83", "Download takes only format MemoryFormat")
+    const surface = drawing.NewPicture(tw, th)
+    const scr = surface.Canvas()
+    scr.Scale(scale, scale)
+    scr.SetSourceSurface(full.Surface(), 0.0, 0.0)
+    scr.Paint()
+    const data = unported("signatures:91", "call Cairo.ImageSurface.get_data on Cairo.ImageSurface")
+    const stride = unported("signatures:92", "call Cairo.ImageSurface.get_stride on Cairo.ImageSurface")
+    const histogram = values.IntsFilled(256, 0)
+    var opaque = 0
+    for y in range(0, th, 1) {
+        for x in range(0, tw, 1) {
+            const o = y * stride + x * 4
+            const a = i32.From(data.At(o + 3))
+            if a < 128 continue
+            const lum = values.IntOfF64(f64.From(i32.From(data.At(o + 2)) * 299 + i32.From(data.At(o + 1)) * 587 + i32.From(data.At(o)) * 114) / 1000.0 * 255.0 / f64.From(numeric.MaxInt(1, a)))
+            const held = numeric.ClampInt(lum, 0, 255)
+            histogram.Set(held, histogram.At(held) + 1)
+            opaque += 1
+        }
+    }
+    if opaque == 0 return drawing.NoPicture()
+    var sum = 0.0
+    for i in range(0, 256, 1) {
+        sum = sum + f64.From(i * histogram.At(i))
+    }
+    var sumB = 0.0
+    var best = -1.0
+    var weightB = 0
+    var threshold = 128
+    for t in range(0, 256, 1) {
+        weightB += histogram.At(t)
+        if weightB == 0 continue
+        const weightF = opaque - weightB
+        if weightF == 0 break
+        sumB = sumB + f64.From(t * histogram.At(t))
+        const meanB = sumB / f64.From(weightB)
+        const meanF = (sum - sumB) / f64.From(weightF)
+        const between = f64.From(weightB) * f64.From(weightF) * (meanB - meanF) * (meanB - meanF)
+        if between > best {
+            best = between
+            threshold = t
+        }
+    }
+    var dark = 0
+    for i in range(0, threshold + 1, 1) {
+        dark += histogram.At(i)
+    }
+    const inkIsDark = dark <= opaque - dark
+    const result = drawing.NewPicture(tw, th)
+    const outData = unported("signatures:128", "call Cairo.ImageSurface.get_data on Cairo.ImageSurface")
+    const outStride = unported("signatures:129", "call Cairo.ImageSurface.get_stride on Cairo.ImageSurface")
+    for y in range(0, th, 1) {
+        for x in range(0, tw, 1) {
+            const o = y * stride + x * 4
+            const a = i32.From(data.At(o + 3))
+            const lum = 255 if a == 0 else values.IntOfF64(f64.From(i32.From(data.At(o + 2)) * 299 + i32.From(data.At(o + 1)) * 587 + i32.From(data.At(o)) * 114) / 1000.0 * 255.0 / f64.From(a))
+            const ink = a >= 128 && (lum <= threshold if inkIsDark else lum > threshold)
+            const p = y * outStride + x * 4
+            outData.Set(p, 0)
+            outData.Set(p + 1, 0)
+            outData.Set(p + 2, 0)
+            outData.Set(p + 3, 255 if ink else 0)
+        }
+    }
+    return SignatureStoreCrop(result)
+}
+
+struct signaturePadData {
+    strokes cells.List<cells.List<f64>>
+    current cells.List<f64>
+    changedEvent cells.Signal<bool>
+}
+
+struct SignaturePad implements cells.Handle<SignaturePad> {
+    native Option<sit.DrawingArea>
+    cell cells.Cell<signaturePadData>
+
+    fn Clone(self) SignaturePad { SignaturePad { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other SignaturePad) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sit.DrawingArea { values.Must(self.native) }
+
+    fn Strokes(self) cells.List<cells.List<f64>> { cells.Read(self.cell, fn(data signaturePadData) cells.List<cells.List<f64>> { data.strokes.Clone() }) }
+
+    fn SetStrokes(self, value cells.List<cells.List<f64>>) void { self.cell.Edit(fn(&data signaturePadData) void capture(value) { data.strokes = value.Clone() }) }
+
+    fn Current(self) cells.List<f64> { cells.Read(self.cell, fn(data signaturePadData) cells.List<f64> { data.current.Clone() }) }
+
+    fn SetCurrent(self, value cells.List<f64>) void { self.cell.Edit(fn(&data signaturePadData) void capture(value) { data.current = value.Clone() }) }
+
+    fn OnChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data signaturePadData) cells.Signal<bool> { data.changedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitChanged(self) void { cells.Read(self.cell, fn(data signaturePadData) cells.Signal<bool> { data.changedEvent.Clone() }).Emit(true) }
+
+    fn ForgetChanged(self, id u64) void { cells.Read(self.cell, fn(data signaturePadData) cells.Signal<bool> { data.changedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data signaturePadData) cells.Signal<bool> { data.changedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn Empty(self) bool {
+        return self.Strokes().Size() == 0
+    }
+
+    fn Clear(self) void {
+        self.Strokes().Clear()
+        self.base().QueueDraw()
+        self.EmitChanged()
+    }
+
+    fn Undo(self) void {
+        if self.Strokes().Size() > 0 {
+            discard self.Strokes().RemoveAt(self.Strokes().Size() - 1)
+        }
+        self.base().QueueDraw()
+        self.EmitChanged()
+    }
+
+    fn Paint(self, cr sit.Canvas, r f64, g f64, b f64) void {
+        cr.SetSourceRgb(r, g, b)
+        cr.SetLineWidth(3.2)
+        cr.SetLineCap(sit.LineCap.Round)
+        cr.SetLineJoin(sit.LineJoin.Round)
+        for s in self.Strokes().Items() {
+            if s.Size() == 2 {
+                cr.Arc(s.At(0), s.At(1), 1.6, 0.0, 2.0 * numeric.Pi())
+                cr.Fill()
+                continue
+            }
+            cr.MoveTo(s.At(0), s.At(1))
+            var i = 2
+            while i + 3 < s.Size() {
+                const mx = (s.At(i) + s.At(i + 2)) / 2.0
+                const my = (s.At(i + 1) + s.At(i + 3)) / 2.0
+                cr.CurveTo(s.At(i), s.At(i + 1), s.At(i), s.At(i + 1), mx, my)
+                i += 2
+            }
+            cr.LineTo(s.At(s.Size() - 2), s.At(s.Size() - 1))
+            cr.Stroke()
+        }
+    }
+
+    fn Draw(self, area sit.DrawingArea, cr sit.Canvas, width i32, height i32) void {
+        const fg = self.base().GetColor()
+        cr.SetSourceRgba(fg.Red, fg.Green, fg.Blue, 0.25)
+        cr.SetLineWidth(1.0)
+        cr.MoveTo(24.0, f64.From(height - 44))
+        cr.LineTo(f64.From(width - 24), f64.From(height - 44))
+        cr.Stroke()
+        self.Paint(cr, fg.Red, fg.Green, fg.Blue)
+    }
+
+    fn Render(self) drawing.Picture {
+        const w = self.base().GetWidth() * 2
+        const h = self.base().GetHeight() * 2
+        const surface = drawing.NewPicture(numeric.MaxInt(1, w), numeric.MaxInt(1, h))
+        const cr = surface.Canvas()
+        cr.Scale(2.0, 2.0)
+        self.Paint(cr, 0.0, 0.0, 0.0)
+        return SignatureStoreCrop(surface)
+    }
+}
+
+fn NoSignaturePad() SignaturePad { SignaturePad { native = .None cell = cells.NullCell<signaturePadData>() } }
+
+fn signaturePadFields() signaturePadData {
+
+    signaturePadData {
+        strokes = cells.Handles<cells.List<f64>>()
+        current = cells.NullList<f64>()
+        changedEvent = cells.NewSignal<bool>()
+    }
+}
+
+fn freshSignaturePad() SignaturePad {
+    const base = sit.NewDrawingArea()
+    SignaturePad { native = .Some(base) cell = cells.NewCell(signaturePadFields()) }
+}
+
+fn NewSignaturePad() SignaturePad {
+    const made = freshSignaturePad()
+    made.base().AddCssClass("reader-signature-pad")
+    made.base().SetSizeRequest(440, 180)
+    made.base().SetHexpand(true)
+    const owner = made.Clone()
+    made.base().SetDrawFunc(fn(value1 sit.DrawingArea, value2 sit.Canvas, value3 i32, value4 i32) void capture($owner) { discard owner.Draw(value1, value2, value3, value4) })
+    const drag = sit.NewGestureDrag()
+    const owner2 = made.Clone()
+    discard drag.OnDragBegin(fn(x f64, y f64) void capture($owner2) {
+        owner2.SetCurrent(cells.Reals())
+        owner2.Current().Add(x)
+        owner2.Current().Add(y)
+        owner2.Strokes().Add(owner2.Current())
+        owner2.base().QueueDraw()
+    })
+    const owner3 = made.Clone()
+    discard drag.OnDragUpdate(fn(dx f64, dy f64) void capture(drag, $owner3) {
+        var sx = 0.0
+        var sy = 0.0
+        const found = drag.GetStartPoint()
+        match found {
+            Some(place): {
+                sx = place[0]
+                sy = place[1]
+            }
+            None: {}
+        }
+        discard (!found.IsNone())
+        owner3.Current().Add(sx + dx)
+        owner3.Current().Add(sy + dy)
+        owner3.base().QueueDraw()
+    })
+    const owner4 = made.Clone()
+    discard drag.OnDragEnd(fn(valueValue f64, valueValue2 f64) void capture($owner4) {
+        owner4.SetCurrent(cells.NullList<f64>())
+        owner4.EmitChanged()
+    })
+    made.base().AddController(drag)
+    made.base().SetCursorFromName("crosshair")
+    made
+}
+
+struct signatureDialogData {
+    pad SignaturePad
+    store SignatureStore
+    saveBtn Option<sit.Button>
+    createdEvent cells.Signal<String>
+}
+
+struct SignatureDialog implements cells.Handle<SignatureDialog> {
+    native Option<sinty.AppDialog>
+    cell cells.Cell<signatureDialogData>
+
+    fn Clone(self) SignatureDialog { SignatureDialog { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other SignatureDialog) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sinty.AppDialog { values.Must(self.native) }
+
+    fn Pad(self) SignaturePad { cells.Read(self.cell, fn(data signatureDialogData) SignaturePad { data.pad.Clone() }) }
+
+    fn SetPad(self, value SignaturePad) void { self.cell.Edit(fn(&data signatureDialogData) void capture(value) { data.pad = value.Clone() }) }
+
+    fn Store(self) SignatureStore { cells.Read(self.cell, fn(data signatureDialogData) SignatureStore { data.store.Clone() }) }
+
+    fn SetStore(self, value SignatureStore) void { self.cell.Edit(fn(&data signatureDialogData) void capture(value) { data.store = value.Clone() }) }
+
+    fn SaveBtn(self) sit.Button { cells.Read(self.cell, fn(data signatureDialogData) sit.Button { values.Must(data.saveBtn) }) }
+
+    fn SetSaveBtn(self, value sit.Button) void { self.cell.Edit(fn(&data signatureDialogData) void capture(value) { data.saveBtn = .Some(value) }) }
+
+    fn OnCreated(self, $handler fn(String) void) u64 { cells.Read(self.cell, fn(data signatureDialogData) cells.Signal<String> { data.createdEvent.Clone() }).Connect($handler) }
+
+    fn EmitCreated(self, path String) void { cells.Read(self.cell, fn(data signatureDialogData) cells.Signal<String> { data.createdEvent.Clone() }).Emit(path) }
+
+    fn ForgetCreated(self, id u64) void { cells.Read(self.cell, fn(data signatureDialogData) cells.Signal<String> { data.createdEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data signatureDialogData) cells.Signal<String> { data.createdEvent.Clone() }).Disconnect(id)
+    }
+
+    fn ImportImage(self) void {
+        const dialog = sit.NewFileDialog()
+        dialog.SetTitle(i18n.Tr("Import Signature"))
+        const filter = sit.NewFileFilter()
+        filter.SetName(i18n.Tr("Images"))
+        filter.AddMimeType("image/png")
+        filter.AddMimeType("image/jpeg")
+        filter.AddMimeType("image/svg+xml")
+        filter.AddMimeType("image/webp")
+        const filters = sinty.NewFileFilters()
+        filters.Append(filter)
+        dialog.SetFilters(filters)
+        const owner = self.Clone()
+        fibers.Start(fn() void capture(dialog, $owner) {
+            const outcome = dialog.Open(.Some(owner.Clone()), .None)
+            var failure Option<values.Fault> = .None
+            while true {
+                const file = outcome
+                const surface = SignatureStoreFromImage(cells.OrEmpty(file.GetPath()))
+                if surface.IsNull() return
+                const got = owner.Store().Save(surface) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const path = strings.Copy(got)
+                owner.base().CloseDialog()
+                owner.EmitCreated(path)
+                break
+            }
+        })
+    }
+}
+
+fn NoSignatureDialog() SignatureDialog { SignatureDialog { native = .None cell = cells.NullCell<signatureDialogData>() } }
+
+fn signatureDialogFields() signatureDialogData {
+
+    signatureDialogData {
+        pad = NoSignaturePad()
+        store = NoSignatureStore()
+        saveBtn = .None
+        createdEvent = cells.NewSignal<String>()
+    }
+}
+
+fn freshSignatureDialog() SignatureDialog {
+    const base = unported("src_signatures.vala", "base widget Singularity.Widgets.AppDialog")
+    SignatureDialog { native = .Some(base) cell = cells.NewCell(signatureDialogFields()) }
+}
+
+fn NewSignatureDialog(app sit.Application, store SignatureStore) SignatureDialog {
+    const made = freshSignatureDialog()
+    unported("signatures:241", "base constructor")
+    made.SetStore(store.Clone())
+    made.base().Window.SetTitle(i18n.Tr("New Signature"))
+    made.base().Window.SetDefaultSize(520, -1)
+    const body = sit.NewBox(sit.Orientation.Vertical, 12)
+    body.SetMarginTop(8)
+    body.SetMarginBottom(16)
+    body.SetMarginStart(20)
+    body.SetMarginEnd(20)
+    const hint = sit.NewLabel(i18n.Tr("Sign with the mouse, a touchpad or a pen, or import a picture of your signature."))
+    hint.SetWrap(true)
+    hint.SetXalign(0)
+    hint.AddCssClass("dim-label")
+    body.Append(hint)
+    const frame = sit.NewFrame("")
+    frame.AddCssClass("reader-signature-frame")
+    made.SetPad(NewSignaturePad())
+    frame.SetChild(made.Pad().base())
+    body.Append(frame)
+    const actions = sit.NewBox(sit.Orientation.Horizontal, 8)
+    const importBtn = sit.NewButtonWithLabel(i18n.Tr("Import Image"))
+    const owner = made.Clone()
+    discard importBtn.OnClicked(fn() void capture($owner) { discard owner.ImportImage() })
+    const undo = sit.NewButtonFromIconName("edit-undo-symbolic")
+    undo.SetTooltipText(i18n.Tr("Undo"))
+    const owner2 = made.Clone()
+    discard undo.OnClicked(fn() void capture($owner2) {
+        owner2.Pad().Undo()
+    })
+    const clear = sit.NewButtonWithLabel(i18n.Tr("Clear"))
+    const owner3 = made.Clone()
+    discard clear.OnClicked(fn() void capture($owner3) {
+        owner3.Pad().Clear()
+    })
+    const spacer = sit.NewBox(sit.Orientation.Horizontal, 0)
+    spacer.SetHexpand(true)
+    const cancel = sit.NewButtonWithLabel(i18n.Tr("Cancel"))
+    const owner4 = made.Clone()
+    discard cancel.OnClicked(fn() void capture($owner4) {
+        owner4.base().CloseDialog()
+    })
+    made.base().SetCancelButton(cancel)
+    made.SetSaveBtn(sit.NewButtonWithLabel(i18n.Tr("Save")))
+    made.SaveBtn().AddCssClass("suggested-action")
+    made.SaveBtn().SetSensitive(false)
+    const store2 = store.Clone()
+    const owner5 = made.Clone()
+    discard made.SaveBtn().OnClicked(fn() void capture($store2, $owner5, hint) {
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = store2.Save(owner5.Pad().Render()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const path = strings.Copy(got)
+            owner5.base().CloseDialog()
+            owner5.EmitCreated(path)
+            break
+        }
+        match failure {
+            Some(e): {
+                hint.SetLabel(i18n.Fill1(i18n.Tr("The signature could not be saved: %s"), e.Message))
+            }
+            None: {}
+        }
+    })
+    const owner6 = made.Clone()
+    discard made.Pad().OnChanged(fn() void capture($owner6) {
+        owner6.SaveBtn().SetSensitive(!owner6.Pad().Empty())
+    })
+    actions.Append(importBtn)
+    actions.Append(undo)
+    actions.Append(clear)
+    actions.Append(spacer)
+    actions.Append(cancel)
+    actions.Append(made.SaveBtn())
+    body.Append(actions)
+    made.base().Content.Append(body)
+    made
+}

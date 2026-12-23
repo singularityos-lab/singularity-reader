@@ -1,0 +1,355 @@
+package reader
+
+import sinty.cells
+import sinty.drawing
+import sinty.i18n
+import sinty.numeric
+import sinty.poppler
+import sinty.values
+import sit
+import std.text as strings
+
+enum MarkupKind {
+    Highlight
+    Underline
+    Strikeout
+    Squiggly
+}
+
+methods MarkupKind {
+    fn Value(self) i32 {
+        match self {
+            Highlight: 0
+            Underline: 1
+            Strikeout: 2
+            Squiggly: 3
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn MarkupKindOf(value i32) MarkupKind {
+    if value == 1 return MarkupKind.Underline
+    if value == 2 return MarkupKind.Strikeout
+    if value == 3 return MarkupKind.Squiggly
+    MarkupKind.Highlight
+}
+
+struct annotationsData {
+    made bool
+}
+
+struct Annotations implements cells.Handle<Annotations> {
+    cell cells.Cell<annotationsData>
+
+    fn Clone(self) Annotations { Annotations { cell = self.cell.Clone() } }
+
+    fn Same(self, other Annotations) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoAnnotations() Annotations { Annotations { cell = cells.NullCell<annotationsData>() } }
+
+fn annotationsFields() annotationsData {
+
+    annotationsData {
+        made = true
+    }
+}
+
+fn freshAnnotations() Annotations {
+
+    Annotations { cell = cells.NewCell(annotationsFields()) }
+}
+
+fn NewAnnotations() Annotations {
+    const made = freshAnnotations()
+    made
+}
+
+fn AnnotationsFinish(annot poppler.Annot, author String) void {
+    annot.SetFlags(annot.Flags() | poppler.FlagPrint())
+    const annot2 = annot.Clone()
+    const markup = if annot2.IsMarkup() { annot2.Clone() } else { poppler.NilAnnot() }
+    if !markup.IsNull() && author != "" {
+        markup.SetLabel(author)
+    }
+}
+
+fn regionHolds(region cells.List<poppler.Rectangle>, x i32, y i32) bool {
+    const across = f64.From(x)
+    const down = f64.From(y)
+    for part in region.Items() { if across >= part.X1 && across < part.X2 && down >= part.Y1 && down < part.Y2 { return true } }
+    false
+}
+
+fn AnnotationsSelectedGlyphs(document ReaderDocument, index i32, selection poppler.Rectangle, style poppler.SelectionStyle, lineStarts cells.List<i32>) cells.List<poppler.Rectangle> {
+    if !lineStarts.IsNull() {
+        lineStarts.Clear()
+    }
+    const page = document.Page(index)
+    var result = cells.NewList<poppler.Rectangle>(fn(value poppler.Rectangle) poppler.Rectangle { value }, fn(left poppler.Rectangle, right poppler.Rectangle) bool { false })
+    var layout = cells.NullList<poppler.Rectangle>()
+    var known = false
+    const boxes = page.GetTextLayout(&known)
+    layout = boxes.Clone()
+    if !known return result.Copy()
+    const scale = 4.0
+    const region = page.GetSelectedRegion(scale, style, selection)
+    const text = document.Text(index)
+    var charIndex = 0
+    var c u32 = 0
+    var byteIndex = 0
+    var newLine = true
+    while cells.NextChar(text, &byteIndex, &c) && charIndex < layout.Size() {
+        const before = charIndex
+        charIndex += 1
+        const g = layout.At(before)
+        if c == 10 || c == 13 {
+            newLine = true
+            continue
+        }
+        if g.X2 - g.X1 <= 0.01 || g.Y2 - g.Y1 <= 0.01 continue
+        const cx = (g.X1 + g.X2) / 2.0 * scale
+        const cy = (g.Y1 + g.Y2) / 2.0 * scale
+        if regionHolds(region, values.IntOfF64(cx), values.IntOfF64(cy)) {
+            if newLine && !lineStarts.IsNull() {
+                lineStarts.Add(result.Size())
+            }
+            result.Add(g)
+            newLine = false
+        }
+    }
+    return result.Copy()
+}
+
+fn AnnotationsSelectedText(document ReaderDocument, index i32, selection poppler.Rectangle, style poppler.SelectionStyle) String {
+    const found = document.Page(index).GetSelectedText(style, selection)
+    return strings.Copy(found) if !false else ""
+}
+
+fn AnnotationsMarkup(document ReaderDocument, index i32, glyphs cells.List<poppler.Rectangle>, kind MarkupKind, hex String, opacity f64, author String, lineStarts cells.List<i32>) poppler.Annot {
+    if glyphs.Size() == 0 return poppler.NilAnnot()
+    var bounds = poppler.NoRectangle()
+    const quads = GeometryQuads(glyphs, document.Height(index), &bounds, lineStarts)
+    var annot = poppler.NilAnnot()
+    match kind {
+        Underline: {
+            annot = poppler.NewUnderlineAnnot(document.Doc(), bounds, quads)
+        }
+        Strikeout: {
+            annot = poppler.NewStrikeOutAnnot(document.Doc(), bounds, quads)
+        }
+        Squiggly: {
+            annot = poppler.NewSquigglyAnnot(document.Doc(), bounds, quads)
+        }
+        _: {
+            annot = poppler.NewHighlightAnnot(document.Doc(), bounds, quads)
+        }
+    }
+    annot.SetColor(GeometryColor(hex))
+    if kind == MarkupKind.Highlight {
+        annot.SetOpacity(opacity)
+    }
+    AnnotationsFinish(annot, author)
+    document.Page(index).AddAnnot(annot)
+    document.Changed(index)
+    return annot
+}
+
+fn AnnotationsNote(document ReaderDocument, index i32, x f64, y f64, text String, hex String, author String) poppler.Annot {
+    const h = document.Height(index)
+    const viewValue = GeometryRect(x - 12.0, y - 12.0, x + 12.0, y + 12.0)
+    const pdf = GeometryToPdf(viewValue, h)
+    const annot = poppler.NewTextAnnot(document.Doc(), pdf)
+    annot.SetIcon("Note")
+    annot.SetColor(GeometryColor(hex))
+    annot.SetContents(text)
+    AnnotationsFinish(annot, author)
+    document.Page(index).AddAnnot(annot)
+    document.Changed(index)
+    return annot
+}
+
+fn AnnotationsTextBox(document ReaderDocument, index i32, viewValue poppler.Rectangle, text String, hex String, size f64, author String) poppler.Annot {
+    const h = document.Height(index)
+    const annot = poppler.NewFreeTextAnnot(document.Doc(), GeometryToPdf(viewValue, h))
+    if AnnotationsAvailable("poppler_annot_free_text_set_font_desc") {
+        annot.SetFont("Sans", size)
+        annot.SetFontColor(GeometryColor(hex))
+        annot.SetBorderWidth(0.0)
+    } else {
+        annot.SetColor(GeometryColor(hex))
+    }
+    annot.SetContents(text)
+    AnnotationsFinish(annot, author)
+    document.Page(index).AddAnnot(annot)
+    document.Changed(index)
+    return annot
+}
+
+fn AnnotationsAvailable(symbol String) bool { poppler.Available(symbol) }
+
+fn AnnotationsInkSupported() bool {
+    return AnnotationsAvailable("poppler_annot_ink_new") && AnnotationsAvailable("poppler_annot_ink_set_ink_list") && AnnotationsAvailable("poppler_path_new_from_array")
+}
+
+fn AnnotationsInk(document ReaderDocument, index i32, strokes cells.List<cells.List<f64>>, hex String, width f64, opacity f64, highlighter bool, author String) poppler.Annot {
+    if !AnnotationsInkSupported() return poppler.NilAnnot()
+    const h = document.Height(index)
+    var x1 = numeric.MaxReal()
+    var y1 = numeric.MaxReal()
+    var x2 = -numeric.MaxReal()
+    var y2 = -numeric.MaxReal()
+    var paths = cells.NewList<cells.List<poppler.Point>>(fn(value cells.List<poppler.Point>) cells.List<poppler.Point> { value.Clone() }, fn(left cells.List<poppler.Point>, right cells.List<poppler.Point>) bool { false })
+    for stroke in strokes.Items() {
+        if stroke.Size() < 2 continue
+        const items = cells.NewList<poppler.Point>(fn(value poppler.Point) poppler.Point { value }, fn(left poppler.Point, right poppler.Point) bool { false })
+        items.Resize(stroke.Size() / 2, poppler.Point { X = 0.0 Y = 0.0 })
+        var points = items.Clone()
+        var i = 0
+        while i + 1 < stroke.Size() {
+            const x = stroke.At(i)
+            const y = stroke.At(i + 1)
+            x1 = numeric.Min(x1, x)
+            x2 = numeric.Max(x2, x)
+            y1 = numeric.Min(y1, y)
+            y2 = numeric.Max(y2, y)
+            var p = poppler.Point { X = 0.0 Y = 0.0 }
+            p.X = x
+            p.Y = h - y
+            points.Set(i / 2, p)
+            i += 2
+        }
+        if points.Size() == 1 {
+            var p = points.At(0)
+            p.X = p.X + 0.5
+            points.Add(p)
+        }
+        paths.Add(points.Clone())
+    }
+    if paths.Size() == 0 return poppler.NilAnnot()
+    const viewValue = GeometryRect(x1 - width, y1 - width, x2 + width, y2 + width)
+    const annot = poppler.NewInkAnnot(document.Doc(), GeometryToPdf(viewValue, h))
+    annot.SetColor(GeometryColor(hex))
+    annot.SetBorderWidth(width)
+    annot.SetOpacity(opacity)
+    if highlighter && AnnotationsAvailable("poppler_annot_ink_set_draw_below") {
+        annot.SetDrawBelow(true)
+    }
+    AnnotationsFinish(annot, author)
+    document.Page(index).AddAnnot(annot)
+    annot.SetInkList(paths)
+    document.Changed(index)
+    return annot
+}
+
+fn AnnotationsOriented(image drawing.Picture, rotation i32) drawing.Picture {
+    const iw = image.Width()
+    const ih = image.Height()
+    if rotation == 0 return image.Clone()
+    const swap = rotation == 90 || rotation == 270
+    const result = drawing.NewPicture(ih if swap else iw, iw if swap else ih)
+    const cr = result.Canvas()
+    if rotation == 90 {
+        cr.Translate(0.0, f64.From(iw))
+        cr.Rotate(-numeric.Pi() / 2.0)
+    } else {
+        if rotation == 180 {
+            cr.Translate(f64.From(iw), f64.From(ih))
+            cr.Rotate(numeric.Pi())
+        } else {
+            if rotation == 270 {
+                cr.Translate(f64.From(ih), 0.0)
+                cr.Rotate(numeric.Pi() / 2.0)
+            }
+        }
+    }
+    cr.SetSourceSurface(image.Surface(), 0.0, 0.0)
+    cr.Paint()
+    return result
+}
+
+fn AnnotationsFitImage(image drawing.Picture, widthPt f64, heightPt f64) drawing.Picture {
+    const targetW = values.IntOfF64(numeric.Ceil(widthPt * 2.0))
+    const targetH = values.IntOfF64(numeric.Ceil(heightPt * 2.0))
+    if image.Width() <= targetW && image.Height() <= targetH return image.Clone()
+    const result = drawing.NewPicture(numeric.MaxInt(1, targetW), numeric.MaxInt(1, targetH))
+    const cr = result.Canvas()
+    cr.Scale(f64.From(targetW) / f64.From(image.Width()), f64.From(targetH) / f64.From(image.Height()))
+    cr.SetSourceSurface(image.Surface(), 0.0, 0.0)
+    drawing.SourceOf(cr).SetFilter(sit.CanvasFilter.Good)
+    cr.Paint()
+    return result
+}
+
+fn AnnotationsStamp(document ReaderDocument, index i32, viewValue poppler.Rectangle, image drawing.Picture, author String) Result<poppler.Annot, values.Fault> {
+    const h = document.Height(index)
+    const annot = poppler.NewStampAnnot(document.Doc(), GeometryToPdf(viewValue, h))
+    AnnotationsFinish(annot, author)
+    document.Page(index).AddAnnot(annot)
+    const done = AnnotationsPlaceImage(document, index, annot, image, viewValue) else fault { return .Err(fault) }
+    discard done
+    document.Changed(index)
+    return .Ok(annot)
+}
+
+fn AnnotationsPlaceImage(document ReaderDocument, index i32, annot poppler.Annot, image drawing.Picture, viewValue poppler.Rectangle) Result<bool, values.Fault> {
+    const fitted = AnnotationsFitImage(image, viewValue.X2 - viewValue.X1, viewValue.Y2 - viewValue.Y1)
+    const turned = AnnotationsOriented(fitted, document.Rotation(index))
+    const placed = annot.SetCustomImage(turned.Surface().Pixels(), turned.Width(), turned.Height(), turned.Surface().Stride()) else fault { return .Err(fault) }
+    discard placed
+    .Ok(true)
+}
+
+fn AnnotationsMoveStamp(document ReaderDocument, index i32, annot poppler.Annot, image drawing.Picture, viewValue poppler.Rectangle) Result<bool, values.Fault> {
+    annot.SetRectangle(GeometryToPdf(viewValue, document.Height(index)))
+    const done = AnnotationsPlaceImage(document, index, annot, image, viewValue) else fault { return .Err(fault) }
+    discard done
+    document.Changed(index)
+    .Ok(true)
+}
+
+fn AnnotationsRemove(document ReaderDocument, index i32, annot poppler.Annot) void {
+    document.Page(index).RemoveAnnot(annot)
+    document.Changed(index)
+}
+
+fn AnnotationsRecolor(document ReaderDocument, index i32, annot poppler.Annot, hex String) void {
+    const annot2 = annot.Clone()
+    const freeText = if annot2.Type() == poppler.AnnotType.FreeText { annot2.Clone() } else { poppler.NilAnnot() }
+    if !freeText.IsNull() {
+        if AnnotationsAvailable("poppler_annot_free_text_set_font_color") {
+            freeText.SetFontColor(GeometryColor(hex))
+        } else {
+            annot.SetColor(GeometryColor(hex))
+        }
+    } else {
+        annot.SetColor(GeometryColor(hex))
+    }
+    document.Changed(index)
+}
+
+fn AnnotationsSetText(document ReaderDocument, index i32, annot poppler.Annot, text String) void {
+    annot.SetContents(text)
+    document.Changed(index)
+}
+
+fn AnnotationsDescribe(annot poppler.Annot) String {
+    const subject = annot.Type()
+    if subject == poppler.AnnotType.Highlight return i18n.Tr("Highlight")
+    if subject == poppler.AnnotType.Underline return i18n.Tr("Underline")
+    if subject == poppler.AnnotType.StrikeOut return i18n.Tr("Strikeout")
+    if subject == poppler.AnnotType.Squiggly return i18n.Tr("Squiggly")
+    if subject == poppler.AnnotType.Text return i18n.Tr("Note")
+    if subject == poppler.AnnotType.FreeText return i18n.Tr("Text")
+    if subject == poppler.AnnotType.Ink return i18n.Tr("Drawing")
+    if subject == poppler.AnnotType.Stamp return i18n.Tr("Signature or Stamp")
+    if subject == poppler.AnnotType.Square return i18n.Tr("Rectangle")
+    if subject == poppler.AnnotType.Circle return i18n.Tr("Ellipse")
+    if subject == poppler.AnnotType.Line return i18n.Tr("Line")
+    return i18n.Tr("Annotation")
+}

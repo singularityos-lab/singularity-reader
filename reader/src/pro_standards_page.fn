@@ -1,0 +1,481 @@
+package reader
+
+import sinty
+import sinty.cells
+import sinty.i18n
+import sinty.pdfengine
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct standardsPageData {
+    reportBox Option<sit.Box>
+    standard Option<sinty.SelectionRow>
+}
+
+struct StandardsPage implements cells.Handle<StandardsPage> {
+    base ToolPage
+    cell cells.Cell<standardsPageData>
+
+    fn Clone(self) StandardsPage { StandardsPage { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other StandardsPage) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn ReportBox(self) sit.Box { cells.Read(self.cell, fn(data standardsPageData) sit.Box { values.Must(data.reportBox) }) }
+
+    fn SetReportBox(self, value sit.Box) void { self.cell.Edit(fn(&data standardsPageData) void capture(value) { data.reportBox = .Some(value) }) }
+
+    fn Standard(self) sinty.SelectionRow { cells.Read(self.cell, fn(data standardsPageData) sinty.SelectionRow { values.Must(data.standard) }) }
+
+    fn SetStandard(self, value sinty.SelectionRow) void { self.cell.Edit(fn(&data standardsPageData) void capture(value) { data.standard = .Some(value) }) }
+
+    fn Code(self) String {
+        const v = self.Standard().CurrentValue()
+        if strings.StartsWith(v, "PDF/A-1b") return "a1b"
+        if strings.StartsWith(v, "PDF/A-2b") return "a2b"
+        if strings.StartsWith(v, "PDF/A-3b") return "a3b"
+        if strings.StartsWith(v, "PDF/X-1a") return "x1a"
+        if strings.StartsWith(v, "PDF/X-3") return "x3"
+        if strings.StartsWith(v, "PDF/X-4") return "x4"
+        return "ua"
+    }
+
+    fn Build(self) void {
+        const group = self.base.AddGroup(i18n.Tr("Standard"), .Some(i18n.Tr("PDF/A is for long-term archiving, PDF/X for commercial printing, PDF/UA for accessibility. Converting embeds fonts, adds color profiles and metadata, and removes what the standard forbids.")))
+        self.SetStandard(sinty.NewSelectionRow(i18n.Tr("Check Against"), values.PlainTexts(cells.TextsOf(["PDF/A-1b", "PDF/A-2b", "PDF/A-3b", "PDF/X-1a", "PDF/X-3", "PDF/X-4", "PDF/UA-1"])), "PDF/A-2b"))
+        group.AddRow(self.Standard().AsWidget())
+        const check = self.base.FooterButton(i18n.Tr("Check"), false)
+        const owner = self.Clone()
+        discard check.OnClicked(fn() void capture($owner) { discard owner.RunCheck() })
+        const convert = self.base.FooterButton(i18n.Tr("Convert"), true)
+        const owner2 = self.Clone()
+        discard convert.OnClicked(fn() void capture($owner2) { discard owner2.RunConvert() })
+        self.SetReportBox(sit.NewBox(sit.Orientation.Vertical, 8))
+        self.base.base().Append(self.ReportBox())
+    }
+
+    fn CheckWith(self, e pdfengine.Document, c String) cells.List<pdfengine.Issue> {
+        if c == "a1b" return pdfengine.StandardsCheckPdfa(e, "1b")
+        if c == "a2b" return pdfengine.StandardsCheckPdfa(e, "2b")
+        if c == "a3b" return pdfengine.StandardsCheckPdfa(e, "3b")
+        if c == "x1a" return pdfengine.StandardsCheckPdfx(e, "PDF/X-1a")
+        if c == "x3" return pdfengine.StandardsCheckPdfx(e, "PDF/X-3")
+        if c == "x4" return pdfengine.StandardsCheckPdfx(e, "PDF/X-4")
+        return pdfengine.StandardsCheckPdfua(e)
+    }
+
+    fn RunCheck(self) void {
+        const e = self.base.Ctx().Engine()
+        if e.IsNull() return
+        self.Show(self.CheckWith(e, self.Code()), i18n.Fill1(i18n.Tr("The document meets %s."), self.Standard().CurrentValue()))
+    }
+
+    fn RunConvert(self) void {
+        const c = self.Code()
+        if c == "ua" {
+            const e = self.base.Ctx().Engine()
+            if e.IsNull() return
+            const title = values.NewTextVar(e.Lookup(e.Info(), "Title").TextValue())
+            if title.Get() == "" {
+                title.Set(self.base.Ctx().Document().Title())
+            }
+            const title2 = title.Clone()
+            discard self.base.Ctx().Run(i18n.Tr("Tags added"), NewEngineOp(fn(en pdfengine.Document) void capture($title2) {
+                discard pdfengine.TagsAutoTag(en, StandardsPageDefaultLanguage(), title2.Get())
+            }), pdfengine.NoSaveOptions())
+            const after = self.base.Ctx().Engine()
+            if !after.IsNull() {
+                self.Show(pdfengine.StandardsCheckPdfua(after), i18n.Tr("The document meets PDF/UA-1."))
+            }
+            return
+        }
+        const e = self.base.Ctx().Engine()
+        if e.IsNull() return
+        var failure Option<values.Fault> = .None
+        while true {
+            var opts = pdfengine.NoSaveOptions()
+            var remaining = cells.NullList<pdfengine.Issue>()
+            if strings.StartsWith(c, "a") {
+                remaining = pdfengine.StandardsConvertPdfa(e, cells.Substring(c, 1, -1), &opts)
+            } else {
+                remaining = pdfengine.StandardsConvertPdfx(e, "PDF/X-1a" if c == "x1a" else ("PDF/X-3" if c == "x3" else "PDF/X-4"), &opts)
+            }
+            const got = e.Save(opts) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const done = self.base.Ctx().Document().ReplaceBytes(got, .Some("")) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            self.Show(remaining, i18n.Fill1(i18n.Tr("Converted: the document now meets %s."), self.Standard().CurrentValue()))
+            break
+        }
+        match failure {
+            Some(err): {
+                self.base.Ctx().ErrorDialog(i18n.Tr("Couldn't convert the document"), err.Message)
+            }
+            None: {}
+        }
+    }
+
+    fn Show(self, issues cells.List<pdfengine.Issue>, ok String) void {
+        var child Option<sit.WidgetRef> = .None
+        while true {
+            child = self.ReportBox().GetFirstChild()
+            if !(!child.IsNone()) break
+            self.ReportBox().Remove(values.Must(child))
+        }
+        if issues.Size() == 0 {
+            const row = sinty.NewActionRow(ok, "")
+            row.SetIconName("emblem-ok-symbolic")
+            const row2 = row
+            const g = sinty.NewPreferencesGroup(i18n.Tr("Result"))
+            g.AddRow(row2.AsWidget())
+            self.ReportBox().Append(g.AsWidget())
+            return
+        }
+        const g = sinty.NewPreferencesGroup(i18n.Fill1(i18n.TrN("%d Problem", "%d Problems", issues.Size()), format.I32(issues.Size())))
+        for issue in issues.Items() {
+            var sub = issue.Rule()
+            if issue.Page() >= 0 {
+                sub += ", " + i18n.Fill1(i18n.Tr("page %d"), format.I32(issue.Page() + 1))
+            }
+            if issue.Fixable() {
+                sub += ", " + i18n.Tr("fixed by converting")
+            }
+            const row = sinty.NewActionRow(issue.Message(), sub)
+            row.SetIconName("dialog-error-symbolic" if issue.Severity() == pdfengine.Severity.Error else "dialog-warning-symbolic")
+            const row2 = row
+            const page = issue.Page()
+            if page >= 0 {
+                const owner = self.Clone()
+                discard row2.OnActivated(fn() void capture($owner, page) {
+                    owner.base.Ctx().View().GoTo(page, -1.0)
+                })
+            }
+            g.AddRow(row2.AsWidget())
+        }
+        self.ReportBox().Append(g.AsWidget())
+    }
+}
+
+fn NoStandardsPage() StandardsPage { StandardsPage { base = NoToolPage() cell = cells.NullCell<standardsPageData>() } }
+
+fn standardsPageFields() standardsPageData {
+
+    standardsPageData {
+        reportBox = .None
+        standard = .None
+    }
+}
+
+fn freshStandardsPage() StandardsPage {
+    const cell0 = cells.NewCell(standardsPageFields())
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    StandardsPage { base = ToolPage { native = .Some(base) cell = cells.NewCell(toolPageFields()) sort = .StandardsPage(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewStandardsPage() StandardsPage {
+    const made = freshStandardsPage()
+    const title = i18n.Tr("Standards and Preflight")
+    const icon = "emblem-ok-symbolic"
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(18)
+    made.base.SetTitle(strings.Copy(title))
+    made.base.SetIcon(strings.Copy(icon))
+    made.base.base().SetMarginTop(6)
+    made.base.base().SetMarginBottom(24)
+    made.base.base().SetMarginStart(14)
+    made.base.base().SetMarginEnd(14)
+    made.base.SetFooter(sit.NewBox(sit.Orientation.Horizontal, 8))
+    made.base.Footer().SetHalign(sit.Align.End)
+    made
+}
+
+fn StandardsPageDefaultLanguage() String {
+    for name in values.LanguageNames().Items() {
+        if name == "C" || name == "POSIX" continue
+        const l = values.Replaced(cells.Split(cells.Split(name, ".", 0).At(0), "@", 0).At(0), "_", "-")
+        if l != "" return l
+    }
+    return "en"
+}
+
+struct nodeOpData {
+    run fn(pdfengine.Document, pdfengine.TagNode) void
+}
+
+struct NodeOp implements cells.Handle<NodeOp> {
+    cell cells.Cell<nodeOpData>
+
+    fn Clone(self) NodeOp { NodeOp { cell = self.cell.Clone() } }
+
+    fn Same(self, other NodeOp) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, e pdfengine.Document, node pdfengine.TagNode) void { self.cell.With(fn(data nodeOpData) void capture(e, node) { runNodeOp(data.run, e, node) }) }
+}
+
+fn NoNodeOp() NodeOp { NodeOp { cell = cells.NullCell<nodeOpData>() } }
+
+fn NewNodeOp($run fn(pdfengine.Document, pdfengine.TagNode) void) NodeOp { NodeOp { cell = cells.NewCell<nodeOpData>(nodeOpData { run = run }) } }
+
+fn runNodeOp(call fn(pdfengine.Document, pdfengine.TagNode) void, e pdfengine.Document, node pdfengine.TagNode) void { call(e, node) }
+
+struct accessibilityPageData {
+    orderGroup Option<sinty.PreferencesGroup>
+    langRow Option<sinty.EntryRow>
+    titleRow Option<sinty.EntryRow>
+    nodes cells.List<pdfengine.TagNode>
+}
+
+struct AccessibilityPage implements cells.Handle<AccessibilityPage> {
+    base ToolPage
+    cell cells.Cell<accessibilityPageData>
+
+    fn Clone(self) AccessibilityPage { AccessibilityPage { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other AccessibilityPage) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn OrderGroup(self) Option<sinty.PreferencesGroup> { cells.Read(self.cell, fn(data accessibilityPageData) Option<sinty.PreferencesGroup> { data.orderGroup }) }
+
+    fn SetOrderGroup(self, value Option<sinty.PreferencesGroup>) void { self.cell.Edit(fn(&data accessibilityPageData) void capture(value) { data.orderGroup = value }) }
+
+    fn LangRow(self) sinty.EntryRow { cells.Read(self.cell, fn(data accessibilityPageData) sinty.EntryRow { values.Must(data.langRow) }) }
+
+    fn SetLangRow(self, value sinty.EntryRow) void { self.cell.Edit(fn(&data accessibilityPageData) void capture(value) { data.langRow = .Some(value) }) }
+
+    fn TitleRow(self) sinty.EntryRow { cells.Read(self.cell, fn(data accessibilityPageData) sinty.EntryRow { values.Must(data.titleRow) }) }
+
+    fn SetTitleRow(self, value sinty.EntryRow) void { self.cell.Edit(fn(&data accessibilityPageData) void capture(value) { data.titleRow = .Some(value) }) }
+
+    fn Nodes(self) cells.List<pdfengine.TagNode> { cells.Read(self.cell, fn(data accessibilityPageData) cells.List<pdfengine.TagNode> { data.nodes.Clone() }) }
+
+    fn SetNodes(self, value cells.List<pdfengine.TagNode>) void { self.cell.Edit(fn(&data accessibilityPageData) void capture(value) { data.nodes = value.Clone() }) }
+
+    fn Build(self) void {
+        const docGroup = self.base.AddGroup(i18n.Tr("Document"), .None)
+        self.SetTitleRow(sinty.NewEntryRow(i18n.Tr("Title"), ""))
+        docGroup.AddRow(self.TitleRow().AsWidget())
+        self.SetLangRow(NewHintEntryRow(i18n.Tr("Language"), i18n.Tr("For example it-IT")).base().AsWidget())
+        self.LangRow().Entry.SetText(StandardsPageDefaultLanguage())
+        docGroup.AddRow(self.LangRow().AsWidget())
+        const row = sinty.NewActionRow(i18n.Tr("Add Tags Automatically"), i18n.Tr("Finds headings, paragraphs and figures and sets the reading order"))
+        row.SetIconName("format-justify-left-symbolic")
+        const tag = row
+        const owner = self.Clone()
+        discard tag.OnActivated(fn() void capture($owner) {
+            const lang = cells.Strip(owner.LangRow().Entry.GetText())
+            const title = cells.Strip(owner.TitleRow().Entry.GetText())
+            const lang2 = strings.Copy(lang)
+            const title2 = strings.Copy(title)
+            discard owner.base.Ctx().Run(i18n.Tr("Tags added"), NewEngineOp(fn(e pdfengine.Document) void capture($lang2, $title2) {
+                discard pdfengine.TagsAutoTag(e, lang2, title2)
+            }), pdfengine.NoSaveOptions())
+        })
+        docGroup.AddRow(tag.AsWidget())
+        const row2 = sinty.NewActionRow(i18n.Tr("Check Accessibility"), "")
+        row2.SetIconName("emblem-ok-symbolic")
+        const check = row2
+        const owner2 = self.Clone()
+        discard check.OnActivated(fn() void capture($owner2) {
+            const e = owner2.base.Ctx().Engine()
+            if e.IsNull() return
+            const issues = pdfengine.StandardsCheckPdfua(e)
+            if issues.Size() == 0 {
+                owner2.base.Ctx().Toast(i18n.Tr("No accessibility problems found"))
+            } else {
+                owner2.base.Ctx().Toast(i18n.Fill1(i18n.TrN("%d accessibility problem found, see Standards and Preflight", "%d accessibility problems found, see Standards and Preflight", issues.Size()), format.I32(issues.Size())))
+            }
+        })
+        docGroup.AddRow(check.AsWidget())
+        self.SetOrderGroup(.Some(self.base.AddGroup(i18n.Tr("Reading Order"), .Some(i18n.Tr("Screen readers follow this order. Move items to fix it, change what each item is, and describe every figure.")))))
+    }
+
+    fn Enter(self) void {
+        self.Refresh()
+    }
+
+    fn DocumentChanged(self) void {
+        self.Refresh()
+    }
+
+    fn Refresh(self) void {
+        if self.OrderGroup().IsNone() return
+        values.Must(self.OrderGroup()).Clear()
+        const e = self.base.Ctx().Engine()
+        if e.IsNull() return
+        self.TitleRow().Entry.SetText(e.Lookup(e.Info(), "Title").TextValue())
+        const lang = e.Lookup(e.Catalog(), "Lang").TextValue()
+        if lang != "" {
+            self.LangRow().Entry.SetText(strings.Copy(lang))
+        }
+        self.SetNodes(cells.Handles<pdfengine.TagNode>())
+        for n in pdfengine.TagsRead(e).Items() {
+            if n.Role() != "Document" {
+                self.Nodes().Add(n.Clone())
+            }
+        }
+        if self.Nodes().Size() == 0 {
+            discard self.base.TextRow(values.Must(self.OrderGroup()), i18n.Tr("The document has no tags yet."))
+            return
+        }
+        var i = 0
+        while i < self.Nodes().Size() && i < 400 {
+            values.Must(self.OrderGroup()).AddRow(self.NodeRow(i))
+            i += 1
+        }
+    }
+
+    fn NodeRow(self, index i32) sit.WidgetRef {
+        const n = self.Nodes().At(index)
+        var text = values.Replaced(cells.Strip(n.Text()), "\n", " ")
+        if cells.CharCount(text) > 60 {
+            text = cells.Substring(text, 0, cells.CharOffset(text, 60)) + "…"
+        }
+        if text == "" {
+            text = (n.Alt() if n.Alt() != "" else i18n.Tr("Figure without description")) if n.Role() == "Figure" else n.Role()
+        }
+        const exp = sinty.NewExpanderRow(format.I32(index + 1) + ". " + text, n.Role() + ", " + i18n.Fill1(i18n.Tr("page %d"), format.I32(n.Page() + 1)), "")
+        const role = sinty.NewSelectionRow(i18n.Tr("Kind"), values.PlainTexts(cells.TextsOf(["P", "H1", "H2", "H3", "Figure", "Caption", "L", "LI", "Table", "Quote", "Note", "Artifact"])), n.Role())
+        const num = n.Reference().Num()
+        const owner = self.Clone()
+        discard role.OnSelected(fn(v String) void capture($owner, num) {
+            const v2 = strings.Copy(v)
+            owner.ApplyTo(num, NewNodeOp(fn(e pdfengine.Document, node pdfengine.TagNode) void capture($v2) {
+                pdfengine.TagsSetRole(e, node, v2)
+            }))
+        })
+        exp.AddRow(role.AsWidget())
+        if n.Role() == "Figure" {
+            const alt = sinty.NewEntryRow(i18n.Tr("Description of the Figure"), "")
+            alt.Entry.SetText(n.Alt())
+            const owner2 = self.Clone()
+            discard alt.Entry.OnActivate(fn() void capture(alt, $owner2, num) {
+                const a = alt.Entry.GetText()
+                const a2 = strings.Copy(a)
+                owner2.ApplyTo(num, NewNodeOp(fn(e pdfengine.Document, node pdfengine.TagNode) void capture($a2) {
+                    pdfengine.TagsSetAlt(e, node, a2)
+                }))
+            })
+            exp.AddRow(alt.AsWidget())
+        }
+        const row = sinty.NewActionRow(i18n.Tr("Move Up"), "")
+        row.SetIconName("go-up-symbolic")
+        const up = row
+        const owner2 = self.Clone()
+        discard up.OnActivated(fn() void capture($owner2, index) {
+            owner2.Move(index, -1)
+        })
+        exp.AddRow(up.AsWidget())
+        const row2 = sinty.NewActionRow(i18n.Tr("Move Down"), "")
+        row2.SetIconName("go-down-symbolic")
+        const down = row2
+        const owner3 = self.Clone()
+        discard down.OnActivated(fn() void capture($owner3, index) {
+            owner3.Move(index, 1)
+        })
+        exp.AddRow(down.AsWidget())
+        const row3 = sinty.NewActionRow(i18n.Tr("Show in Document"), "")
+        row3.SetIconName("find-location-symbolic")
+        const go = row3
+        const page = n.Page()
+        const owner4 = self.Clone()
+        discard go.OnActivated(fn() void capture($owner4, page) {
+            owner4.base.Ctx().View().GoTo(page, -1.0)
+        })
+        exp.AddRow(go.AsWidget())
+        return exp.AsWidget()
+    }
+
+    fn ApplyTo(self, num i32, op NodeOp) void {
+        const op2 = op.Clone()
+        discard self.base.Ctx().Run(i18n.Tr("Tag updated"), NewEngineOp(fn(e pdfengine.Document) void capture(num, $op2) {
+            for n in pdfengine.TagsRead(e).Items() {
+                if n.Reference().Num() == num {
+                    op2.Call(e, n)
+                    return
+                }
+            }
+        }), pdfengine.NoSaveOptions())
+    }
+
+    fn Move(self, index i32, delta i32) void {
+        const target = index + delta
+        if target < 0 || target >= self.Nodes().Size() return
+        const orderNums = cells.Ints()
+        for n in self.Nodes().Items() {
+            if n.Depth() <= 1 {
+                orderNums.Add(n.Reference().Num())
+            }
+        }
+        const a = orderNums.IndexOf(self.Nodes().At(index).Reference().Num())
+        const b = orderNums.IndexOf(self.Nodes().At(target).Reference().Num())
+        if a < 0 || b < 0 return
+        const tmp = orderNums.At(a)
+        orderNums.Set(a, orderNums.At(b))
+        orderNums.Set(b, tmp)
+        const orderNums2 = orderNums.Clone()
+        discard self.base.Ctx().Run(i18n.Tr("Reading order changed"), NewEngineOp(fn(e pdfengine.Document) void capture($orderNums2) {
+            const all = pdfengine.TagsRead(e)
+            const ordered = cells.Handles<pdfengine.TagNode>()
+            for num in orderNums2.Items() {
+                for n2 in all.Items() {
+                    if n2.Reference().Num() == num {
+                        ordered.Add(n2.Clone())
+                    }
+                }
+            }
+            pdfengine.TagsReorder(e, ordered)
+        }), pdfengine.NoSaveOptions())
+    }
+}
+
+fn NoAccessibilityPage() AccessibilityPage { AccessibilityPage { base = NoToolPage() cell = cells.NullCell<accessibilityPageData>() } }
+
+fn accessibilityPageFields() accessibilityPageData {
+
+    accessibilityPageData {
+        orderGroup = .None
+        langRow = .None
+        titleRow = .None
+        nodes = cells.Handles<pdfengine.TagNode>()
+    }
+}
+
+fn freshAccessibilityPage() AccessibilityPage {
+    const cell0 = cells.NewCell(accessibilityPageFields())
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    AccessibilityPage { base = ToolPage { native = .Some(base) cell = cells.NewCell(toolPageFields()) sort = .AccessibilityPage(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewAccessibilityPage() AccessibilityPage {
+    const made = freshAccessibilityPage()
+    const title = i18n.Tr("Accessibility")
+    const icon = "preferences-desktop-accessibility-symbolic"
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(18)
+    made.base.SetTitle(strings.Copy(title))
+    made.base.SetIcon(strings.Copy(icon))
+    made.base.base().SetMarginTop(6)
+    made.base.base().SetMarginBottom(24)
+    made.base.base().SetMarginStart(14)
+    made.base.base().SetMarginEnd(14)
+    made.base.SetFooter(sit.NewBox(sit.Orientation.Horizontal, 8))
+    made.base.Footer().SetHalign(sit.Align.End)
+    made
+}

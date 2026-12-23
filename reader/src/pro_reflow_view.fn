@@ -1,0 +1,442 @@
+package reader
+
+import sinty
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+import xdg
+
+struct paraData {
+    text String
+    heading bool
+}
+
+struct Para implements cells.Handle<Para> {
+    cell cells.Cell<paraData>
+
+    fn Clone(self) Para { Para { cell = self.cell.Clone() } }
+
+    fn Same(self, other Para) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Text(self) String { cells.Read(self.cell, fn(data paraData) String { strings.Copy(data.text) }) }
+
+    fn SetText(self, value String) void { self.cell.Edit(fn(&data paraData) void capture(value) { data.text = strings.Copy(value) }) }
+
+    fn Heading(self) bool { cells.Read(self.cell, fn(data paraData) bool { data.heading }) }
+
+    fn SetHeading(self, value bool) void { self.cell.Edit(fn(&data paraData) void capture(value) { data.heading = value }) }
+}
+
+fn NoPara() Para { Para { cell = cells.NullCell<paraData>() } }
+
+fn paraFields() paraData {
+
+    paraData {
+        text = ""
+        heading = false
+    }
+}
+
+fn freshPara() Para {
+
+    Para { cell = cells.NewCell(paraFields()) }
+}
+
+fn NewPara() Para {
+    const made = freshPara()
+    made
+}
+
+struct reflowViewData {
+    text Option<sit.TextView>
+    size f64
+    provider Option<sit.CssProvider>
+    closedEvent cells.Signal<bool>
+}
+
+struct ReflowView implements cells.Handle<ReflowView> {
+    native Option<sit.Box>
+    cell cells.Cell<reflowViewData>
+
+    fn Clone(self) ReflowView { ReflowView { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other ReflowView) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sit.Box { values.Must(self.native) }
+
+    fn Text(self) sit.TextView { cells.Read(self.cell, fn(data reflowViewData) sit.TextView { values.Must(data.text) }) }
+
+    fn SetText(self, value sit.TextView) void { self.cell.Edit(fn(&data reflowViewData) void capture(value) { data.text = .Some(value) }) }
+
+    fn Size(self) f64 { cells.Read(self.cell, fn(data reflowViewData) f64 { data.size }) }
+
+    fn SetSize(self, value f64) void { self.cell.Edit(fn(&data reflowViewData) void capture(value) { data.size = value }) }
+
+    fn Provider(self) sit.CssProvider { cells.Read(self.cell, fn(data reflowViewData) sit.CssProvider { values.Must(data.provider) }) }
+
+    fn SetProvider(self, value sit.CssProvider) void { self.cell.Edit(fn(&data reflowViewData) void capture(value) { data.provider = .Some(value) }) }
+
+    fn OnClosed(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data reflowViewData) cells.Signal<bool> { data.closedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitClosed(self) void { cells.Read(self.cell, fn(data reflowViewData) cells.Signal<bool> { data.closedEvent.Clone() }).Emit(true) }
+
+    fn ForgetClosed(self, id u64) void { cells.Read(self.cell, fn(data reflowViewData) cells.Signal<bool> { data.closedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data reflowViewData) cells.Signal<bool> { data.closedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn ApplySize(self, s f64) void {
+        self.SetSize(numeric.Clamp(s, 9.0, 40.0))
+        self.Provider().LoadFromString("textview.reader-reflow { font-size: " + values.General(self.Size(), 6) + "pt; }")
+    }
+
+    fn Load(self, doc ReaderDocument, fromPage i32) void {
+        const buffer = self.Text().GetBuffer()
+        buffer.SetText("", -1)
+        var end = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        const tag = buffer.CreateTag("")
+        tag.SetNumberProperty("weight", sit.FontWeight.Bold)
+        tag.SetNumberProperty("scale", 1.3)
+        const heading = tag
+        const tag2 = buffer.CreateTag("")
+        tag2.SetStringProperty("foreground", "#888888")
+        tag2.SetNumberProperty("scale", 0.8)
+        const pageTag = tag2
+        var p = 0
+        while p < doc.NPages() {
+            end = sit.TextBufferIterAtOffset(buffer, -1)
+            if p == fromPage {
+                discard sit.TextBufferCreateNamedMark(buffer, "start", end, true)
+            }
+            const offset = sit.TextIterOffset(end)
+            const inserted = i18n.Fill1(i18n.Tr("Page %d"), format.I32(p + 1)) + "\n"
+            sit.TextBufferInsertAt(buffer, end, inserted)
+            sit.TextBufferApplyTag(buffer, pageTag, sit.TextBufferIterAtOffset(buffer, offset), sit.TextBufferIterAtOffset(buffer, offset + cells.CharCount(inserted)))
+            end = sit.TextBufferIterAtOffset(buffer, offset + cells.CharCount(inserted))
+            for para in self.Paragraphs(doc, p).Items() {
+                end = sit.TextBufferIterAtOffset(buffer, -1)
+                if para.Heading() {
+                    const offset2 = sit.TextIterOffset(end)
+                    const inserted2 = para.Text() + "\n"
+                    sit.TextBufferInsertAt(buffer, end, inserted2)
+                    sit.TextBufferApplyTag(buffer, heading, sit.TextBufferIterAtOffset(buffer, offset2), sit.TextBufferIterAtOffset(buffer, offset2 + cells.CharCount(inserted2)))
+                    end = sit.TextBufferIterAtOffset(buffer, offset2 + cells.CharCount(inserted2))
+                } else {
+                    const offset2 = sit.TextIterOffset(end)
+                    const inserted2 = para.Text() + "\n"
+                    sit.TextBufferInsertAt(buffer, end, inserted2)
+                    end = sit.TextBufferIterAtOffset(buffer, offset2 + cells.CharCount(inserted2))
+                }
+            }
+            p += 1
+        }
+        const mark = buffer.GetMark("start")
+        if !mark.IsNone() {
+            const owner = self.Clone()
+            discard sit.AddIdle(200, fn() bool capture($owner, mark) {
+                owner.Text().ScrollToMark(values.Must(mark), 0.0, true, 0.0, 0.0)
+                return false
+            })
+        }
+    }
+
+    fn Paragraphs(self, doc ReaderDocument, index i32) cells.List<Para> {
+        const result = cells.Handles<Para>()
+        const raw = doc.FlowingText(index)
+        const cur = cells.NewWriter()
+        for line in cells.Split(raw, "\n", 0).Items() {
+            const l = cells.Strip(line)
+            if l == "" {
+                if cur.Len() > 0 {
+                    result.Add(self.Make(cur.Text()))
+                    cur.Truncate(0)
+                }
+                continue
+            }
+            if strings.Contains(l, "\t") {
+                if cur.Len() > 0 {
+                    result.Add(self.Make(cur.Text()))
+                    cur.Truncate(0)
+                }
+                result.Add(self.Make(l))
+                continue
+            }
+            if cur.Len() > 0 {
+                if strings.EndsWith(cur.Text(), "-") {
+                    cur.Truncate(cur.Len() - 1)
+                } else {
+                    cur.AppendChar(32)
+                }
+            }
+            cur.Append(l)
+            if strings.EndsWith(l, ".") || strings.EndsWith(l, ":") || cells.CharCount(l) < 45 {
+                result.Add(self.Make(cur.Text()))
+                cur.Truncate(0)
+            }
+        }
+        if cur.Len() > 0 {
+            result.Add(self.Make(cur.Text()))
+        }
+        return result
+    }
+
+    fn Make(self, text String) Para {
+        const p = NewPara()
+        p.SetText(strings.Copy(text))
+        p.SetHeading(cells.CharCount(text) < 60 && !strings.EndsWith(text, ".") && values.IsUpper(cells.CharAt(text, 0)) && !strings.Contains(text, ",") && !strings.Contains(text, "\t"))
+        return p
+    }
+}
+
+fn NoReflowView() ReflowView { ReflowView { native = .None cell = cells.NullCell<reflowViewData>() } }
+
+fn reflowViewFields() reflowViewData {
+
+    reflowViewData {
+        text = .None
+        size = 13.0
+        provider = .Some(sit.NewCssProvider())
+        closedEvent = cells.NewSignal<bool>()
+    }
+}
+
+fn freshReflowView() ReflowView {
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    ReflowView { native = .Some(base) cell = cells.NewCell(reflowViewFields()) }
+}
+
+fn NewReflowView() ReflowView {
+    const made = freshReflowView()
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(0)
+    made.SetText(sit.NewTextView())
+    made.Text().SetEditable(false)
+    made.Text().SetCursorVisible(false)
+    made.Text().SetWrapMode(sit.WrapMode.WordChar)
+    made.Text().SetPixelsBelowLines(6)
+    made.Text().SetTopMargin(32)
+    made.Text().SetBottomMargin(64)
+    made.Text().SetLeftMargin(24)
+    made.Text().SetRightMargin(24)
+    sit.TextViewSetTabStep(made.Text(), 140)
+    made.Text().AddCssClass("reader-reflow")
+    made.Text().AddStyleProvider(made.Provider(), 810)
+    const clamp = sinty.NewClamp(made.Text().AsWidget(), 760)
+    const scroll = sit.NewScrolledWindow()
+    scroll.SetVexpand(true)
+    const policy = scroll.GetPolicy()
+    scroll.SetPolicy(sit.PolicyType.Never, policy.VscrollbarPolicy)
+    scroll.SetChild(clamp)
+    const bar = sit.NewBox(sit.Orientation.Horizontal, 6)
+    bar.SetHalign(sit.Align.Center)
+    bar.SetMarginTop(6)
+    bar.SetMarginBottom(6)
+    sinty.ApplyTitlebarInset(bar)
+    const smaller = sit.NewButtonFromIconName("zoom-out-symbolic")
+    smaller.SetTooltipText(i18n.Tr("Smaller Text"))
+    const owner = made.Clone()
+    discard smaller.OnClicked(fn() void capture($owner) {
+        owner.ApplySize(owner.Size() - 1.0)
+    })
+    const larger = sit.NewButtonFromIconName("zoom-in-symbolic")
+    larger.SetTooltipText(i18n.Tr("Larger Text"))
+    const owner2 = made.Clone()
+    discard larger.OnClicked(fn() void capture($owner2) {
+        owner2.ApplySize(owner2.Size() + 1.0)
+    })
+    const back = sit.NewButtonWithLabel(i18n.Tr("Back to Pages"))
+    const owner3 = made.Clone()
+    discard back.OnClicked(fn() void capture($owner3) {
+        owner3.EmitClosed()
+    })
+    bar.Append(smaller)
+    bar.Append(larger)
+    bar.Append(back)
+    made.base().Append(bar)
+    made.base().Append(scroll)
+    made.ApplySize(made.Size())
+    made
+}
+
+struct recoveryData {
+    source u32
+    dir String
+}
+
+struct Recovery implements cells.Handle<Recovery> {
+    cell cells.Cell<recoveryData>
+
+    fn Clone(self) Recovery { Recovery { cell = self.cell.Clone() } }
+
+    fn Same(self, other Recovery) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Source(self) u32 { cells.Read(self.cell, fn(data recoveryData) u32 { data.source }) }
+
+    fn SetSource(self, value u32) void { self.cell.Edit(fn(&data recoveryData) void capture(value) { data.source = value }) }
+
+    fn Dir(self) String { cells.Read(self.cell, fn(data recoveryData) String { strings.Copy(data.dir) }) }
+
+    fn SetDir(self, value String) void { self.cell.Edit(fn(&data recoveryData) void capture(value) { data.dir = strings.Copy(value) }) }
+
+    fn PathFor(self, file platform.File) String {
+        return values.JoinPath([self.Dir(), platform.ComputeForText(platform.ChecksumType.Sha256, file.GetUri()) + ".pdf"])
+    }
+
+    fn Schedule(self, doc ReaderDocument) void {
+        if self.Source() != 0 {
+            discard sit.RemoveSource(self.Source())
+        }
+        const owner = self.Clone()
+        const doc2 = doc.Clone()
+        self.SetSource(sit.AddTimeoutSeconds(0, 4, fn() bool capture($owner, $doc2) {
+            owner.SetSource(0)
+            if !doc2.Modified() return false
+            var failure Option<values.Fault> = .None
+            while true {
+                discard values.MakeDirectories(owner.Dir())
+                const got = doc2.CurrentBytes() else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const bytes = got.Clone()
+                const path = owner.PathFor(doc2.File())
+                const done = values.WriteFile(path + ".part", bytes) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                discard done
+                discard values.RenameFile(path + ".part", path)
+                const kf = platform.NewKeyFile()
+                kf.SetString("Recovery", "Uri", doc2.File().GetUri())
+                kf.SetInt64("Recovery", "Time", platform.DateTimeNowUtc().ToUnix())
+                const got2 = kf.SaveToFile(path + ".ini") else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                break
+            }
+            match failure {
+                Some(e): {
+                    values.Warn("Recovery copy failed: " + e.Message)
+                }
+                None: {}
+            }
+            return false
+        }))
+    }
+
+    fn Discard(self, file platform.File) void {
+        if self.Source() != 0 {
+            discard sit.RemoveSource(self.Source())
+            self.SetSource(0)
+        }
+        const path = self.PathFor(file)
+        discard values.RemoveFile(path)
+        discard values.RemoveFile(path + ".ini")
+    }
+
+    fn Offer(self, window ReaderWindow, doc ReaderDocument) void {
+        const path = self.PathFor(doc.File())
+        if !values.FileExists(path) return
+        var saved i64 = 0
+        var failure Option<values.Fault> = .None
+        while true {
+            const kf = platform.NewKeyFile()
+            const got = kf.LoadFromFile(path + ".ini", 0) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const got2 = kf.GetInt64("Recovery", "Time") else fault {
+                failure = .Some(fault)
+                break
+            }
+            saved = got2
+            const got3 = platform.QueryInfo(doc.File(), true) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const info = got3.Clone()
+            if info.GetModificationDateTime().ToUnix() > saved {
+                self.Discard(doc.File())
+                return
+            }
+            break
+        }
+        const app = values.Must(window.base().Window.GetApplication())
+        const dlg = sinty.NewConfirmDialog(app, i18n.Tr("Recover Unsaved Changes?"), "document-open-recent", i18n.Fill1(i18n.Tr("Reader closed before your last changes to \"%s\" were saved. Restore them?"), doc.Title()), i18n.Tr("Restore"), sinty.ConfirmActionStyle.Suggested)
+        dlg.Dialog.Window.SetTransientFor(window.Clone())
+        dlg.SetSecondary(i18n.Tr("Discard"), sinty.ConfirmActionStyle.Destructive)
+        const path2 = strings.Copy(path)
+        const doc2 = doc.Clone()
+        const owner = self.Clone()
+        discard dlg.OnResponse(fn(r sinty.ConfirmResponse) void capture($path2, $doc2, $owner) {
+            if r.Same(sinty.ConfirmResponse.Primary) {
+                var failure2 Option<values.Fault> = .None
+                while true {
+                    var data = values.NoOctets()
+                    const got = values.ReadFile(path2) else fault {
+                        failure2 = .Some(fault)
+                        break
+                    }
+                    data = got.Clone()
+                    const done = doc2.ReplaceBytes(data, .None) else fault {
+                        failure2 = .Some(fault)
+                        break
+                    }
+                    discard done
+                    break
+                }
+                match failure2 {
+                    Some(e): {
+                        values.Warn("Recovery failed: " + e.Message)
+                    }
+                    None: {}
+                }
+            } else {
+                if r.Same(sinty.ConfirmResponse.Secondary) {
+                    owner.Discard(doc2.File())
+                }
+            }
+        })
+        dlg.Present()
+    }
+}
+
+fn NoRecovery() Recovery { Recovery { cell = cells.NullCell<recoveryData>() } }
+
+fn recoveryFields() recoveryData {
+
+    recoveryData {
+        source = 0
+        dir = ""
+    }
+}
+
+fn freshRecovery() Recovery {
+
+    Recovery { cell = cells.NewCell(recoveryFields()) }
+}
+
+fn NewRecovery() Recovery {
+    const made = freshRecovery()
+    made.SetDir(values.JoinPath([xdg.StateHome(), "singularity-reader", "recovery"]))
+    made
+}

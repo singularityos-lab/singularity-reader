@@ -1,0 +1,255 @@
+package reader
+
+import sinty
+import sinty.cells
+import sinty.drawing
+import sinty.fibers
+import sinty.i18n
+import sinty.numeric
+import sinty.pdfengine
+import sinty.platform
+import sinty.poppler
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct comparePageData {
+    changes Option<sinty.PreferencesGroup>
+    other platform.File
+    visual Option<sinty.SwitchRow>
+}
+
+struct ComparePage implements cells.Handle<ComparePage> {
+    base ToolPage
+    cell cells.Cell<comparePageData>
+
+    fn Clone(self) ComparePage { ComparePage { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other ComparePage) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Changes(self) sinty.PreferencesGroup { cells.Read(self.cell, fn(data comparePageData) sinty.PreferencesGroup { values.Must(data.changes) }) }
+
+    fn SetChanges(self, value sinty.PreferencesGroup) void { self.cell.Edit(fn(&data comparePageData) void capture(value) { data.changes = .Some(value) }) }
+
+    fn Other(self) platform.File { cells.Read(self.cell, fn(data comparePageData) platform.File { data.other.Clone() }) }
+
+    fn SetOther(self, value platform.File) void { self.cell.Edit(fn(&data comparePageData) void capture(value) { data.other = value.Clone() }) }
+
+    fn Visual(self) sinty.SwitchRow { cells.Read(self.cell, fn(data comparePageData) sinty.SwitchRow { values.Must(data.visual) }) }
+
+    fn SetVisual(self, value sinty.SwitchRow) void { self.cell.Edit(fn(&data comparePageData) void capture(value) { data.visual = .Some(value) }) }
+
+    fn Build(self) void {
+        const group = self.base.AddGroup(i18n.Tr("Older Version"), .Some(i18n.Tr("Compares this document with an older version: changed words are highlighted here, removed words are listed below.")))
+        const row = sinty.NewActionRow(i18n.Tr("Choose File…"), "")
+        row.SetIconName("document-open-symbolic")
+        const pick = row
+        const owner2 = self.Clone()
+        discard pick.OnActivated(fn() void capture(pick, $owner2) {
+            const owner = owner2.Clone()
+            fibers.Start(fn() void capture($owner, pick) {
+                const outcome = owner.base.Ctx().ChooseOpen(i18n.Tr("Choose the Older Version"), .Some("application/pdf"), .None)
+                const f = outcome.Clone()
+                if f.IsNull() return
+                owner.SetOther(f.Clone())
+                pick.SetSubtitle(cells.OrEmpty(f.GetBasename()))
+                owner.Run()
+            })
+        })
+        group.AddRow(pick.AsWidget())
+        self.SetVisual(sinty.NewSwitchRow(i18n.Tr("Also Compare Appearance"), i18n.Tr("Marks areas that look different, like moved pictures"), true))
+        group.AddRow(self.Visual().AsWidget())
+        self.SetChanges(self.base.AddGroup(i18n.Tr("Changes"), .None))
+        self.Changes().Root.SetVisible(false)
+    }
+
+    fn Run(self) void {
+        if self.Other().IsNull() return
+        const current = self.base.Ctx().Engine()
+        if current.IsNull() return
+        self.base.Ctx().View().ClearOverlays()
+        self.Changes().Clear()
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = pdfengine.DocumentOpenFile(cells.OrEmpty(self.Other().GetPath()), "") else fault {
+                failure = .Some(fault)
+                break
+            }
+            const oldDoc = got.Clone()
+            const result = pdfengine.CompareDocuments(oldDoc, current)
+            var visualRegions = 0
+            if self.Visual().GetActive() {
+                const got2 = self.ComparePixels(current, result) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                visualRegions = got2
+            }
+            self.Changes().Root.SetVisible(true)
+            self.Changes().SetDescription(i18n.Tr("The documents are identical.") if result.Identical() && visualRegions == 0 else i18n.Fill(i18n.Tr("%d words added, %d words removed, %d passages changed, %d pages added, %d pages removed, %d areas look different."), values.TextList([format.I32(result.InsertedWords()), format.I32(result.DeletedWords()), format.I32(result.Replaced()), format.I32(result.PagesAdded()), format.I32(result.PagesRemoved()), format.I32(visualRegions)])))
+            const group = self.Changes()
+            var shown = 0
+            for c in result.Changes().Items() {
+                for b in c.BoxesB().Items() {
+                    self.base.Ctx().View().AddOverlay(c.PageB(), PageMapToView(current, c.PageB(), b), "#26a269" if c.Kind() == pdfengine.ChangeKind.Inserted else "#e5a50a", true, "")
+                }
+                var title Option<String> = .None
+                var sub Option<String> = .None
+                const subject = c.Kind()
+                match subject {
+                    Inserted: {
+                        title = .Some(c.NewText())
+                        sub = .Some(i18n.Tr("Added"))
+                    }
+                    Deleted: {
+                        title = .Some(c.OldText())
+                        sub = .Some(i18n.Tr("Removed"))
+                    }
+                    Replaced: {
+                        title = .Some(i18n.Fill2(i18n.Tr("\"%s\" became \"%s\""), c.OldText(), c.NewText()))
+                        sub = .Some(i18n.Tr("Changed"))
+                    }
+                    PageAdded: {
+                        title = .Some(c.NewText())
+                        sub = .Some(i18n.Tr("Page added"))
+                    }
+                    _: {
+                        title = .Some(c.OldText())
+                        sub = .Some(i18n.Tr("Page removed"))
+                    }
+                }
+                if cells.CharCount(cells.OrEmpty(title)) > 90 {
+                    title = .Some(cells.Substring(cells.OrEmpty(title), 0, cells.CharOffset(cells.OrEmpty(title), 90)) + "…")
+                }
+                const page = c.PageB() if c.PageB() >= 0 else numeric.MaxInt(0, numeric.MinInt(c.PageA(), self.base.Ctx().Document().NPages() - 1))
+                const row = sinty.NewActionRow(cells.OrEmpty(title), cells.OrEmpty(sub) + ", " + i18n.Fill1(i18n.Tr("page %d"), format.I32(page + 1)))
+                const y = PageMapToView(current, page, c.BoxesB().At(0)).Y1 if c.BoxesB().Size() > 0 else -1.0
+                const owner = self.Clone()
+                discard row.OnActivated(fn() void capture($owner, page, y) {
+                    owner.base.Ctx().View().GoTo(page, y)
+                })
+                group.AddRow(row.AsWidget())
+                shown += 1
+                if shown >= 500 break
+            }
+            break
+        }
+        match failure {
+            Some(e): {
+                self.base.Ctx().ErrorDialog(i18n.Tr("The files could not be compared"), e.Message)
+            }
+            None: {}
+        }
+    }
+
+    fn ComparePixels(self, current pdfengine.Document, result pdfengine.CompareResult) Result<i32, values.Fault> {
+        const got = poppler.OpenUri(self.Other().GetUri(), .None) else fault { return .Err(fault) }
+        const oldPoppler = got.Clone()
+        const pages = numeric.MinInt(oldPoppler.NPages(), self.base.Ctx().Document().NPages())
+        var regions = 0
+        const scale = 1.0
+        const cell = 12
+        for p in range(0, pages, 1) {
+            const a = self.Render(oldPoppler.GetPage(p), scale)
+            const b = self.Render(self.base.Ctx().Document().Page(p), scale)
+            const w = numeric.MinInt(a.Width(), b.Width())
+            const h = numeric.MinInt(a.Height(), b.Height())
+            const da = a.Load()
+            const db = b.Load()
+            var cy = 0
+            while cy < h {
+                var cx = 0
+                while cx < w {
+                    var diff = 0
+                    var y = cy
+                    while y < numeric.MinInt(h, cy + cell) {
+                        var x = cx
+                        while x < numeric.MinInt(w, cx + cell) {
+                            const d = pixelDistance(da.At(x, y), db.At(x, y))
+                            if d > 60 {
+                                diff += 1
+                            }
+                            x += 1
+                        }
+                        y += 1
+                    }
+                    if diff > cell * cell / 12 {
+                        self.base.Ctx().View().AddOverlay(p, GeometryRect(f64.From(cx) / scale, f64.From(cy) / scale, f64.From(cx + cell) / scale, f64.From(cy + cell) / scale), "#c01c28", false, "")
+                        regions += 1
+                    }
+                    cx += cell
+                }
+                cy += cell
+            }
+        }
+        return .Ok(regions)
+    }
+
+    fn Render(self, page poppler.Page, scale f64) drawing.Picture {
+        var w = 0.0
+        var h = 0.0
+        const size = page.GetSize()
+        w = size.Width
+        h = size.Height
+        const surface = drawing.NewPicture(numeric.MaxInt(1, values.IntOfF64(w * scale)), numeric.MaxInt(1, values.IntOfF64(h * scale)))
+        const cr = surface.Canvas()
+        cr.SetSourceRgb(1.0, 1.0, 1.0)
+        cr.Paint()
+        cr.Scale(scale, scale)
+        page.RenderTo(cr)
+        return surface
+    }
+
+    fn Leave(self) void {
+        self.base.Ctx().View().ClearOverlays()
+    }
+
+    fn Enter(self) void {
+        if !self.Other().IsNull() {
+            self.Run()
+        }
+    }
+}
+
+fn NoComparePage() ComparePage { ComparePage { base = NoToolPage() cell = cells.NullCell<comparePageData>() } }
+
+fn comparePageFields() comparePageData {
+
+    comparePageData {
+        changes = .None
+        other = platform.NoFile()
+        visual = .None
+    }
+}
+
+fn freshComparePage() ComparePage {
+    const cell0 = cells.NewCell(comparePageFields())
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    ComparePage { base = ToolPage { native = .Some(base) cell = cells.NewCell(toolPageFields()) sort = .ComparePage(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewComparePage() ComparePage {
+    const made = freshComparePage()
+    const title = i18n.Tr("Compare Files")
+    const icon = "edit-copy-symbolic"
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(18)
+    made.base.SetTitle(strings.Copy(title))
+    made.base.SetIcon(strings.Copy(icon))
+    made.base.base().SetMarginTop(6)
+    made.base.base().SetMarginBottom(24)
+    made.base.base().SetMarginStart(14)
+    made.base.base().SetMarginEnd(14)
+    made.base.SetFooter(sit.NewBox(sit.Orientation.Horizontal, 8))
+    made.base.Footer().SetHalign(sit.Align.End)
+    made
+}
+
+fn channelDistance(left u32, right u32, shift u32) i32 { values.AbsI32(values.IntOfU32((left >> shift) & 255) - values.IntOfU32((right >> shift) & 255)) }
+
+fn pixelDistance(left u32, right u32) i32 { channelDistance(left, right, 0) + channelDistance(left, right, 8) + channelDistance(left, right, 16) }

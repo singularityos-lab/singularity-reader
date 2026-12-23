@@ -1,0 +1,215 @@
+package reader
+
+import sinty.cells
+import sinty.collab
+import sinty.drawing
+import sinty.i18n
+import sinty.numeric
+import sinty.pdfengine
+import sinty.platform
+import sinty.poppler
+import sinty.streams
+import sinty.values
+import std.format
+import std.text as strings
+
+struct operationsData {
+    made bool
+}
+
+struct Operations implements cells.Handle<Operations> {
+    cell cells.Cell<operationsData>
+
+    fn Clone(self) Operations { Operations { cell = self.cell.Clone() } }
+
+    fn Same(self, other Operations) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoOperations() Operations { Operations { cell = cells.NullCell<operationsData>() } }
+
+fn operationsFields() operationsData {
+
+    operationsData {
+        made = true
+    }
+}
+
+fn freshOperations() Operations {
+
+    Operations { cell = cells.NewCell(operationsFields()) }
+}
+
+fn NewOperations() Operations {
+    const made = freshOperations()
+    made
+}
+
+fn OperationsOcr(data values.Octets, password String, skipText bool, cancellable streams.Cancellable, &words i32) Result<values.Octets, values.Fault> {
+    words = 0
+    const recognizer = collab.RecognizerGetDefault()
+    if !recognizer.Available() {
+        return .Err(values.NewFault("GLib.IOError.NOT_SUPPORTED", recognizer.InstallHint()))
+    }
+    const got = pdfengine.DocumentOpenBytes(data, password) else fault { return .Err(fault) }
+    const engine = got.Clone()
+    const got2 = poppler.OpenOctets(data.Copy(), .Some(strings.Copy(password))) else fault { return .Err(fault) }
+    const poppler = got2.Clone()
+    var count = 0
+    var p = 0
+    while p < poppler.NPages() {
+        if !cancellable.IsNull() && cancellable.IsCancelled() break
+        if skipText && pdfengine.ScansHasTextLayer(engine, p) && !pdfengine.ScansIsScanned(engine, p) {
+            p += 1
+            continue
+        }
+        const page = poppler.GetPage(p)
+        var w = 0.0
+        var h = 0.0
+        const size = page.GetSize()
+        w = size.Width
+        h = size.Height
+        const scale = 300.0 / 72.0
+        const pw = numeric.MaxInt(1, values.IntOfF64(w * scale))
+        const ph = numeric.MaxInt(1, values.IntOfF64(h * scale))
+        const surface = drawing.NewPicture(pw, ph)
+        const cr = surface.Canvas()
+        cr.SetSourceRgb(1.0, 1.0, 1.0)
+        cr.Paint()
+        cr.Scale(scale, scale)
+        page.RenderForPrintingTo(cr)
+        const texture = surface.Surface().Texture()
+        const got3 = recognizer.RecognizeTexture(texture, cancellable) else fault { return .Err(fault) }
+        const text = got3.Clone()
+        const list = cells.Handles<pdfengine.OcrWord>()
+        for word in text.Words().Items() {
+            if cells.Strip(word.Text()) == "" continue
+            const viewValue = GeometryRect(word.X() / scale, word.Y() / scale, (word.X() + word.Width()) / scale, (word.Y() + word.Height()) / scale)
+            list.Add(pdfengine.NewOcrWord(word.Text(), PageMapToPdf(engine, p, viewValue)))
+        }
+        count += pdfengine.ScansAddTextLayer(engine, p, list)
+        p += 1
+    }
+    words = count
+    const opts = pdfengine.NewSaveOptions()
+    opts.SetMode(pdfengine.SaveMode.Incremental)
+    const got3 = engine.Save(opts) else fault { return .Err(fault) }
+    return .Ok(got3.Clone())
+}
+
+fn OperationsOptimize(data values.Octets, password String, dpi i32, quality i32) Result<values.Octets, values.Fault> {
+    const got = pdfengine.DocumentOpenBytes(data, password) else fault { return .Err(fault) }
+    const engine = got.Clone()
+    const opts = pdfengine.NewOptimizeOptions()
+    opts.SetColorDpi(dpi)
+    opts.SetJpegQuality(quality)
+    const report = pdfengine.NewOptimizeReport()
+    const got2 = pdfengine.OptimizerRun(engine, opts, report) else fault { return .Err(fault) }
+    return .Ok(got2.Clone())
+}
+
+fn OperationsPdfa(data values.Octets, password String, level String, &remaining i32) Result<values.Octets, values.Fault> {
+    const got = pdfengine.DocumentOpenBytes(data, password) else fault { return .Err(fault) }
+    const engine = got.Clone()
+    var opts = pdfengine.NoSaveOptions()
+    const issues = pdfengine.StandardsConvertPdfa(engine, level, &opts)
+    remaining = issues.Size()
+    const got2 = engine.Save(opts) else fault { return .Err(fault) }
+    return .Ok(got2.Clone())
+}
+
+fn OperationsWatermark(data values.Octets, password String, text String) Result<values.Octets, values.Fault> {
+    const got = pdfengine.DocumentOpenBytes(data, password) else fault { return .Err(fault) }
+    const engine = got.Clone()
+    const w = pdfengine.NewWatermark()
+    w.SetText(strings.Copy(text))
+    const got2 = pdfengine.StampsApplyWatermark(engine, w) else fault { return .Err(fault) }
+    const got3 = engine.Save(pdfengine.NoSaveOptions()) else fault { return .Err(fault) }
+    return .Ok(got3.Clone())
+}
+
+fn OperationsNumberPages(data values.Octets, password String, fileName String) Result<values.Octets, values.Fault> {
+    const got = pdfengine.DocumentOpenBytes(data, password) else fault { return .Err(fault) }
+    const engine = got.Clone()
+    const h = pdfengine.NewHeaderFooter()
+    h.SetBottomCenter("<<page>> / <<pages>>")
+    h.SetFileName(strings.Copy(fileName))
+    discard pdfengine.StampsApplyHeaderFooter(engine, h)
+    const got2 = engine.Save(pdfengine.NoSaveOptions()) else fault { return .Err(fault) }
+    return .Ok(got2.Clone())
+}
+
+fn OperationsSanitize(data values.Octets, password String) Result<values.Octets, values.Fault> {
+    const got = pdfengine.DocumentOpenBytes(data, password) else fault { return .Err(fault) }
+    const engine = got.Clone()
+    discard pdfengine.SanitizerApply(engine, 511)
+    const opts = pdfengine.NewSaveOptions()
+    opts.SetGarbageCollect(true)
+    const got2 = engine.Save(opts) else fault { return .Err(fault) }
+    return .Ok(got2.Clone())
+}
+
+fn OperationsProtect(data values.Octets, password String, newPassword String) Result<values.Octets, values.Fault> {
+    const got = pdfengine.DocumentOpenBytes(data, password) else fault { return .Err(fault) }
+    const engine = got.Clone()
+    const opts = pdfengine.NewSaveOptions()
+    opts.SetNewSecurity(pdfengine.SecurityHandlerCreateAes256(newPassword, newPassword + values.NewUuid(), pdfengine.PermissionsAll()))
+    const got2 = engine.Save(opts) else fault { return .Err(fault) }
+    return .Ok(got2.Clone())
+}
+
+fn OperationsUnprotect(data values.Octets, password String) Result<values.Octets, values.Fault> {
+    const got = pdfengine.DocumentOpenBytes(data, password) else fault { return .Err(fault) }
+    const engine = got.Clone()
+    const opts = pdfengine.NewSaveOptions()
+    opts.SetRemoveSecurity(true)
+    const got2 = engine.Save(opts) else fault { return .Err(fault) }
+    return .Ok(got2.Clone())
+}
+
+fn OperationsTag(data values.Octets, password String, language String) Result<values.Octets, values.Fault> {
+    const got = pdfengine.DocumentOpenBytes(data, password) else fault { return .Err(fault) }
+    const engine = got.Clone()
+    const title = engine.Lookup(engine.Info(), "Title").TextValue()
+    discard pdfengine.TagsAutoTag(engine, language, title)
+    const got2 = engine.Save(pdfengine.NoSaveOptions()) else fault { return .Err(fault) }
+    return .Ok(got2.Clone())
+}
+
+fn OperationsLinearize(data values.Octets, password String) Result<values.Octets, values.Fault> {
+    const got = pdfengine.DocumentOpenBytes(data, password) else fault { return .Err(fault) }
+    const got2 = pdfengine.LinearizerWrite(got) else fault { return .Err(fault) }
+    return .Ok(got2.Clone())
+}
+
+fn OperationsRedactPattern(data values.Octets, password String, pattern String, &count i32) Result<values.Octets, values.Fault> {
+    const got = pdfengine.DocumentOpenBytes(data, password) else fault { return .Err(fault) }
+    const engine = got.Clone()
+    const got2 = platform.NewRegex(pattern, 0) else fault { return .Err(fault) }
+    const re = got2.Clone()
+    count = 0
+    var p = 0
+    while p < engine.PageCount() {
+        var areas = cells.NewList<pdfengine.Rect>(fn(value pdfengine.Rect) pdfengine.Rect { value }, fn(left pdfengine.Rect, right pdfengine.Rect) bool { false })
+        for r in pdfengine.RedactionFindText(engine, p, re).Items() {
+            areas.Add(r)
+        }
+        if areas.Size() == 0 {
+            p += 1
+            continue
+        }
+        count += areas.Size()
+        const report = pdfengine.RedactionApply(engine, p, areas, cells.NullList<f64>(), "")
+        if !report.Verified() {
+            return .Err(values.NewFault("GLib.IOError.FAILED", i18n.Fill1(i18n.Tr("Redaction on page %d could not be verified"), format.I32(p + 1))))
+        }
+        p += 1
+    }
+    const opts = pdfengine.NewSaveOptions()
+    opts.SetGarbageCollect(true)
+    const got3 = engine.Save(opts) else fault { return .Err(fault) }
+    return .Ok(got3.Clone())
+}
