@@ -27,13 +27,11 @@ fn WriteSample(darkBackground bool) String {
     return path
 }
 
-fn Check(darkBackground bool) void {
+fn checkSignature(darkBackground bool) void {
     const path = WriteSample(darkBackground)
     const result = SignatureStoreFromImage(path)
     discard values.RemoveFile(path)
     values.Assert(!result.IsNull())
-    const data = unported("tests_signature_test:24", "call Cairo.ImageSurface.get_data on Cairo.ImageSurface?")
-    const stride = unported("tests_signature_test:25", "call Cairo.ImageSurface.get_stride on Cairo.ImageSurface?")
     var ink = 0
     var clear = 0
     var colored = 0
@@ -41,16 +39,13 @@ fn Check(darkBackground bool) void {
     while y < result.Height() {
         var x = 0
         while x < result.Width() {
-            const o = y * stride + x * 4
-            if i32.From(data.At(o + 3)) == 255 {
+            const pixel = result.At(x, y)
+            const alpha = pixel >> 24
+            if alpha == 255 {
                 ink += 1
-                if i32.From(data.At(o)) != 0 || i32.From(data.At(o + 1)) != 0 || i32.From(data.At(o + 2)) != 0 {
-                    colored += 1
-                }
+                if (pixel & 16777215) != 0 { colored += 1 }
             } else {
-                if i32.From(data.At(o + 3)) == 0 {
-                    clear += 1
-                }
+                if alpha == 0 { clear += 1 }
             }
             x += 1
         }
@@ -62,10 +57,6 @@ fn Check(darkBackground bool) void {
     values.Assert(result.Width() < 400 && result.Height() < 160)
 }
 
-fn Main(args cells.List<String>) i32 {
-    var args2 = args.Clone()
-    unported("tests_signature_test:45", "function GLib.Test.init")
-    unported("tests_signature_test:46", "function GLib.Test.add_func")
-    unported("tests_signature_test:47", "function GLib.Test.add_func")
-    return unported("tests_signature_test:48", "function GLib.Test.run")
-}
+test "signature on light paper" { checkSignature(false) }
+
+test "signature on a dark screenshot" { checkSignature(true) }

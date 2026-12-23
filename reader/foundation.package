@@ -33,5 +33,6 @@ dependency sinty.streams 0.1.0 path ../../libsinty-own/repo/streams
 dependency sinty.system 0.1.15 path ../../libsinty-own/repo/system
 dependency sinty.textrecognition 0.1.1 path ../../libsinty-own/repo/textrecognition
 dependency sinty.values 0.1.0 path ../../libsinty-own/repo/values
+dependency sinty.xmldoc 0.1.0 path ../../libsinty-own/repo/xmldoc
 dependency texts ^0.1.15 registry foundation
 dependency xdg ^0.1.1 registry foundation

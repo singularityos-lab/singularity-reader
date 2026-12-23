@@ -154,7 +154,8 @@ struct PageGrid implements cells.Handle<PageGrid> {
 
     fn Selected(self) cells.List<i32> {
         var result = cells.Ints()
-        for child in self.Flow().GetSelectedChildren() { result.Add(child.GetIndex()) }
+        const chosen = values.Shared<sit.FlowBoxChild>(self.Flow().GetSelectedChildren(), fn(value sit.FlowBoxChild) sit.FlowBoxChild { value }, fn(left sit.FlowBoxChild, right sit.FlowBoxChild) bool { sameWidget(left, right) })
+        for child in chosen.Items() { result.Add(child.GetIndex()) }
         const sorted = result.Copy()
         for i in range(0, sorted.Size(), 1) {
             for j in range(i + 1, sorted.Size(), 1) {
@@ -758,14 +759,14 @@ fn NewOrganizePage() OrganizePage {
     const made = freshOrganizePage()
     const title = i18n.Tr("Organize Pages")
     const icon = "view-grid-symbolic"
-    made.base().SetOrientation(sit.Orientation.Vertical)
-    made.base().SetSpacing(18)
+    made.base.base().SetOrientation(sit.Orientation.Vertical)
+    made.base.base().SetSpacing(18)
     made.base.SetTitle(strings.Copy(title))
     made.base.SetIcon(strings.Copy(icon))
-    made.base().SetMarginTop(6)
-    made.base().SetMarginBottom(24)
-    made.base().SetMarginStart(14)
-    made.base().SetMarginEnd(14)
+    made.base.base().SetMarginTop(6)
+    made.base.base().SetMarginBottom(24)
+    made.base.base().SetMarginStart(14)
+    made.base.base().SetMarginEnd(14)
     made.base.SetFooter(sit.NewBox(sit.Orientation.Horizontal, 8))
     made.base.Footer().SetHalign(sit.Align.End)
     made

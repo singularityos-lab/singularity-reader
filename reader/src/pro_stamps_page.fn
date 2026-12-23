@@ -78,8 +78,7 @@ struct PageMarksPage implements cells.Handle<PageMarksPage> {
         const addHf = self.base.HeaderButton(hf, i18n.Tr("Add"), true)
         addHf.SetTooltipText(i18n.Tr("Add Header and Footer"))
         const owner2 = self.Clone()
-        const range2 = range.Clone()
-        discard addHf.OnClicked(fn() void capture(tl, tc, tr, bl, bc, br, size, start, prefix, suffix, digits, batesStart, $owner2, $range2) {
+        discard addHf.OnClicked(fn() void capture(tl, tc, tr, bl, bc, br, size, start, prefix, suffix, digits, batesStart, $owner2, range) {
             const h = pdfengine.NewHeaderFooter()
             h.SetTopLeft(tl.Entry.GetText())
             h.SetTopCenter(tc.Entry.GetText())
@@ -94,7 +93,7 @@ struct PageMarksPage implements cells.Handle<PageMarksPage> {
             h.SetBatesDigits(values.IntOfF64(digits.Spin.GetValue()))
             h.SetBatesStart(values.IntOfF64(batesStart.Spin.GetValue()))
             h.SetFileName(cells.Or(owner2.base.Ctx().Document().File().GetBasename(), ""))
-            const pages = owner2.base.Ctx().ParsePages(range2.base().Entry.GetText(), owner2.base.Ctx().Document().NPages())
+            const pages = owner2.base.Ctx().ParsePages(range.Entry.GetText(), owner2.base.Ctx().Document().NPages())
             if pages.Size() > 0 {
                 h.SetFirstPage(pages.At(0))
                 h.SetLastPage(pages.At(pages.Size() - 1))
@@ -156,8 +155,7 @@ struct PageMarksPage implements cells.Handle<PageMarksPage> {
         addWm.SetTooltipText(i18n.Tr("Add Watermark"))
         const imagePath4 = imagePath.Clone()
         const owner6 = self.Clone()
-        const wrange2 = wrange.Clone()
-        discard addWm.OnClicked(fn() void capture(text, $imagePath4, wsize, opacity, rotation, behind, $owner6, $wrange2) {
+        discard addWm.OnClicked(fn() void capture(text, $imagePath4, wsize, opacity, rotation, behind, $owner6, wrange) {
             const w = pdfengine.NewWatermark()
             w.SetText(text.Entry.GetText())
             w.SetImagePath(cells.OrEmpty(imagePath4.Get()))
@@ -166,7 +164,7 @@ struct PageMarksPage implements cells.Handle<PageMarksPage> {
             w.SetRotation(rotation.Spin.GetValue())
             w.SetBehind(behind.GetActive())
             w.SetColor(pdfengine.AnnotationsRgb(owner6.base.Ctx().App().Settings().GetString("markup-color")))
-            const pages = owner6.base.Ctx().ParsePages(wrange2.base().Entry.GetText(), owner6.base.Ctx().Document().NPages())
+            const pages = owner6.base.Ctx().ParsePages(wrange.Entry.GetText(), owner6.base.Ctx().Document().NPages())
             if pages.Size() > 0 {
                 w.SetFirstPage(pages.At(0))
                 w.SetLastPage(pages.At(pages.Size() - 1))

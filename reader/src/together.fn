@@ -294,7 +294,7 @@ struct ReadTogether implements cells.Handle<ReadTogether> {
     fn ShowPage(self, page i32) void {
         const p = jsondoc.NewObject()
         p.SetIntMember("pg", i64.From(page))
-        self.Record().base.SetPresence(p)
+        self.Record().SetPresence(p)
     }
 
     fn PeoplePages(self) cells.Map<String, i32> {
@@ -565,9 +565,9 @@ fn NewReadTogether(kindTitle String, hosting bool) ReadTogether {
     made.SetRecord(collab.NewRecord())
     made.SetBasePart(collab.NewDocument())
     made.SetNotes(collab.NewDocument())
-    made.Record().Add("base", made.BasePart().base)
-    made.Record().Add("notes", made.Notes().base)
-    made.SetSession(collab.NewSession(ReadTogetherKind(), kindTitle, made.Record().base))
+    made.Record().Add("base", made.BasePart().Base())
+    made.Record().Add("notes", made.Notes().Base())
+    made.SetSession(collab.NewSession(ReadTogetherKind(), kindTitle, made.Record().Base()))
     const owner = made.Clone()
     made.SetFiles(collab.NewFileShare(collab.NewWhisper(fn(data String) void capture($owner) {
         if owner.Session().IdValue() != "" {
@@ -591,7 +591,7 @@ fn NewReadTogether(kindTitle String, hosting bool) ReadTogether {
         }
     })
     const owner5 = made.Clone()
-    discard made.Record().base.OnPresence(fn(who String, stateValue jsondoc.Object) void capture($owner5) {
+    discard made.Record().OnPresence(fn(who String, stateValue jsondoc.Object) void capture($owner5) {
         owner5.PagesOfPeople().Set(strings.Copy(who), values.IntOfI64(stateValue.GetIntMemberWithDefault("pg", -1)))
         owner5.EmitPeopleChanged()
     })
@@ -650,9 +650,9 @@ fn ReadTogetherSerialize(doc ReaderDocument, index i32, annot poppler.Annot) Str
     o.SetIntMember("t", i64.From(poppler.AnnotTypeNumber(annot.Type())))
     const r = annot.GetRectangle()
     o.SetArrayMember("r", ReadTogetherNumbers(cells.RealsOf([r.X1, r.Y1, r.X2, r.Y2])))
-    const color = annot.Color()
-    if !color.IsNull() {
-        o.SetStringMember("c", GeometryHex(color))
+    match annot.Color() {
+        Some(color): { o.SetStringMember("c", GeometryHex(color)) }
+        None: {}
     }
     o.SetStringMember("x", cells.Or(annot.Contents(), ""))
     const annot2 = annot.Clone()

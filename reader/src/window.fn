@@ -5,6 +5,7 @@ import sinty
 import sinty.appcore
 import sinty.cells
 import sinty.collab
+import sinty.collections as col
 import sinty.drawing
 import sinty.fibers
 import sinty.i18n
@@ -86,7 +87,7 @@ struct readerWindowData {
     closingConfirmed bool
     pageGrid PageGrid
     toolPanel ToolPanel
-    toolPane sinty.DetailPane
+    toolPane Option<sinty.DetailPane>
     toolsOpen bool
     pro ProContext
     reflow ReflowView
@@ -114,6 +115,8 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
     fn IsNull(self) bool { self.cell.IsNull() }
 
     fn Id(self) u64 { self.cell.Id() }
+
+    fn Weak(self) weakReaderWindow { weakReaderWindow { native = self.native cell = self.cell.Weak() } }
 
     fn base(self) sinty.AppWindow { values.Must(self.native) }
 
@@ -205,9 +208,9 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
 
     fn SetToolPanel(self, value ToolPanel) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.toolPanel = value.Clone() }) }
 
-    fn ToolPane(self) sinty.DetailPane { cells.Read(self.cell, fn(data readerWindowData) sinty.DetailPane { data.toolPane }) }
+    fn ToolPane(self) sinty.DetailPane { cells.Read(self.cell, fn(data readerWindowData) sinty.DetailPane { values.Must(data.toolPane) }) }
 
-    fn SetToolPane(self, value sinty.DetailPane) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.toolPane = value }) }
+    fn SetToolPane(self, value sinty.DetailPane) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.toolPane = .Some(value) }) }
 
     fn ToolsOpen(self) bool { cells.Read(self.cell, fn(data readerWindowData) bool { data.toolsOpen }) }
 
@@ -230,6 +233,8 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
     fn SetDocBubbles(self, value cells.List<sit.WidgetRef>) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.docBubbles = value.Clone() }) }
 
     fn ToolBubble(self) sit.Button { cells.Read(self.cell, fn(data readerWindowData) sit.Button { values.Must(data.toolBubble) }) }
+
+    fn hasToolBubble(self) bool { cells.Read(self.cell, fn(data readerWindowData) bool { !data.toolBubble.IsNone() }) }
 
     fn SetToolBubble(self, value sit.Button) void { self.cell.Edit(fn(&data readerWindowData) void capture(value) { data.toolBubble = .Some(value) }) }
 
@@ -343,7 +348,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         d.InsertValue("sidebar", appcore.VariantBoolean(self.base().SidebarVisible()))
         d.InsertValue("tools", appcore.VariantString(self.ToolPanel().Current() if self.ToolsOpen() else ""))
         if !self.Document().IsNull() {
-            d.InsertValue("file", appcore.VariantString(sinty.MigrationPortablePath(self.Document().File())))
+            d.InsertValue("file", appcore.VariantString(sinty.MigrationPortablePath(cells.OrEmpty(self.Document().File().GetPath()))))
             if !self.Document().Password().IsNone() {
                 d.InsertValue("password", appcore.VariantString(cells.OrEmpty(self.Document().Password())))
             }
@@ -454,7 +459,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
 
     fn MigrationFiles(self) cells.List<String> {
         if self.Document().IsNull() return cells.Texts()
-        return cells.TextsOf([sinty.MigrationPortablePath(self.Document().File())])
+        return cells.TextsOf([sinty.MigrationPortablePath(cells.OrEmpty(self.Document().File().GetPath()))])
     }
 
     fn EditFormField(self, page i32, name String, typeValue poppler.FieldType, area poppler.Rectangle, widget sit.WidgetRef) void {
@@ -537,7 +542,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
                 values.Must(tv.Get()).GetBuffer().SetText(info.Value(), -1)
                 values.Must(tv.Get()).SetWrapMode(sit.WrapMode.WordChar)
                 values.Must(tv.Get()).SetSizeRequest(280, 90)
-                editor.Set(tv.Get())
+                editor.Set(.Some(values.Must(tv.Get()).AsWidget()))
             } else {
                 entry.Set(.Some(sit.NewEntry()))
                 values.Must(entry.Get()).SetText(info.Value())
@@ -546,7 +551,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
                 if info.MaxLen() > 0 {
                     values.Must(entry.Get()).SetMaxLength(info.MaxLen())
                 }
-                editor.Set(entry.Get())
+                editor.Set(.Some(values.Must(entry.Get()).AsWidget()))
             }
             box.Append(values.Must(editor.Get()))
             box.Append(error)
@@ -609,11 +614,12 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
 
     fn ShowPopover(self, pop sit.Popover, widget sit.WidgetRef, area poppler.Rectangle) void {
         const z = self.View().Zoom()
-        const rect = sit.Rectangle { X = 0 Y = 0 Width = 0 Height = 0 }
-        rect.X = values.IntOfF64(area.X1 * z)
-        rect.Y = values.IntOfF64(area.Y1 * z)
-        rect.Width = numeric.MaxInt(1, values.IntOfF64((area.X2 - area.X1) * z))
-        rect.Height = numeric.MaxInt(1, values.IntOfF64((area.Y2 - area.Y1) * z))
+        const rect = sit.Rectangle {
+            X = values.IntOfF64(area.X1 * z)
+            Y = values.IntOfF64(area.Y1 * z)
+            Width = numeric.MaxInt(1, values.IntOfF64((area.X2 - area.X1) * z))
+            Height = numeric.MaxInt(1, values.IntOfF64((area.Y2 - area.Y1) * z))
+        }
         pop.SetParent(widget)
         pop.SetPointingTo(.Some(rect))
         discard pop.OnClosed(fn() void capture(pop) {
@@ -627,7 +633,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
 
     fn BuildWelcome(self) sit.WidgetRef {
         const wp = sinty.NewWelcomePage("", "", "")
-        wp.SetAppIconName("dev.sinty.reader")
+        wp.SetIconName("dev.sinty.reader")
         wp.SetTitle(i18n.Tr("Reader"))
         wp.SetSubtitle(i18n.Tr("Read, annotate and sign PDF documents"))
         const owner = self.Clone()
@@ -648,7 +654,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         recentWrap.Append(self.RecentEmpty())
         wp.SetExtraWidget(recentWrap)
         self.FillRecent()
-        return wp.AsWidget()
+        return wp.Root.AsWidget()
     }
 
     fn FillRecent(self) void {
@@ -659,11 +665,12 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
             self.RecentList().Remove(values.Must(child))
         }
         var count = 0
-        const items = values.Must(sit.RecentManagerGetDefault()).GetItems()
+        var items = values.Must(sit.RecentManagerGetDefault()).GetItems()
         items.Sort(fn(a sit.RecentInfo, b sit.RecentInfo) i32 {
             values.IntOfI64(platform.DateTimeFromUnixLocal(b.Modified).ToUnix() - platform.DateTimeFromUnixLocal(a.Modified).ToUnix())
         })
-        for info in items.Items() {
+        for at in range(0, items.Len(), 1) {
+            const info = recentAt(items, at)
             if info.GetMimeType() != "application/pdf" || !info.Exists() continue
             const file = platform.FileForUri(info.GetUri())
             const row = sit.NewButton()
@@ -775,9 +782,9 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         const owner11 = self.Clone()
         const shareBubble2 = shareBubble.Clone()
         shareBubble.Set(.Some(self.base().AddBubbleIcon("singularity-share-symbolic", i18n.Tr("Share"), fn() void capture($owner11, $shareBubble2) {
-            owner11.ShowShareMenu(values.Must(shareBubble2.Get()))
+            owner11.ShowShareMenu(values.Must(shareBubble2.Get()).AsWidget())
         })))
-        discard self.Track(values.Must(shareBubble.Get()))
+        discard self.Track(values.Must(shareBubble.Get()).AsWidget())
         const owner12 = self.Clone()
         self.SetFindBubble(self.base().AddBubbleIcon("edit-find-symbolic", i18n.Tr("Find (Ctrl+F)"), fn() void capture($owner12) {
             owner12.OpenFind()
@@ -914,51 +921,27 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
             const person2 = person.Clone()
             const owner = owner2.Clone()
             fibers.Start(fn() void capture($t2, $person2, $owner) {
-                const outcome = t2.Session().ShareWith(person2, owner.TogetherViewOnly())
-                var failure Option<values.Fault> = .None
-                while true {
-                    const done = outcome else fault {
-                        failure = .Some(fault)
-                        break
-                    }
-                    discard done
-                    if owner.Together().IsNull() {
-                        owner.SetTogetherPending(NoReadTogether())
-                        owner.AttachTogether(t2)
-                    }
-                    break
+                const sent = t2.Session().ShareWith(person2, owner.TogetherViewOnly()) else fault {
+                    values.Warn("together: " + fault.Message)
+                    return
                 }
-                match failure {
-                    Some(e): {
-                        values.Warn("together: " + e.Message)
-                    }
-                    None: {}
-                }
+                discard sent
+                if !owner.Together().IsNull() return
+                owner.SetTogetherPending(NoReadTogether())
+                owner.AttachTogether(t2)
             })
         }), collab.NewLinkWanted(fn() void capture($t5, anchor, $owner4) {
             const t4 = t5.Clone()
             const owner3 = owner4.Clone()
             fibers.Start(fn() void capture($t4, $owner3, anchor) {
-                const outcome = t4.Session().CreateLink(owner3.TogetherViewOnly())
-                var failure Option<values.Fault> = .None
-                while true {
-                    const got = outcome else fault {
-                        failure = .Some(fault)
-                        break
-                    }
-                    collab.ClientShowLink(anchor, got)
-                    if owner3.Together().IsNull() {
-                        owner3.SetTogetherPending(NoReadTogether())
-                        owner3.AttachTogether(t4)
-                    }
-                    break
+                const got = t4.Session().CreateLink(owner3.TogetherViewOnly()) else fault {
+                    values.Warn("together: " + fault.Message)
+                    return
                 }
-                match failure {
-                    Some(e): {
-                        values.Warn("together: " + e.Message)
-                    }
-                    None: {}
-                }
+                collab.ClientShowLink(anchor, got)
+                if !owner3.Together().IsNull() return
+                owner3.SetTogetherPending(NoReadTogether())
+                owner3.AttachTogether(t4)
             })
         }))
     }
@@ -1100,11 +1083,12 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
             None: {}
         }
         if !found.IsNone() {
-            const rect = sit.Rectangle { X = 0 Y = 0 Width = 0 Height = 0 }
-            rect.X = values.IntOfF64(bounds.X)
-            rect.Y = values.IntOfF64(bounds.Y)
-            rect.Width = values.IntOfF64(bounds.Width)
-            rect.Height = values.IntOfF64(bounds.Height)
+            const rect = sit.Rectangle {
+                X = values.IntOfF64(bounds.X)
+                Y = values.IntOfF64(bounds.Y)
+                Width = values.IntOfF64(bounds.Width)
+                Height = values.IntOfF64(bounds.Height)
+            }
             pop.SetPointingTo(.Some(rect))
         }
         pop.SetPosition(sit.PositionType.Bottom)
@@ -1457,13 +1441,12 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         })
         box.Append(palette.base())
         const custom = sit.NewColorDialogButton(.Some(sit.NewColorDialog()))
-        const rgba = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+        var rgba = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
         const parsed = sit.ParseRgba(self.App().Settings().GetString(key))
         match parsed {
             Some(color): { rgba = color }
             None: {}
         }
-        discard parsed.IsSome()
         custom.SetRgba(rgba)
         const owner2 = self.Clone()
         const key3 = strings.Copy(key)
@@ -1499,7 +1482,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
     }
 
     fn SyncToolButtons(self) void {
-        if self.ToolBubble().IsNull() return
+        if !self.hasToolBubble() return
         for item in self.ToolItems().Items() {
             if item.Tool != self.View().Tool().Value() continue
             if item.Kind >= 0 && self.View().MarkupKind() != MarkupKindOf(item.Kind) continue
@@ -1718,7 +1701,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
     }
 
     fn InstallActions(self) void {
-        const actions Option<sit.ActionGroup> = .Some(self.base().Window)
+        const actions = self.base().Window.AsApplicationWindow()
         const owner2 = self.Clone()
         self.AddActionEntry(values.Must(actions), "save", NewActionHandler(fn() void capture($owner2) {
             const owner = owner2.Clone()
@@ -1742,7 +1725,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         const sharing = self.Clone()
         services.AddShareAction(self.base(), "share", fn() Option<services.ShareContent> capture($sharing) {
             if sharing.Document().IsNull() return .None
-            .Some(services.ShareContentForFiles(values.PlainTexts(cells.TextsOf([sharing.Document().File().GetPath()]))))
+            .Some(services.ShareContentForFiles(values.PlainTexts(cells.TextsOf([cells.OrEmpty(sharing.Document().File().GetPath())]))))
         })
         const owner7 = self.Clone()
         self.AddActionEntry(values.Must(actions), "copy", NewActionHandler(fn() void capture($owner7) { owner7.CopySelection() }))
@@ -1891,13 +1874,13 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         }
     }
 
-    fn AddActionEntry(self, group sit.ActionGroup, name String, handler ActionHandler) void {
+    fn AddActionEntry(self, group sit.ApplicationWindow, name String, handler ActionHandler) void {
         const actionValue = sit.NewSimpleAction(name, .None)
         const handler2 = handler.Clone()
-        const chosen = fn(parameter appcore.Variant) void capture($handler2) {
+        discard actionValue.OnActivate(fn(value Option<gvariant.Variant>) void capture($handler2) {
+            discard value
             handler2.Call()
-        }
-        discard actionValue.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantFrom(value)) })
+        })
         group.AddAction(actionValue)
     }
 
@@ -1975,7 +1958,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         discard done
         self.Recovery().Discard(self.Document().File())
         self.UpdateTitle()
-        CloudActionsSyncBack(self.base().Window, self.Document().File())
+        CloudActionsSyncBack(self.base(), self.Document().File())
         true
     }
 
@@ -1985,7 +1968,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         const dialog = sit.NewFileDialog()
         dialog.SetTitle(cells.Or(reason, i18n.Tr("Save Document")))
         const folder = file.GetParent()
-        if !folder.IsNull() && folder.QueryExists() { dialog.SetInitialFolder(folder.GetPath()) }
+        if !folder.IsNull() && folder.QueryExists() { dialog.SetInitialFolder(cells.OrEmpty(folder.GetPath())) }
         var name = cells.Or(file.GetBasename(), "document.pdf")
         if !reason.IsNone() && strings.EndsWith(values.Down(name), ".pdf") {
             name = i18n.Fill1(i18n.Tr("%s (annotated).pdf"), cells.Substring(name, 0, cells.Length(name) - 4))
@@ -2003,7 +1986,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         discard done
         self.Recovery().Discard(target)
         self.UpdateTitle()
-        CloudActionsSyncBack(self.base().Window, target)
+        CloudActionsSyncBack(self.base(), target)
         true
     }
 
@@ -2022,16 +2005,16 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         const firstW = shown.Width(0)
         const firstH = shown.Height(0)
         const setup = printing.NewPageSetup()
-        setup.SetPaper(printing.CustomPaper("document", shown.Title(), millimetres(numeric.Min(firstW, firstH)), millimetres(numeric.Max(firstW, firstH))))
+        setup.SetPaperSize(printing.CustomPaper("document", shown.Title(), millimetres(numeric.Min(firstW, firstH)), millimetres(numeric.Max(firstW, firstH))))
         setup.SetOrientation(printing.PageOrientation.Landscape if firstW > firstH else printing.PageOrientation.Portrait)
         op.SetDefaultPageSetup(setup)
-        op.OnDrawPage(fn(context printing.PrintContext, cr sit.Canvas, index i32) void capture(shown) {
+        op.OnDrawPage(fn(context printing.PrintContext, cr sit.Canvas, index i32) void capture($shown) {
             const pw = shown.Width(index)
             const ph = shown.Height(index)
             const scale = numeric.Min(context.GetWidth() / pw, context.GetHeight() / ph)
             cr.Translate((context.GetWidth() - pw * scale) / 2.0, (context.GetHeight() - ph * scale) / 2.0)
             cr.Scale(scale, scale)
-            shown.Page(index).RenderForPrinting(cr)
+            shown.Page(index).RenderForPrintingTo(cr)
         })
         const window = self.base().Window
         fibers.Start(fn() void capture($op, window) { discard printing.Run(.Some(window), op) })
@@ -2094,7 +2077,7 @@ fn readerWindowFields() readerWindowData {
         closingConfirmed = false
         pageGrid = NoPageGrid()
         toolPanel = NoToolPanel()
-        toolPane = sinty.DetailPane { Widget = sit.NoWidget() }
+        toolPane = .None
         toolsOpen = false
         pro = NoProContext()
         reflow = NoReflowView()
@@ -2119,11 +2102,26 @@ var readerWindows cells.List<ReaderWindow> = cells.NewList<ReaderWindow>(fn(valu
 
 fn openReaderWindows() cells.List<ReaderWindow> { readerWindows.With(fn(value cells.List<ReaderWindow>) cells.List<ReaderWindow> { value.Clone() }) }
 
+/// Reaches a Reader window without keeping it.
+struct weakReaderWindow {
+    native Option<sinty.AppWindow>
+    cell cells.Weak<readerWindowData>
+
+    fn Get(self) ReaderWindow { ReaderWindow { native = self.native cell = self.cell.Get() } }
+}
+
+/// The entry of the recent documents at a place.
+fn recentAt(items col.Vec<sit.RecentInfo>, index i32) sit.RecentInfo {
+    var found Option<sit.RecentInfo> = .None
+    items.Visit(index, fn(info sit.RecentInfo) void capture(&found) { found = .Some(info.Copy()) })
+    values.Must($found)
+}
+
 /// The Reader window behind a window of the application, or a null one.
 fn ReaderWindowOf(window Option<sit.Window>) ReaderWindow {
     const wanted = window else { return NoReaderWindow() }
     for shown in openReaderWindows().Items() {
-        if shown.base().Window.Id() == wanted.Id() return shown
+        if sameWidget(shown.base().Window, wanted) return shown
     }
     NoReaderWindow()
 }
@@ -2173,8 +2171,8 @@ fn NewReaderWindow(app ReaderApp) ReaderWindow {
     made.SetToolPane(sinty.NewDetailPane(made.ContentStack()))
     made.ToolPane().Widget.SetHexpand(true)
     made.ToolPane().SetPanelWidth(ToolPanelWidth())
-    made.ToolPane().SetPanel(.Some(made.ToolPanel()))
-    made.ToolPane().AttachBackBubble(made.Clone())
+    made.ToolPane().SetPanel(.Some(made.ToolPanel().base.base))
+    made.ToolPane().AttachBackBubble(made.base())
     const owner3 = made.Clone()
     discard made.ToolPane().OnPanelClosed(fn() void capture($owner3) {
         if owner3.ToolsOpen() {
@@ -2217,11 +2215,9 @@ fn NewReaderWindow(app ReaderApp) ReaderWindow {
     })
     const owner9 = made.Clone()
     discard made.View().OnLinkActivated(fn(uri String) void capture($owner9) {
-        const launcher = sit.NewUriLauncher(uri)
-        const owner8 = owner9.Clone()
-        fibers.Start(fn() void capture(launcher, $owner8) {
-            discard launcher.Launch(.Some(owner8.Clone()), .None)
-        })
+        const window = owner9.base().Window
+        const target = strings.Copy(uri)
+        fibers.Start(fn() void capture(window, $target) { discard appcore.OpenUri(target, .Some(window)) })
     })
     const owner10 = made.Clone()
     discard made.View().OnEdited(fn() void capture($owner10) { discard owner10.UpdateTitle() })
@@ -2271,10 +2267,8 @@ fn NewReaderWindow(app ReaderApp) ReaderWindow {
     const app6 = app.Clone()
     const owner21 = made.Clone()
     discard drop.OnDrop(fn(valueValue sit.ContentValue, x f64, y f64) bool capture($app6, $owner21) {
-        for name in valueValue.GetFiles() {
-            app6.OpenFile(platform.FileForCommandLine(name), owner21, .None)
-            break
-        }
+        const files = appcore.FilesOf(valueValue)
+        if files.Size() > 0 { app6.OpenFile(files.At(0), owner21, .None) }
         true
     })
     made.base().Window.AddController(drop)

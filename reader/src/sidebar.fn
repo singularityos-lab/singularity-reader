@@ -285,11 +285,13 @@ struct ReaderSidebar implements cells.Handle<ReaderSidebar> {
                     swatch.AddCssClass("reader-annotation-swatch")
                     swatch.SetValign(sit.Align.Start)
                     swatch.SetMarginTop(4)
-                    const color = annot.Color()
-                    if !color.IsNull() {
-                        const provider = sit.NewCssProvider()
-                        provider.LoadFromString("box { background-color: " + GeometryHex(color) + "; }")
-                        swatch.AddStyleProvider(provider, sit.StyleProviderPriorityApplication())
+                    match annot.Color() {
+                        Some(color): {
+                            const provider = sit.NewCssProvider()
+                            provider.LoadFromString("box { background-color: " + GeometryHex(color) + "; }")
+                            swatch.AddStyleProvider(provider, sit.StyleProviderPriorityApplication())
+                        }
+                        None: {}
                     }
                     box.Append(swatch)
                     const labels = sit.NewBox(sit.Orientation.Vertical, 2)
@@ -395,7 +397,7 @@ fn NewReaderSidebar(viewValue DocumentView) ReaderSidebar {
     made.setThumbModel(sit.NewStringList([]))
     made.SetThumbSelection(sit.NewSingleSelection(made.thumbModel()))
     made.ThumbSelection().SetAutoselect(false)
-    made.SetThumbs(sit.NewListView(.Some(made.ThumbSelection()), .Some(factory)))
+    made.SetThumbs(sit.NewListView(.Some(made.ThumbSelection().AsSelectionModel()), .Some(factory.AsListItemFactory())))
     made.Thumbs().AddCssClass("reader-thumbnails")
     made.Thumbs().SetSingleClickActivate(true)
     const owner2 = made.Clone()

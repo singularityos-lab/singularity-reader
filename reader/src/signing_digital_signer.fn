@@ -344,7 +344,8 @@ fn DigitalSignerHttpPost(url String, body values.Octets, contentType String) Res
     if port <= 0 {
         port = 443 if scheme == "https" else 80
     }
-    const client = streams.SocketClient { Timeout = 20 }
+    const client = streams.NewSocketClient()
+    client.SetTimeout(20)
     const plain = client.ConnectToHost(cells.OrEmpty(uri.GetHost()), values.UshortOfI32(port), streams.NoCancellable()) else fault { return .Err(fault) }
     var conn = plain.Clone()
     if scheme == "https" {
@@ -541,7 +542,7 @@ fn DigitalSignerVerify(doc pdfengine.Document, checkRevocation bool) cells.List<
             st.SetSigningTime(DigitalSignerFromUnix(r.TimestampTime()))
         } else {
             if info.Date() != "" {
-                st.SetSigningTime(pdfengine.AnnotationsParseDate(info.Date()))
+                st.SetSigningTime(DigitalSignerFromUnix(pdfengine.AnnotationsParseDate(info.Date())))
             } else {
                 st.SetSigningTime(DigitalSignerFromUnix(r.SigningTime()))
             }

@@ -123,7 +123,7 @@ struct RenderWorker implements cells.Handle<RenderWorker> {
         job.SetPage(page)
         job.SetScale(scale)
         job.SetGeneration(self.Generation())
-        self.queue().Add(job)
+        self.queue().Add(job.Clone())
         self.wake()
     }
 
@@ -159,10 +159,9 @@ struct RenderWorker implements cells.Handle<RenderWorker> {
 
     fn renderer(self) poppler.Renderer {
         cells.Read(self.cell, fn(data renderWorkerData) poppler.Renderer {
-            match data.renderer {
-                Some(found): found.Clone()
-                None: panic("the renderer has no document")
-            }
+            var kept Option<poppler.Renderer> = .None
+            cells.Look(data.renderer, fn(found poppler.Renderer) void capture(&kept) { kept = .Some(found.Clone()) })
+            values.Must($kept)
         })
     }
 

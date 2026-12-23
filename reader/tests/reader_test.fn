@@ -7,6 +7,7 @@ import sinty.platform
 import sinty.poppler
 import sinty.values
 import sit.gio
+import std.bytes
 import std.format
 import std.text as strings
 
@@ -22,7 +23,7 @@ fn SetSamplePath(fresh String) void {
 fn MakeSample(path String) void {
     const surface = drawing.NewPdfPicture(path, 595.0, 842.0)
     const cr = surface.Canvas()
-    unported("tests_reader_test:8", "call Cairo.Context.select_font_face on Cairo.Context")
+    cr.SelectFontFace("Sans", .Normal, .Normal)
     cr.SetFontSize(18.0)
     cr.MoveTo(72.0, 100.0)
     cr.ShowText("The quick brown fox jumps")
@@ -53,7 +54,7 @@ fn OpenSample() ReaderDocument {
     panic("not reached")
 }
 
-fn TestQuadDirections() void {
+fn testQuadDirections() void {
     const items = cells.NewList<poppler.Rectangle>(fn(value poppler.Rectangle) poppler.Rectangle { value }, fn(left poppler.Rectangle, right poppler.Rectangle) bool { false })
     items.Add(GeometryRect(10.0, 10.0, 20.0, 30.0))
     items.Add(GeometryRect(20.0, 10.0, 30.0, 30.0))
@@ -74,7 +75,7 @@ fn TestQuadDirections() void {
     values.Assert(q.P1.X == 30.0 && q.P1.Y == 70.0 && q.P2.X == 10.0)
 }
 
-fn TestLineGrouping() void {
+fn testLineGrouping() void {
     const items = cells.NewList<poppler.Rectangle>(fn(value poppler.Rectangle) poppler.Rectangle { value }, fn(left poppler.Rectangle, right poppler.Rectangle) bool { false })
     items.Add(GeometryRect(10.0, 10.0, 20.0, 30.0))
     items.Add(GeometryRect(20.0, 10.0, 30.0, 30.0))
@@ -90,7 +91,7 @@ fn TestLineGrouping() void {
     values.Assert(bounds.X1 == 10.0 && bounds.X2 == 40.0 && bounds.Y1 == 40.0 && bounds.Y2 == 90.0)
 }
 
-fn TestLeadingSpaceLines() void {
+fn testLeadingSpaceLines() void {
     const items = cells.NewList<poppler.Rectangle>(fn(value poppler.Rectangle) poppler.Rectangle { value }, fn(left poppler.Rectangle, right poppler.Rectangle) bool { false })
     items.Add(GeometryRect(154.728, 80.758, 159.408, 105.274))
     items.Add(GeometryRect(159.408, 80.758, 170.568, 105.274))
@@ -107,7 +108,7 @@ fn TestLeadingSpaceLines() void {
     values.Assert(quads.At(1).P1.X == 72.0 && quads.At(1).P2.X == 92.43)
 }
 
-fn TestNarrowGlyphLines() void {
+fn testNarrowGlyphLines() void {
     const items = cells.NewList<poppler.Rectangle>(fn(value poppler.Rectangle) poppler.Rectangle { value }, fn(left poppler.Rectangle, right poppler.Rectangle) bool { false })
     items.Add(GeometryRect(10.0, 10.0, 11.0, 30.0))
     items.Add(GeometryRect(11.0, 10.0, 21.0, 30.0))
@@ -122,7 +123,7 @@ fn TestNarrowGlyphLines() void {
     values.Assert(bounds.X1 == 10.0 && bounds.X2 == 21.0 && bounds.Y1 == 40.0 && bounds.Y2 == 90.0)
 }
 
-fn TestVerticalLines() void {
+fn testVerticalLines() void {
     const items = cells.NewList<poppler.Rectangle>(fn(value poppler.Rectangle) poppler.Rectangle { value }, fn(left poppler.Rectangle, right poppler.Rectangle) bool { false })
     items.Add(GeometryRect(10.0, 10.0, 30.0, 14.0))
     items.Add(GeometryRect(10.0, 14.0, 30.0, 18.0))
@@ -148,11 +149,11 @@ fn TestVerticalLines() void {
     values.Assert(quads.At(0).P1.X == 10.0 && quads.At(0).P1.Y == 40.0 && quads.At(0).P2.Y == 80.0)
 }
 
-fn TestSingletonAndVerticalSave() void {
+fn testSingletonAndVerticalSave() void {
     const path = values.JoinPath([values.TemporaryDirectory(), "reader-line-orientation.pdf"])
     const surface = drawing.NewPdfPicture(path, 300.0, 300.0)
     const cr = surface.Canvas()
-    unported("tests_reader_test:110", "call Cairo.Context.select_font_face on Cairo.Context")
+    cr.SelectFontFace("Sans", .Normal, .Normal)
     cr.SetFontSize(18.0)
     cr.MoveTo(72.0, 100.0)
     cr.ShowText("A")
@@ -221,7 +222,7 @@ fn TestSingletonAndVerticalSave() void {
     }
 }
 
-fn TestUnrotateAndColor() void {
+fn testUnrotateAndColor() void {
     var x = 10.0
     var y = 20.0
     GeometryUnrotate(90, 595.0, 842.0, &x, &y)
@@ -236,7 +237,7 @@ fn TestUnrotateAndColor() void {
     values.Assert(GeometryHex(GeometryColor("garbage")) == "#f5c211")
 }
 
-fn TestMarkupAndSave() void {
+fn testMarkupAndSave() void {
     const doc = OpenSample()
     const lineStarts = cells.Ints()
     const oneLine = AnnotationsSelectedGlyphs(doc, 0, GeometryRect(70.0, 80.0, 200.0, 104.0), poppler.SelectionStyle.Glyph, lineStarts)
@@ -388,7 +389,7 @@ fn TestMarkupAndSave() void {
     values.Assert(finalDoc.Annotations(1).Size() == 2)
 }
 
-fn TestOverwriteKeepsMode() void {
+fn testOverwriteKeepsMode() void {
     const path = SamplePath() + ".mode.pdf"
     MakeSample(path)
     discard gio.Chmod(path, 416)
@@ -425,16 +426,14 @@ fn TestOverwriteKeepsMode() void {
         }
         None: {}
     }
-    var st = unported("", "no empty value for Posix.Stat")
-    values.Assert(unported("tests_reader_test:272", "function Posix.stat") == 0)
-    values.Assert(unported("tests_reader_test:273", "operator & on Posix.mode_t and int").Same(416))
+    values.Assert((values.FileMode(path) & 511) == 416)
     discard gio.Chmod(path, 288)
     values.Assert(!doc.CanOverwrite())
     discard gio.Chmod(path, 416)
     discard values.RemoveFile(path)
 }
 
-fn TestStampKeepsAppearance() void {
+fn testStampKeepsAppearance() void {
     const doc = OpenSample()
     const image = drawing.NewPicture(200, 80)
     const cr = image.Canvas()
@@ -465,14 +464,11 @@ fn TestStampKeepsAppearance() void {
     const rcr = render.Canvas()
     rcr.SetSourceRgb(1.0, 1.0, 1.0)
     rcr.Paint()
-    unported("tests_reader_test:298", "call Poppler.Page.render on Poppler.Page")
-    const data = unported("tests_reader_test:300", "call Cairo.ImageSurface.get_data on Cairo.ImageSurface")
-    const stride = unported("tests_reader_test:301", "call Cairo.ImageSurface.get_stride on Cairo.ImageSurface")
+    reopened.Page(0).RenderTo(rcr)
     var dark = 0
     for y in range(710, 750, 1) {
         for x in range(110, 240, 1) {
-            const b = data.At(y * stride + x * 4)
-            if i32.From(b) < 60 {
+            if (render.At(x, y) & 255) < 60 {
                 dark += 1
             }
         }
@@ -511,13 +507,11 @@ fn DarkestOnLine(data values.Octets) i32 {
         const cr = surface.Canvas()
         cr.SetSourceRgb(1.0, 1.0, 1.0)
         cr.Paint()
-        unported("tests_reader_test:341", "call Poppler.Page.render on Poppler.Page")
-        const px = unported("tests_reader_test:343", "call Cairo.ImageSurface.get_data on Cairo.ImageSurface")
-        const stride = unported("tests_reader_test:344", "call Cairo.ImageSurface.get_stride on Cairo.ImageSurface")
+        page.RenderTo(cr)
         var darkest = 255
         for y in range(148, 152 + 1, 1) {
             for x in range(40, 160, 10) {
-                const green = i32.From(px.At(y * stride + x * 4 + 1))
+                const green = values.IntOfU32((surface.At(x, y) >> 8) & 255)
                 darkest = numeric.MinInt(darkest, green)
             }
         }
@@ -532,7 +526,7 @@ fn DarkestOnLine(data values.Octets) i32 {
     panic("not reached")
 }
 
-fn TestZeroAreaBorders() void {
+fn testZeroAreaBorders() void {
     const original = ZeroAreaPdf()
     values.Assert(DarkestOnLine(original) > 200)
     const fixedData = HairlineFixApply(original, .None)
@@ -542,23 +536,31 @@ fn TestZeroAreaBorders() void {
     values.Assert(HairlineFixRewrite(plain).IsNull())
 }
 
-fn Main(args cells.List<String>) i32 {
-    var args2 = args.Clone()
-    unported("tests_reader_test:369", "function GLib.Test.init")
+fn withReaderSample(run fn() void) void {
     SetSamplePath(values.JoinPath([values.TemporaryDirectory(), "reader-test-" + cells.Substring(values.NewUuid(), 0, 8) + ".pdf"]))
     MakeSample(SamplePath())
-    unported("tests_reader_test:372", "function GLib.Test.add_func")
-    unported("tests_reader_test:373", "function GLib.Test.add_func")
-    unported("tests_reader_test:374", "function GLib.Test.add_func")
-    unported("tests_reader_test:375", "function GLib.Test.add_func")
-    unported("tests_reader_test:376", "function GLib.Test.add_func")
-    unported("tests_reader_test:377", "function GLib.Test.add_func")
-    unported("tests_reader_test:378", "function GLib.Test.add_func")
-    unported("tests_reader_test:379", "function GLib.Test.add_func")
-    unported("tests_reader_test:380", "function GLib.Test.add_func")
-    unported("tests_reader_test:381", "function GLib.Test.add_func")
-    unported("tests_reader_test:382", "function GLib.Test.add_func")
-    const result = unported("tests_reader_test:383", "function GLib.Test.run")
+    run()
     discard values.RemoveFile(SamplePath())
-    return result
 }
+
+test "reader quads" { withReaderSample(fn() void { testQuadDirections() }) }
+
+test "reader lines" { withReaderSample(fn() void { testLineGrouping() }) }
+
+test "reader leading space lines" { withReaderSample(fn() void { testLeadingSpaceLines() }) }
+
+test "reader narrow glyph lines" { withReaderSample(fn() void { testNarrowGlyphLines() }) }
+
+test "reader vertical lines" { withReaderSample(fn() void { testVerticalLines() }) }
+
+test "reader singleton vertical save" { withReaderSample(fn() void { testSingletonAndVerticalSave() }) }
+
+test "reader unrotate color" { withReaderSample(fn() void { testUnrotateAndColor() }) }
+
+test "reader markup save" { withReaderSample(fn() void { testMarkupAndSave() }) }
+
+test "reader stamp appearance" { withReaderSample(fn() void { testStampKeepsAppearance() }) }
+
+test "reader overwrite mode" { withReaderSample(fn() void { testOverwriteKeepsMode() }) }
+
+test "reader zero area borders" { withReaderSample(fn() void { testZeroAreaBorders() }) }

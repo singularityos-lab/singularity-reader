@@ -5,40 +5,23 @@ import sinty.drawing
 import sinty.fibers
 import sinty.pdfengine
 import sinty.platform
-import sinty.streams
 import sinty.poppler
+import sinty.streams
 import sinty.values
 import sit.gio
 import std.format
 import std.text as strings
 
-@threadlocal
-var tmpdirKept String = ""
-
-fn Tmpdir() String { tmpdirKept.With(fn(value String) String { strings.Copy(value) }) }
-
-fn SetTmpdir(fresh String) void {
-    tmpdirKept.Edit(fn(&value String) void capture(fresh) { value = strings.Copy(fresh) })
-}
-
-fn Check(condition bool, what String) void {
-    if !condition {
-        values.PrintError("FAIL: " + what + "\n")
-        unported("tests_pro_test:8", "function GLib.Process.exit")
-    }
-    values.Print("ok " + what + "\n")
-}
-
-fn Sample(name String) String {
-    const path = values.JoinPath([Tmpdir(), strings.Copy(name)])
+fn proSample(name String) String {
+    const path = values.JoinPath([testFolder(), strings.Copy(name)])
     const surface = drawing.NewPdfPicture(path, 595.0, 842.0)
     for p in range(0, 2, 1) {
         const cr = surface.Canvas()
-        unported("tests_pro_test:18", "call Cairo.Context.select_font_face on Cairo.Context")
+        cr.SelectFontFace("sans-serif", .Normal, .Bold)
         cr.SetFontSize(22.0)
         cr.MoveTo(60.0, 90.0)
         cr.ShowText("Contract page " + format.I32(p + 1))
-        unported("tests_pro_test:22", "call Cairo.Context.select_font_face on Cairo.Context")
+        cr.SelectFontFace("serif", .Normal, .Normal)
         cr.SetFontSize(11.0)
         cr.MoveTo(60.0, 130.0)
         cr.ShowText("Customer email mario.rossi@example.com, card 4417 1234 5678 9113.")
@@ -54,11 +37,6 @@ fn Sample(name String) String {
     return path
 }
 
-fn Poppler(data values.Octets, password Option<String>) Result<poppler.Document, values.Fault> {
-    const got = poppler.OpenOctets(data.Copy(), password) else fault { return .Err(fault) }
-    return .Ok(got.Clone())
-}
-
 fn AllText(d poppler.Document) String {
     const s = cells.NewWriter()
     var i = 0
@@ -70,7 +48,7 @@ fn AllText(d poppler.Document) String {
     return s.Text()
 }
 
-fn TestAnnotations(path String) Result<bool, values.Fault> {
+fn proAnnotations(path String) Result<bool, values.Fault> {
     const got = pdfengine.DocumentOpenFile(path, "") else fault { return .Err(fault) }
     const e = got.Clone()
     discard pdfengine.AnnotationsShape(e, 0, pdfengine.ShapeKind.Rectangle, cells.RealsOf([100.0, 100.0, 200.0, 160.0]), cells.RealsOf([1.0, 0.0, 0.0]), cells.NullList<f64>(), 2.0, 1.0, "Tester", "Look")
@@ -79,7 +57,7 @@ fn TestAnnotations(path String) Result<bool, values.Fault> {
     const opts = pdfengine.NewSaveOptions()
     opts.SetMode(pdfengine.SaveMode.Incremental)
     const got2 = e.Save(opts) else fault { return .Err(fault) }
-    const got3 = Poppler(got2, .None) else fault { return .Err(fault) }
+    const got3 = openedBytes(got2, .None) else fault { return .Err(fault) }
     const pd = got3.Clone()
     var squares = 0
     var polygons = 0
@@ -96,11 +74,11 @@ fn TestAnnotations(path String) Result<bool, values.Fault> {
             stamps += 1
         }
     }
-    Check(squares == 1 && polygons == 1 && stamps == 1, "poppler sees shapes and stamp")
+    check(squares == 1 && polygons == 1 && stamps == 1, "poppler sees shapes and stamp")
     .Ok(true)
 }
 
-fn TestForms(path String) Result<bool, values.Fault> {
+fn proForms(path String) Result<bool, values.Fault> {
     const got = pdfengine.DocumentOpenFile(path, "") else fault { return .Err(fault) }
     const e = got.Clone()
     discard pdfengine.FormsCreateField(e, 0, pdfengine.FieldType.Text, "Name", pdfengine.RectOf(60.0, 600.0, 260.0, 620.0), cells.Texts(), "", 0)
@@ -110,7 +88,7 @@ fn TestForms(path String) Result<bool, values.Fault> {
     valuesValue.Set("Agree", "true")
     discard pdfengine.FormsImportValues(e, valuesValue)
     const got2 = e.Save(pdfengine.NoSaveOptions()) else fault { return .Err(fault) }
-    const got3 = Poppler(got2, .None) else fault { return .Err(fault) }
+    const got3 = openedBytes(got2, .None) else fault { return .Err(fault) }
     const pd = got3.Clone()
     var name = ""
     var agree = false
@@ -124,24 +102,24 @@ fn TestForms(path String) Result<bool, values.Fault> {
             agree = f.ButtonState()
         }
     }
-    Check(name == "Anna Bianchi" && agree, "poppler reads filled fields")
+    check(name == "Anna Bianchi" && agree, "poppler reads filled fields")
     .Ok(true)
 }
 
-fn TestRedaction(path String) Result<bool, values.Fault> {
+fn proRedaction(path String) Result<bool, values.Fault> {
     var count = 0
     var data = values.NoOctets()
     const got = values.ReadFile(path) else fault { return .Err(fault) }
     data = got.Clone()
     const got2 = OperationsRedactPattern(data, "", "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", &count) else fault { return .Err(fault) }
     const outData = got2.Clone()
-    const got3 = Poppler(outData, .None) else fault { return .Err(fault) }
+    const got3 = openedBytes(outData, .None) else fault { return .Err(fault) }
     const text = AllText(got3)
-    Check(count == 2 && !strings.Contains(text, "mario.rossi") && strings.Contains(text, "The parties agree"), "poppler confirms redaction")
+    check(count == 2 && !strings.Contains(text, "mario.rossi") && strings.Contains(text, "The parties agree"), "poppler confirms redaction")
     .Ok(true)
 }
 
-fn TestSecurity(path String) Result<bool, values.Fault> {
+fn proSecurity(path String) Result<bool, values.Fault> {
     var data = values.NoOctets()
     const got = values.ReadFile(path) else fault { return .Err(fault) }
     data = got.Clone()
@@ -150,7 +128,7 @@ fn TestSecurity(path String) Result<bool, values.Fault> {
     var refused = false
     var failure Option<values.Fault> = .None
     while true {
-        const got3 = Poppler(enc, .None) else fault {
+        const got3 = openedBytes(enc, .None) else fault {
             failure = .Some(fault)
             break
         }
@@ -162,42 +140,41 @@ fn TestSecurity(path String) Result<bool, values.Fault> {
         }
         None: {}
     }
-    const got3 = Poppler(enc, .Some("secret")) else fault { return .Err(fault) }
+    const got3 = openedBytes(enc, .Some("secret")) else fault { return .Err(fault) }
     const pd = got3.Clone()
-    Check(refused && strings.Contains(AllText(pd), "Contract page 2"), "poppler opens AES-256 only with the password")
+    check(refused && strings.Contains(AllText(pd), "Contract page 2"), "poppler opens AES-256 only with the password")
     const got4 = OperationsUnprotect(enc, "secret") else fault { return .Err(fault) }
     const plain = got4.Clone()
-    const got5 = Poppler(plain, .None) else fault { return .Err(fault) }
-    Check(strings.Contains(AllText(got5), "Contract"), "protection removed")
+    const got5 = openedBytes(plain, .None) else fault { return .Err(fault) }
+    check(strings.Contains(AllText(got5), "Contract"), "protection removed")
     .Ok(true)
 }
 
-fn TestStructure(path String) Result<bool, values.Fault> {
+fn proStructure(path String) Result<bool, values.Fault> {
     var data = values.NoOctets()
     const got = values.ReadFile(path) else fault { return .Err(fault) }
     data = got.Clone()
     const got2 = OperationsTag(data, "", "it-IT") else fault { return .Err(fault) }
     const tagged = got2.Clone()
-    const got3 = Poppler(tagged, .None) else fault { return .Err(fault) }
+    const got3 = openedBytes(tagged, .None) else fault { return .Err(fault) }
     const pd = got3.Clone()
-    const iter = unported("tests_pro_test:115", "new Poppler.StructureElementIter (Poppler.StructureElementIter)")
-    Check(!iter.IsNull(), "poppler reads the structure tree")
+    check(pd.IsTagged(), "poppler reads the structure tree")
     const got4 = OperationsLinearize(tagged, "") else fault { return .Err(fault) }
     const lin = got4.Clone()
-    const got5 = Poppler(lin, .None) else fault { return .Err(fault) }
-    Check(got5.IsLinearized(), "poppler reports linearized")
+    const got5 = openedBytes(lin, .None) else fault { return .Err(fault) }
+    check(got5.IsLinearized(), "poppler reports linearized")
     var remaining = 0
     const got6 = OperationsPdfa(data, "", "2b", &remaining) else fault { return .Err(fault) }
     const pdfa = got6.Clone()
     var holds = remaining == 0
     if holds {
-        const got7 = Poppler(pdfa, .None) else fault { return .Err(fault) }
+        const got7 = openedBytes(pdfa, .None) else fault { return .Err(fault) }
         holds = got7.NPages() == 2
     }
-    Check(holds, "pdf/a-2b conversion opens")
+    check(holds, "pdf/a-2b conversion opens")
     const got8 = OperationsWatermark(data, "", "BOZZA") else fault { return .Err(fault) }
     const wm = got8.Clone()
-    const got9 = Poppler(wm, .None) else fault { return .Err(fault) }
+    const got9 = openedBytes(wm, .None) else fault { return .Err(fault) }
     const wpage = got9.GetPage(0)
     const got10 = pdfengine.DocumentOpenBytes(wm, "") else fault { return .Err(fault) }
     const wdoc = got10.Clone()
@@ -209,15 +186,15 @@ fn TestStructure(path String) Result<bool, values.Fault> {
             found = true
         }
     }
-    Check(found && strings.Contains(values.Replaced(wpage.Text(), "\n", ""), "BO"), "watermark text present with its unicode map")
+    check(found && strings.Contains(values.Replaced(wpage.Text(), "\n", ""), "BO"), "watermark text present with its unicode map")
     const got11 = OperationsNumberPages(data, "", "contract.pdf") else fault { return .Err(fault) }
     const numbered = got11.Clone()
-    const got12 = Poppler(numbered, .None) else fault { return .Err(fault) }
-    Check(strings.Contains(values.Replaced(got12.GetPage(1).Text(), " ", ""), "2/2"), "page numbers present")
+    const got12 = openedBytes(numbered, .None) else fault { return .Err(fault) }
+    check(strings.Contains(values.Replaced(got12.GetPage(1).Text(), " ", ""), "2/2"), "page numbers present")
     .Ok(true)
 }
 
-fn TestEdit(path String) Result<bool, values.Fault> {
+fn proEdit(path String) Result<bool, values.Fault> {
     const got = pdfengine.DocumentOpenFile(path, "") else fault { return .Err(fault) }
     const e = got.Clone()
     const blocks = pdfengine.EditorBlocks(e, 0)
@@ -227,47 +204,45 @@ fn TestEdit(path String) Result<bool, values.Fault> {
             target = b.Clone()
         }
     }
-    Check(!target.IsNull(), "text block found")
+    check(!target.IsNull(), "text block found")
     const r = pdfengine.EditorReplaceBlock(e, 0, target, "Both parties accept the revised terms.", .None, 0.0)
     const got2 = e.Save(pdfengine.NoSaveOptions()) else fault { return .Err(fault) }
-    const got3 = Poppler(got2, .None) else fault { return .Err(fault) }
+    const got3 = openedBytes(got2, .None) else fault { return .Err(fault) }
     const pd = got3.Clone()
     const text = pd.GetPage(0).Text()
-    Check(strings.Contains(text, "Both parties accept the revised terms.") && !strings.Contains(text, "agree to the terms"), "edited text visible in poppler (" + r.FontFamily() + ")")
+    check(strings.Contains(text, "Both parties accept the revised terms.") && !strings.Contains(text, "agree to the terms"), "edited text visible in poppler (" + r.FontFamily() + ")")
     var w = 0
     var h = 0
-    const png = values.JoinPath([Tmpdir(), "pic.png"])
-    const pb = unported("tests_pro_test:146", "new Gdk.Pixbuf (Gdk.Pixbuf)")
-    unported("tests_pro_test:147", "call Gdk.Pixbuf.fill on Gdk.Pixbuf")
-    unported("tests_pro_test:148", "call Gdk.Pixbuf.savev on Gdk.Pixbuf")
+    const png = values.JoinPath([testFolder(), "pic.png"])
+    solidPicture(png, 40, 30, 0.2, 0.4, 0.8)
     const got4 = pdfengine.ImagesFromFile(e, png, &w, &h) else fault { return .Err(fault) }
     const img = got4.Clone()
     discard pdfengine.EditorAddImage(e, 0, img, pdfengine.RectOf(400.0, 500.0, 480.0, 560.0))
     const got5 = e.Save(pdfengine.NoSaveOptions()) else fault { return .Err(fault) }
-    const got6 = Poppler(got5, .None) else fault { return .Err(fault) }
+    const got6 = openedBytes(got5, .None) else fault { return .Err(fault) }
     const pd2 = got6.Clone()
-    Check(unported("tests_pro_test:152", "call GLib.List.length on Gee.ArrayList<Poppler.ImageMapping>") >= 1, "added image visible in poppler")
+    check(pd2.GetPage(0).GetImageMapping().Size() >= 1, "added image visible in poppler")
     .Ok(true)
 }
 
-fn TestOcr(path String, loop Unported_GLib_MainLoop) void {
+fn proOcr(path String, loop fibers.MainLoop) void {
     var failure Option<values.Fault> = .None
     while true {
-        const script = values.JoinPath([Tmpdir(), "fake-ocr.sh"])
+        const script = values.JoinPath([testFolder(), "fake-ocr.sh"])
         const done = values.WriteFile(script, values.OctetsOfText("#!/bin/sh\nprintf 'level\\tpage_num\\tblock_num\\tpar_num\\tline_num\\tword_num\\tleft\\ttop\\twidth\\theight\\tconf\\ttext\\n1\\t1\\t0\\t0\\t0\\t0\\t0\\t0\\t2480\\t3508\\t-1\\t\\n5\\t1\\t1\\t1\\t1\\t1\\t400\\t1400\\t420\\t90\\t96\\tSCANNED\\n5\\t1\\t1\\t1\\t1\\t2\\t860\\t1400\\t300\\t90\\t95\\tWORDS\\n'\n")) else fault {
             failure = .Some(fault)
             break
         }
         discard done
         discard gio.Chmod(script, 493)
-        const confDir = values.JoinPath([Tmpdir(), "config", "singularity"])
+        const confDir = values.JoinPath([testFolder(), "config", "singularity"])
         discard values.MakeDirectories(confDir)
         const done2 = values.WriteFile(values.JoinPath([strings.Copy(confDir), "text-recognition.conf"]), values.OctetsOfText("[Text Recognition]\nEngine=command\nCommand=" + script + " %f\n")) else fault {
             failure = .Some(fault)
             break
         }
         discard done2
-        unported("tests_pro_test:163", "function GLib.Environment.set_variable")
+        discard platform.SetEnvironment("XDG_CONFIG_HOME", values.JoinPath([testFolder(), "config"]), true)
         var data = values.NoOctets()
         const got = values.ReadFile(path) else fault {
             failure = .Some(fault)
@@ -280,68 +255,68 @@ fn TestOcr(path String, loop Unported_GLib_MainLoop) void {
             break
         }
         const outData = got2.Clone()
-        const got3 = Poppler(outData, .None) else fault {
+        const got3 = openedBytes(outData, .None) else fault {
             failure = .Some(fault)
             break
         }
         const text = AllText(got3)
-        Check(words == 4 && strings.Contains(text, "SCANNED WORDS"), "text layer from the recognizer is searchable in poppler")
+        check(words == 4 && strings.Contains(text, "SCANNED WORDS"), "text layer from the recognizer is searchable in poppler")
         break
     }
     match failure {
         Some(e): {
-            values.PrintError("FAIL: ocr " + e.Message + "\n")
-            unported("tests_pro_test:172", "function GLib.Process.exit")
+            panic("FAIL: ocr " + e.Message)
         }
         None: {}
     }
-    unported("tests_pro_test:174", "call GLib.MainLoop.quit on GLib.MainLoop")
+    loop.Quit()
 }
 
-fn Main(args cells.List<String>) i32 {
+fn runPro() i32 {
     const got = platform.MakeTemporaryFolder("reader-pro-XXXXXX") else fault { panic(fault.Message) }
-    SetTmpdir(strings.Copy(got))
+    setTestFolder(strings.Copy(got))
     var failure Option<values.Fault> = .None
     while true {
-        const path = Sample("contract.pdf")
-        const done = TestAnnotations(path) else fault {
+        const path = proSample("contract.pdf")
+        const done = proAnnotations(path) else fault {
             failure = .Some(fault)
             break
         }
         discard done
-        const done2 = TestForms(path) else fault {
+        const done2 = proForms(path) else fault {
             failure = .Some(fault)
             break
         }
         discard done2
-        const done3 = TestRedaction(path) else fault {
+        const done3 = proRedaction(path) else fault {
             failure = .Some(fault)
             break
         }
         discard done3
-        const done4 = TestSecurity(path) else fault {
+        const done4 = proSecurity(path) else fault {
             failure = .Some(fault)
             break
         }
         discard done4
-        const done5 = TestStructure(path) else fault {
+        const done5 = proStructure(path) else fault {
             failure = .Some(fault)
             break
         }
         discard done5
-        const done6 = TestEdit(path) else fault {
+        const done6 = proEdit(path) else fault {
             failure = .Some(fault)
             break
         }
         discard done6
-        const loop = unported("tests_pro_test:187", "new GLib.MainLoop (GLib.MainLoop)")
+        const loop = fibers.NewMainLoop()
         const path2 = strings.Copy(path)
-        fibers.Start(fn() void capture($path2, loop) {
-            TestOcr(path2, loop)
+        const loop2 = loop.Clone()
+        fibers.Start(fn() void capture($path2, $loop2) {
+            proOcr(path2, loop2)
         })
-        unported("tests_pro_test:189", "call GLib.MainLoop.run on GLib.MainLoop")
+        loop.Run()
         const summary = SummarizerSummarize("First sentence talks about the contract terms. Second sentence is filler text here. The contract terms define payment and contract duration. Unrelated closing remark about weather today.", 2)
-        Check(summary.Size() == 2, "summary picks two sentences")
+        check(summary.Size() == 2, "summary picks two sentences")
         break
     }
     match failure {
@@ -353,3 +328,5 @@ fn Main(args cells.List<String>) i32 {
     }
     return 0
 }
+
+test "reader professional tools" { expect(runPro() == 0) }

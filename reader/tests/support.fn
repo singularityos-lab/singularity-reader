@@ -1,0 +1,48 @@
+package reader
+
+import sinty.cells
+import sinty.drawing
+import sinty.poppler
+import sinty.streams
+import sinty.values
+import sit
+import std.text as strings
+
+@threadlocal
+var testFolderKept String = ""
+
+fn testFolder() String { testFolderKept.With(fn(value String) String { strings.Copy(value) }) }
+
+fn setTestFolder(fresh String) void {
+    testFolderKept.Edit(fn(&value String) void capture(fresh) { value = strings.Copy(fresh) })
+}
+
+fn check(condition bool, what String) void {
+    if !condition { panic("FAIL: " + what) }
+    values.Print("ok " + what + "\n")
+}
+
+fn openedBytes(data values.Octets, password Option<String>) Result<poppler.Document, values.Fault> { poppler.OpenOctets(data.Copy(), password) }
+
+/// Runs a program in the folder of the test and returns its status, output and errors.
+fn runTool(arguments cells.List<String>) Result<toolRun, values.Fault> {
+    const launcher = streams.NewSubprocessLauncher(streams.StdoutPipe() | streams.StderrPipe())
+    launcher.SetCwd(testFolder())
+    const process = launcher.Spawnv(arguments) else fault { return .Err(fault) }
+    const made = process.Communicate(values.NoOctets(), streams.NoCancellable()) else fault { return .Err(fault) }
+    .Ok(toolRun { status = process.ExitStatus() output = made.Output.Text() errors = made.Errors.Text() })
+}
+
+struct toolRun {
+    status i32
+    output String
+    errors String
+}
+
+fn solidPicture(path String, width i32, height i32, red f64, green f64, blue f64) void {
+    const picture = drawing.NewPictureOf(sit.SurfaceFormat.Rgb24, width, height)
+    const canvas = picture.Canvas()
+    canvas.SetSourceRgb(red, green, blue)
+    canvas.Paint()
+    values.Assert(picture.WritePng(path))
+}

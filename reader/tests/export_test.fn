@@ -5,36 +5,20 @@ import sinty.drawing
 import sinty.platform
 import sinty.poppler
 import sinty.values
+import sinty.xmldoc
 import sit
 import std.format
 import std.text as strings
 
-@threadlocal
-var dirKept String = ""
-
-fn Dir() String { dirKept.With(fn(value String) String { strings.Copy(value) }) }
-
-fn SetDir(fresh String) void {
-    dirKept.Edit(fn(&value String) void capture(fresh) { value = strings.Copy(fresh) })
-}
-
-fn Check(condition bool, what String) void {
-    if !condition {
-        values.PrintError("FAIL: " + what + "\n")
-        unported("tests_export_test:8", "function GLib.Process.exit")
-    }
-    values.Print("ok " + what + "\n")
-}
-
-fn MakeSample() String {
-    const path = values.JoinPath([Dir(), "sample.pdf"])
+fn exportSample() String {
+    const path = values.JoinPath([testFolder(), "sample.pdf"])
     const surface = drawing.NewPdfPicture(path, 595.0, 842.0)
     const cr = surface.Canvas()
-    unported("tests_export_test:17", "call Cairo.Context.select_font_face on Cairo.Context")
+    cr.SelectFontFace("Sans", .Normal, .Bold)
     cr.SetFontSize(24.0)
     cr.MoveTo(60.0, 80.0)
     cr.ShowText("Annual Summary")
-    unported("tests_export_test:21", "call Cairo.Context.select_font_face on Cairo.Context")
+    cr.SelectFontFace("Sans", .Normal, .Normal)
     cr.SetFontSize(11.0)
     const para = cells.TextsOf(["Our company reached many goals this year and the results", "exceeded the expectations of the whole board of directors."])
     var y = 120.0
@@ -43,10 +27,10 @@ fn MakeSample() String {
         cr.ShowText(line)
         y = y + 14.0
     }
-    unported("tests_export_test:30", "call Cairo.Context.select_font_face on Cairo.Context")
+    cr.SelectFontFace("Sans", .Normal, .Bold)
     cr.MoveTo(60.0, y + 10.0)
     cr.ShowText("Important note")
-    unported("tests_export_test:33", "call Cairo.Context.select_font_face on Cairo.Context")
+    cr.SelectFontFace("Sans", .Normal, .Normal)
     const table = values.GridOf<String>(cells.TextsOf(["Item", "Quantity", "Price", "Apples", "12", "1,234.50", "Pears", "7", "3.25", "Plums", "30", "0.99"]), 3)
     for r in range(0, 4, 1) {
         for c in range(0, 3, 1) {
@@ -72,56 +56,29 @@ fn MakeSample() String {
 }
 
 fn WellFormed(xml String) bool {
-    const parser = unported("tests_export_test:64", "new void (GLib.MarkupParser)")
-    const ctx = unported("tests_export_test:65", "new GLib.MarkupParseContext (GLib.MarkupParseContext)")
-    var failure Option<values.Fault> = .None
-    while true {
-        unported("tests_export_test:67", "call GLib.MarkupParseContext.parse on GLib.MarkupParseContext")
-        unported("tests_export_test:68", "call GLib.MarkupParseContext.end_parse on GLib.MarkupParseContext")
-        return true
-    }
-    match failure {
-        Some(e): {
-            values.PrintError("xml: " + e.Message + "\n")
-            return false
-        }
-        None: {}
-    }
-    panic("not reached")
+    const document = xmldoc.Read(xml, xmldoc.NoError() | xmldoc.NoWarning() | xmldoc.NoNet()) else { return false }
+    !document.Root().IsNull()
 }
 
 fn ZipOf(name String) Result<ZipReader, values.Fault> {
     var data = values.NoOctets()
-    const got = values.ReadFile(values.JoinPath([Dir(), strings.Copy(name)])) else fault { return .Err(fault) }
+    const got = values.ReadFile(values.JoinPath([testFolder(), strings.Copy(name)])) else fault { return .Err(fault) }
     data = got.Clone()
     const got2 = NewZipReader(data) else fault { return .Err(fault) }
     return .Ok(got2.Clone())
 }
 
 fn UnzipOk(name String) bool {
-    const unzip = unported("tests_export_test:83", "function GLib.Environment.find_program_in_path")
-    if unzip.IsNone() return true
-    var status = 0
-    var failure Option<values.Fault> = .None
-    while true {
-        unported("tests_export_test:87", "function GLib.Process.spawn_sync")
-        break
-    }
-    match failure {
-        Some(e): {
-            return false
-        }
-        None: {}
-    }
-    return status == 0
+    const done = runTool(cells.TextsOf(["unzip", "-tq", values.JoinPath([testFolder(), strings.Copy(name)])])) else { return true }
+    done.status == 0
 }
 
-fn Main(args cells.List<String>) i32 {
+fn runExport() i32 {
     const got = platform.MakeTemporaryFolder("reader-export-XXXXXX") else fault { panic(fault.Message) }
-    SetDir(strings.Copy(got))
+    setTestFolder(strings.Copy(got))
     var failure Option<values.Fault> = .None
     while true {
-        const path = MakeSample()
+        const path = exportSample()
         const got2 = poppler.OpenUri(platform.FileForPath(path).GetUri(), .None) else fault {
             failure = .Some(fault)
             break
@@ -129,12 +86,12 @@ fn Main(args cells.List<String>) i32 {
         const doc = got2.Clone()
         for formatValue in ExporterFormats().Items() {
             const name = "out." + ExporterExtension(formatValue)
-            const done = ExporterExport(doc, formatValue, platform.FileForPath(values.JoinPath([Dir(), strings.Copy(name)])), 0, -1, 150.0) else fault {
+            const done = ExporterExport(doc, formatValue, platform.FileForPath(values.JoinPath([testFolder(), strings.Copy(name)])), 0, -1, 150.0) else fault {
                 failure = .Some(fault)
                 break
             }
             discard done
-            Check(ExporterLabel(formatValue) != "", "label " + formatValue)
+            check(ExporterLabel(formatValue) != "", "label " + formatValue)
         }
         if !failure.IsNone() break
         const got3 = ZipOf("out.docx") else fault {
@@ -147,14 +104,14 @@ fn Main(args cells.List<String>) i32 {
             break
         }
         const d = cells.CopyOption(got4)
-        Check(WellFormed(cells.OrEmpty(d)), "docx document.xml well formed")
-        Check(strings.Contains(cells.OrEmpty(d), "exceeded the expectations"), "docx paragraph text")
-        Check(strings.Contains(cells.OrEmpty(d), "<w:tbl>") && strings.Contains(cells.OrEmpty(d), "Apples") && strings.Contains(cells.OrEmpty(d), "1,234.50"), "docx table")
-        Check(strings.Contains(cells.OrEmpty(d), "Heading1"), "docx heading style")
-        Check(strings.Contains(cells.OrEmpty(d), "<w:b/>"), "docx bold run")
-        Check(strings.Contains(cells.OrEmpty(d), "w:type=\"page\""), "docx page break")
-        Check(docx.Has("word/media/image1.png") && strings.Contains(cells.OrEmpty(d), "r:embed=\"rIdImg1\""), "docx picture")
-        Check(cells.IndexOf(cells.OrEmpty(d), "Apples", 0) < cells.IndexOf(cells.OrEmpty(d), "rIdImg1", 0) && cells.IndexOf(cells.OrEmpty(d), "rIdImg1", 0) < cells.IndexOf(cells.OrEmpty(d), "after the picture", 0), "docx reading order")
+        check(WellFormed(cells.OrEmpty(d)), "docx document.xml well formed")
+        check(strings.Contains(cells.OrEmpty(d), "exceeded the expectations"), "docx paragraph text")
+        check(strings.Contains(cells.OrEmpty(d), "<w:tbl>") && strings.Contains(cells.OrEmpty(d), "Apples") && strings.Contains(cells.OrEmpty(d), "1,234.50"), "docx table")
+        check(strings.Contains(cells.OrEmpty(d), "Heading1"), "docx heading style")
+        check(strings.Contains(cells.OrEmpty(d), "<w:b/>"), "docx bold run")
+        check(strings.Contains(cells.OrEmpty(d), "w:type=\"page\""), "docx page break")
+        check(docx.Has("word/media/image1.png") && strings.Contains(cells.OrEmpty(d), "r:embed=\"rIdImg1\""), "docx picture")
+        check(cells.IndexOf(cells.OrEmpty(d), "Apples", 0) < cells.IndexOf(cells.OrEmpty(d), "rIdImg1", 0) && cells.IndexOf(cells.OrEmpty(d), "rIdImg1", 0) < cells.IndexOf(cells.OrEmpty(d), "after the picture", 0), "docx reading order")
         const got5 = docx.ReadText("word/styles.xml") else fault {
             failure = .Some(fault)
             break
@@ -167,19 +124,19 @@ fn Main(args cells.List<String>) i32 {
             }
             holds = WellFormed(cells.OrEmpty(got6))
         }
-        Check(holds, "docx parts well formed")
+        check(holds, "docx parts well formed")
         const got7 = ZipOf("out.odt") else fault {
             failure = .Some(fault)
             break
         }
         const odt = got7.Clone()
-        Check(odt.Names().At(0) == "mimetype", "odt mimetype first")
+        check(odt.Names().At(0) == "mimetype", "odt mimetype first")
         const got8 = odt.ReadText("content.xml") else fault {
             failure = .Some(fault)
             break
         }
         const oc = cells.CopyOption(got8)
-        Check(WellFormed(cells.OrEmpty(oc)) && strings.Contains(cells.OrEmpty(oc), "<table:table ") && strings.Contains(cells.OrEmpty(oc), "text:outline-level=\"1\"") && strings.Contains(cells.OrEmpty(oc), "Pictures/image1.png"), "odt content")
+        check(WellFormed(cells.OrEmpty(oc)) && strings.Contains(cells.OrEmpty(oc), "<table:table ") && strings.Contains(cells.OrEmpty(oc), "text:outline-level=\"1\"") && strings.Contains(cells.OrEmpty(oc), "Pictures/image1.png"), "odt content")
         const got9 = odt.ReadText("styles.xml") else fault {
             failure = .Some(fault)
             break
@@ -192,7 +149,7 @@ fn Main(args cells.List<String>) i32 {
             }
             holds2 = WellFormed(cells.OrEmpty(got10))
         }
-        Check(holds2, "odt parts well formed")
+        check(holds2, "odt parts well formed")
         const got11 = ZipOf("out.xlsx") else fault {
             failure = .Some(fault)
             break
@@ -203,8 +160,8 @@ fn Main(args cells.List<String>) i32 {
             break
         }
         const s1 = cells.CopyOption(got12)
-        Check(WellFormed(cells.OrEmpty(s1)) && xlsx.Has("xl/worksheets/sheet2.xml"), "xlsx sheets")
-        Check(strings.Contains(cells.OrEmpty(s1), "<v>1234.5</v>") && strings.Contains(cells.OrEmpty(s1), "<v>12</v>") && strings.Contains(cells.OrEmpty(s1), ">Apples<"), "xlsx numeric cells")
+        check(WellFormed(cells.OrEmpty(s1)) && xlsx.Has("xl/worksheets/sheet2.xml"), "xlsx sheets")
+        check(strings.Contains(cells.OrEmpty(s1), "<v>1234.5</v>") && strings.Contains(cells.OrEmpty(s1), "<v>12</v>") && strings.Contains(cells.OrEmpty(s1), ">Apples<"), "xlsx numeric cells")
         const got13 = ZipOf("out.ods") else fault {
             failure = .Some(fault)
             break
@@ -215,13 +172,13 @@ fn Main(args cells.List<String>) i32 {
             break
         }
         const sc = cells.CopyOption(got14)
-        Check(WellFormed(cells.OrEmpty(sc)) && strings.Contains(cells.OrEmpty(sc), "office:value=\"1234.5\""), "ods numeric cells")
+        check(WellFormed(cells.OrEmpty(sc)) && strings.Contains(cells.OrEmpty(sc), "office:value=\"1234.5\""), "ods numeric cells")
         const got15 = ZipOf("out.pptx") else fault {
             failure = .Some(fault)
             break
         }
         const pptx = got15.Clone()
-        Check(pptx.Has("ppt/slides/slide1.xml") && pptx.Has("ppt/slides/slide2.xml") && !pptx.Has("ppt/slides/slide3.xml"), "pptx slides")
+        check(pptx.Has("ppt/slides/slide1.xml") && pptx.Has("ppt/slides/slide2.xml") && !pptx.Has("ppt/slides/slide3.xml"), "pptx slides")
         const got16 = pptx.ReadText("ppt/presentation.xml") else fault {
             failure = .Some(fault)
             break
@@ -242,12 +199,12 @@ fn Main(args cells.List<String>) i32 {
             }
             holds4 = WellFormed(cells.OrEmpty(got18))
         }
-        Check(holds4, "pptx parts well formed")
+        check(holds4, "pptx parts well formed")
         const got19 = pptx.ReadText("ppt/presentation.xml") else fault {
             failure = .Some(fault)
             break
         }
-        Check(strings.Contains(cells.OrEmpty(got19), "cx=\"7556500\" cy=\"10693400\""), "pptx slide size")
+        check(strings.Contains(cells.OrEmpty(got19), "cx=\"7556500\" cy=\"10693400\""), "pptx slide size")
         const got20 = ZipOf("out.odp") else fault {
             failure = .Some(fault)
             break
@@ -257,38 +214,38 @@ fn Main(args cells.List<String>) i32 {
             failure = .Some(fault)
             break
         }
-        Check(WellFormed(cells.OrEmpty(got21)) && odp.Has("Pictures/page2.png"), "odp pages")
-        const got22 = drawing.OpenPicture(values.JoinPath([Dir(), "out-1.png"])) else fault {
+        check(WellFormed(cells.OrEmpty(got21)) && odp.Has("Pictures/page2.png"), "odp pages")
+        const got22 = drawing.OpenPicture(values.JoinPath([testFolder(), "out-1.png"])) else fault {
             failure = .Some(fault)
             break
         }
         const png = got22.Clone()
-        Check(png.Width() == 1240 && png.Height() == 1755, "png size at 150 dpi (" + format.I32(png.Width()) + "x" + format.I32(png.Height()) + ")")
-        Check(values.FileExists(values.JoinPath([Dir(), "out-2.jpg"])), "jpeg pages")
-        Check(values.FileExists(values.JoinPath([Dir(), "out-2.tiff"])), "tiff pages")
+        check(png.Width() == 1240 && png.Height() == 1755, "png size at 150 dpi (" + format.I32(png.Width()) + "x" + format.I32(png.Height()) + ")")
+        check(values.FileExists(values.JoinPath([testFolder(), "out-2.jpg"])), "jpeg pages")
+        check(values.FileExists(values.JoinPath([testFolder(), "out-2.tiff"])), "tiff pages")
         var txt Option<String> = .None
-        const got23 = values.ReadFile(values.JoinPath([Dir(), "out.txt"])) else fault {
+        const got23 = values.ReadFile(values.JoinPath([testFolder(), "out.txt"])) else fault {
             failure = .Some(fault)
             break
         }
         txt = .Some(got23.Text())
-        Check(strings.Contains(cells.OrEmpty(txt), "Annual Summary") && strings.Contains(cells.OrEmpty(txt), cells.CharText(12)), "text export")
+        check(strings.Contains(cells.OrEmpty(txt), "Annual Summary") && strings.Contains(cells.OrEmpty(txt), cells.CharText(12)), "text export")
         var html Option<String> = .None
-        const got24 = values.ReadFile(values.JoinPath([Dir(), "out.html"])) else fault {
+        const got24 = values.ReadFile(values.JoinPath([testFolder(), "out.html"])) else fault {
             failure = .Some(fault)
             break
         }
         html = .Some(got24.Text())
-        Check(strings.Contains(cells.OrEmpty(html), "<h1>Annual Summary</h1>") && strings.Contains(cells.OrEmpty(html), "<table>"), "html export")
+        check(strings.Contains(cells.OrEmpty(html), "<h1>Annual Summary</h1>") && strings.Contains(cells.OrEmpty(html), "<table>"), "html export")
         for n in cells.TextsOf(["out.docx", "out.odt", "out.xlsx", "out.ods", "out.pptx", "out.odp"]).Items() {
-            Check(UnzipOk(n), "unzip -t " + n)
+            check(UnzipOk(n), "unzip -t " + n)
         }
-        const done = ExporterExport(doc, "png", platform.FileForPath(values.JoinPath([Dir(), "single.png"])), 1, 1, 150.0) else fault {
+        const done = ExporterExport(doc, "png", platform.FileForPath(values.JoinPath([testFolder(), "single.png"])), 1, 1, 150.0) else fault {
             failure = .Some(fault)
             break
         }
         discard done
-        Check(values.FileExists(values.JoinPath([Dir(), "single.png"])), "single page image name")
+        check(values.FileExists(values.JoinPath([testFolder(), "single.png"])), "single page image name")
         break
     }
     match failure {
@@ -298,6 +255,8 @@ fn Main(args cells.List<String>) i32 {
         }
         None: {}
     }
-    values.Print("export dir " + Dir() + "\n")
+    values.Print("export dir " + testFolder() + "\n")
     return 0
 }
+
+test "reader export formats" { expect(runExport() == 0) }

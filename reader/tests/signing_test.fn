@@ -7,72 +7,39 @@ import sinty.platform
 import sinty.values
 import std.text as strings
 
-@threadlocal
-var dirKept String = ""
-
-fn Dir() String { dirKept.With(fn(value String) String { strings.Copy(value) }) }
-
-fn SetDir(fresh String) void {
-    dirKept.Edit(fn(&value String) void capture(fresh) { value = strings.Copy(fresh) })
-}
-
-fn Check(condition bool, what String) void {
-    if !condition {
-        values.PrintError("FAIL: " + what + "\n")
-        unported("tests_signing_test:8", "function GLib.Process.exit")
-    }
-    values.Print("ok " + what + "\n")
-}
-
 fn Sh(command String) String {
-    var outText Option<String> = .None
-    var errText Option<String> = .None
-    var status = 0
-    var failure Option<values.Fault> = .None
-    while true {
-        unported("tests_signing_test:17", "function GLib.Process.spawn_sync")
-        break
-    }
-    match failure {
-        Some(e): {
-            values.PrintError("FAIL: " + e.Message + "\n")
-            unported("tests_signing_test:20", "function GLib.Process.exit")
-        }
-        None: {}
-    }
-    if status != 0 {
-        values.PrintError("command " + command + ": " + cells.OrEmpty(errText) + "\n")
-    }
-    return cells.OrEmpty(outText) + cells.OrEmpty(errText)
+    const done = runTool(cells.TextsOf(["sh", "-c", strings.Copy(command)])) else fault { panic(fault.Message) }
+    if done.status != 0 { values.PrintError("command " + command + ": " + done.errors + "\n") }
+    done.output + done.errors
 }
 
-fn Path(name String) String {
-    return values.JoinPath([Dir(), strings.Copy(name)])
+fn signingPath(name String) String {
+    return values.JoinPath([testFolder(), strings.Copy(name)])
 }
 
 fn MakePki() Result<bool, values.Fault> {
     discard Sh("openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 30 -subj '/CN=Test Root CA' -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign,cRLSign")
     discard Sh("openssl req -newkey rsa:2048 -nodes -keyout signer.key -out signer.csr -subj '/CN=Mario Rossi/O=Example'")
-    const done = values.WriteFile(Path("signer.ext"), values.OctetsOfText("basicConstraints=CA:FALSE\nkeyUsage=critical,digitalSignature,nonRepudiation\n")) else fault { return .Err(fault) }
+    const done = values.WriteFile(signingPath("signer.ext"), values.OctetsOfText("basicConstraints=CA:FALSE\nkeyUsage=critical,digitalSignature,nonRepudiation\n")) else fault { return .Err(fault) }
     discard done
     discard Sh("openssl x509 -req -in signer.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out signer.crt -days 30 -extfile signer.ext")
     discard Sh("openssl pkcs12 -export -inkey signer.key -in signer.crt -certfile ca.crt -out signer.p12 -passout pass:secret")
     discard Sh("openssl req -newkey rsa:2048 -nodes -keyout tsa.key -out tsa.csr -subj '/CN=Test TSA'")
-    const done2 = values.WriteFile(Path("tsa.ext"), values.OctetsOfText("basicConstraints=CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=critical,timeStamping\n")) else fault { return .Err(fault) }
+    const done2 = values.WriteFile(signingPath("tsa.ext"), values.OctetsOfText("basicConstraints=CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=critical,timeStamping\n")) else fault { return .Err(fault) }
     discard done2
     discard Sh("openssl x509 -req -in tsa.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out tsa.crt -days 30 -extfile tsa.ext")
-    const done3 = values.WriteFile(Path("tsaserial"), values.OctetsOfText("01\n")) else fault { return .Err(fault) }
+    const done3 = values.WriteFile(signingPath("tsaserial"), values.OctetsOfText("01\n")) else fault { return .Err(fault) }
     discard done3
-    const done4 = values.WriteFile(Path("ts.cnf"), values.OctetsOfText("[ tsa ]\ndefault_tsa = tsa_config1\n[ tsa_config1 ]\nserial = " + Path("tsaserial") + "\ndefault_policy = 1.2.3.4.1\ndigests = sha256\naccuracy = secs:1\nordering = yes\ntsa_name = no\ness_cert_id_chain = no\ness_cert_id_alg = sha256\nsigner_digest = sha256\n")) else fault { return .Err(fault) }
+    const done4 = values.WriteFile(signingPath("ts.cnf"), values.OctetsOfText("[ tsa ]\ndefault_tsa = tsa_config1\n[ tsa_config1 ]\nserial = " + signingPath("tsaserial") + "\ndefault_policy = 1.2.3.4.1\ndigests = sha256\naccuracy = secs:1\nordering = yes\ntsa_name = no\ness_cert_id_chain = no\ness_cert_id_alg = sha256\nsigner_digest = sha256\n")) else fault { return .Err(fault) }
     discard done4
     .Ok(true)
 }
 
-fn Sample() String {
-    const p = Path("sample.pdf")
+fn signingSample() String {
+    const p = signingPath("sample.pdf")
     const surface = drawing.NewPdfPicture(p, 595.0, 842.0)
     const cr = surface.Canvas()
-    unported("tests_signing_test:47", "call Cairo.Context.select_font_face on Cairo.Context")
+    cr.SelectFontFace("sans-serif", .Normal, .Normal)
     cr.SetFontSize(14.0)
     cr.MoveTo(60.0, 90.0)
     cr.ShowText("Contract to be signed")
@@ -82,17 +49,17 @@ fn Sample() String {
 }
 
 fn LocalTsa(request values.Octets) Result<values.Octets, values.Fault> {
-    const done = values.WriteFile(Path("req.tsq"), request) else fault { return .Err(fault) }
+    const done = values.WriteFile(signingPath("req.tsq"), request) else fault { return .Err(fault) }
     discard done
-    discard values.RemoveFile(Path("resp.tsr"))
+    discard values.RemoveFile(signingPath("resp.tsr"))
     discard Sh("openssl ts -reply -queryfile req.tsq -config ts.cnf -inkey tsa.key -signer tsa.crt -out resp.tsr")
     var data = values.NoOctets()
-    const got = values.ReadFile(Path("resp.tsr")) else fault { return .Err(fault) }
+    const got = values.ReadFile(signingPath("resp.tsr")) else fault { return .Err(fault) }
     data = got.Clone()
     return .Ok(data.Copy())
 }
 
-fn Request() pdfengine.SignatureRequest {
+fn signingRequest() pdfengine.SignatureRequest {
     const req = pdfengine.NewSignatureRequest()
     req.SetPage(0)
     req.SetRect(pdfengine.RectOf(300.0, 60.0, 540.0, 130.0))
@@ -101,14 +68,14 @@ fn Request() pdfengine.SignatureRequest {
     return req
 }
 
-fn Main(args cells.List<String>) i32 {
+fn runSigning() i32 {
     var failure Option<values.Fault> = .None
     while true {
         const got = platform.MakeTemporaryFolder("reader-signing-XXXXXX") else fault {
             failure = .Some(fault)
             break
         }
-        SetDir(strings.Copy(got))
+        setTestFolder(strings.Copy(got))
         break
     }
     match failure {
@@ -117,8 +84,8 @@ fn Main(args cells.List<String>) i32 {
         }
         None: {}
     }
-    unported("tests_signing_test:80", "function GLib.Environment.set_variable")
-    const pdf = Sample()
+    discard platform.SetEnvironment("XDG_DATA_HOME", signingPath("data"), true)
+    const pdf = signingSample()
     var failure2 Option<values.Fault> = .None
     while true {
         const done = MakePki() else fault {
@@ -129,7 +96,11 @@ fn Main(args cells.List<String>) i32 {
         var refused = false
         var failure3 Option<values.Fault> = .None
         while true {
-            unported("tests_signing_test:86", "function Singularity.Apps.Reader.SigningNative.SignKey.pkcs12")
+            const wrong = SignKeyPkcs12(signingPath("signer.p12"), "wrong") else fault {
+                failure3 = .Some(fault)
+                break
+            }
+            values.Assert(!wrong.IsNull())
             break
         }
         match failure3 {
@@ -138,19 +109,22 @@ fn Main(args cells.List<String>) i32 {
             }
             None: {}
         }
-        Check(refused, "wrong PKCS#12 password refused")
-        const key = unported("tests_signing_test:91", "function Singularity.Apps.Reader.SigningNative.SignKey.pkcs12")
-        Check(unported("tests_signing_test:92", "call Singularity.Apps.Reader.SigningNative.SignKey.subject on Singularity.Apps.Reader.SigningNative.SignKey?") == "Mario Rossi", "PKCS#12 key and certificate loaded")
+        check(refused, "wrong PKCS#12 password refused")
+        const key = SignKeyPkcs12(signingPath("signer.p12"), "secret") else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        check(key.Subject() == "Mario Rossi", "PKCS#12 key and certificate loaded")
         const got = pdfengine.DocumentOpenFile(pdf, "") else fault {
             failure2 = .Some(fault)
             break
         }
-        const got2 = DigitalSignerSignWith(got, Request(), values.Must(key), NoTimestampFetcher()) else fault {
+        const got2 = DigitalSignerSignWith(got, signingRequest(), key, NoTimestampFetcher()) else fault {
             failure2 = .Some(fault)
             break
         }
         const signed = got2.Clone()
-        const done2 = values.WriteFile(Path("signed.pdf"), signed) else fault {
+        const done2 = values.WriteFile(signingPath("signed.pdf"), signed) else fault {
             failure2 = .Some(fault)
             break
         }
@@ -160,12 +134,12 @@ fn Main(args cells.List<String>) i32 {
             break
         }
         var statuses = DigitalSignerVerify(got3, false)
-        Check(statuses.Size() == 1 && statuses.At(0).Status() == SignatureState.ValidUntrusted, "B-B signature valid, signer not yet trusted")
-        Check(statuses.At(0).Signer() == "Mario Rossi" && statuses.At(0).Issuer() == "Test Root CA" && statuses.At(0).CoversWholeFile(), "signer details")
+        check(statuses.Size() == 1 && statuses.At(0).Status() == SignatureState.ValidUntrusted, "B-B signature valid, signer not yet trusted")
+        check(statuses.At(0).Signer() == "Mario Rossi" && statuses.At(0).Issuer() == "Test Root CA" && statuses.At(0).CoversWholeFile(), "signer details")
         const oracle = Sh("pdfsig signed.pdf")
         values.Print(oracle)
-        Check(strings.Contains(oracle, "Signature is Valid") && strings.Contains(oracle, "ETSI.CAdES.detached"), "pdfsig (poppler/NSS) validates the B-B signature")
-        const done3 = DigitalSignerTrustCertificate(Path("ca.crt")) else fault {
+        check(strings.Contains(oracle, "Signature is Valid") && strings.Contains(oracle, "ETSI.CAdES.detached"), "pdfsig (poppler/NSS) validates the B-B signature")
+        const done3 = DigitalSignerTrustCertificate(signingPath("ca.crt")) else fault {
             failure2 = .Some(fault)
             break
         }
@@ -175,7 +149,7 @@ fn Main(args cells.List<String>) i32 {
             break
         }
         statuses = DigitalSignerVerify(got4, false)
-        Check(statuses.At(0).Status() == SignatureState.ValidTrusted, "valid and trusted after adding the CA")
+        check(statuses.At(0).Status() == SignatureState.ValidTrusted, "valid and trusted after adding the CA")
         const tampered = signed.Slice(0, signed.Size())
         tampered.Set(12, values.ByteOfI32(i32.From(tampered.At(12)) ^ 0x01))
         const got5 = pdfengine.DocumentOpenBytes(tampered, "") else fault {
@@ -183,7 +157,7 @@ fn Main(args cells.List<String>) i32 {
             break
         }
         statuses = DigitalSignerVerify(got5, false)
-        Check(statuses.At(0).Status() == SignatureState.Invalid, "tampered byte detected")
+        check(statuses.At(0).Status() == SignatureState.Invalid, "tampered byte detected")
         const got6 = pdfengine.DocumentOpenBytes(signed, "") else fault {
             failure2 = .Some(fault)
             break
@@ -202,7 +176,7 @@ fn Main(args cells.List<String>) i32 {
             break
         }
         statuses = DigitalSignerVerify(got8, false)
-        Check(statuses.At(0).Status() == SignatureState.ModifiedAfter && statuses.At(0).OnlyAnnotationsAfter(), "later comment reported as change after signing")
+        check(statuses.At(0).Status() == SignatureState.ModifiedAfter && statuses.At(0).OnlyAnnotationsAfter(), "later comment reported as change after signing")
         const got9 = pdfengine.DocumentOpenBytes(signed, "") else fault {
             failure2 = .Some(fault)
             break
@@ -220,21 +194,17 @@ fn Main(args cells.List<String>) i32 {
             break
         }
         statuses = DigitalSignerVerify(got11, false)
-        Check(statuses.At(0).Status() == SignatureState.ModifiedAfter && !statuses.At(0).OnlyAnnotationsAfter(), "later content change reported")
+        check(statuses.At(0).Status() == SignatureState.ModifiedAfter && !statuses.At(0).OnlyAnnotationsAfter(), "later content change reported")
         const got12 = pdfengine.DocumentOpenFile(pdf, "") else fault {
             failure2 = .Some(fault)
             break
         }
-        const got13 = LocalTsa(value1) else fault {
-            failure2 = .Some(fault)
-            break
-        }
-        const got14 = DigitalSignerSignWith(got12, Request(), values.Must(key), NewTimestampFetcher(fn(value1 values.Octets) values.Octets { got13 })) else fault {
+        const got14 = DigitalSignerSignWith(got12, signingRequest(), key, NewTimestampFetcher(fn(request values.Octets) Result<values.Octets, values.Fault> { LocalTsa(request) })) else fault {
             failure2 = .Some(fault)
             break
         }
         const stamped = got14.Clone()
-        const done4 = values.WriteFile(Path("stamped.pdf"), stamped) else fault {
+        const done4 = values.WriteFile(signingPath("stamped.pdf"), stamped) else fault {
             failure2 = .Some(fault)
             break
         }
@@ -244,16 +214,16 @@ fn Main(args cells.List<String>) i32 {
             break
         }
         statuses = DigitalSignerVerify(got15, false)
-        Check(statuses.At(0).Status() == SignatureState.ValidTrusted && statuses.At(0).Timestamped() && !statuses.At(0).SigningTime().IsNull(), "B-T signature with RFC 3161 token")
+        check(statuses.At(0).Status() == SignatureState.ValidTrusted && statuses.At(0).Timestamped() && !statuses.At(0).SigningTime().IsNull(), "B-T signature with RFC 3161 token")
         const oracle2 = Sh("pdfsig stamped.pdf")
-        Check(strings.Contains(oracle2, "Signature is Valid"), "pdfsig validates the B-T signature")
+        check(strings.Contains(oracle2, "Signature is Valid"), "pdfsig validates the B-T signature")
         const tsverify = Sh("openssl ts -reply -in resp.tsr -text")
-        Check(strings.Contains(tsverify, "Status: Granted"), "local TSA response granted")
+        check(strings.Contains(tsverify, "Status: Granted"), "local TSA response granted")
         const got16 = pdfengine.DocumentOpenBytes(signed, "") else fault {
             failure2 = .Some(fault)
             break
         }
-        const got17 = DigitalSignerSignWith(got16, Request(), values.Must(key), NoTimestampFetcher()) else fault {
+        const got17 = DigitalSignerSignWith(got16, signingRequest(), key, NoTimestampFetcher()) else fault {
             failure2 = .Some(fault)
             break
         }
@@ -263,21 +233,17 @@ fn Main(args cells.List<String>) i32 {
             break
         }
         statuses = DigitalSignerVerify(got18, false)
-        Check(statuses.Size() == 2 && statuses.At(0).Status() == SignatureState.ModifiedAfter && statuses.At(1).Status() == SignatureState.ValidTrusted, "second signature keeps the first one intact")
+        check(statuses.Size() == 2 && statuses.At(0).Status() == SignatureState.ModifiedAfter && statuses.At(1).Status() == SignatureState.ValidTrusted, "second signature keeps the first one intact")
         const got19 = pdfengine.DocumentOpenBytes(signed, "") else fault {
             failure2 = .Some(fault)
             break
         }
-        const got20 = LocalTsa(value1) else fault {
-            failure2 = .Some(fault)
-            break
-        }
-        const got21 = DigitalSignerTimestampDocument(got19, NewTimestampFetcher(fn(value1 values.Octets) values.Octets { got20 })) else fault {
+        const got21 = DigitalSignerTimestampDocument(got19, NewTimestampFetcher(fn(request values.Octets) Result<values.Octets, values.Fault> { LocalTsa(request) })) else fault {
             failure2 = .Some(fault)
             break
         }
         const dts = got21.Clone()
-        const done5 = values.WriteFile(Path("dts.pdf"), dts) else fault {
+        const done5 = values.WriteFile(signingPath("dts.pdf"), dts) else fault {
             failure2 = .Some(fault)
             break
         }
@@ -287,13 +253,13 @@ fn Main(args cells.List<String>) i32 {
             break
         }
         statuses = DigitalSignerVerify(got22, false)
-        Check(statuses.Size() == 2 && statuses.At(1).IsDocumentTimestamp() && statuses.At(1).IntegrityOk(), "document timestamp (ETSI.RFC3161)")
+        check(statuses.Size() == 2 && statuses.At(1).IsDocumentTimestamp() && statuses.At(1).IntegrityOk(), "document timestamp (ETSI.RFC3161)")
         const got23 = pdfengine.DocumentOpenBytes(signed, "") else fault {
             failure2 = .Some(fault)
             break
         }
         const rev = DigitalSignerCheckOcsp(got23.Data().Slice(0, 0))
-        Check(rev == RevocationState.Unknown, "no OCSP address gives unknown revocation state")
+        check(rev == RevocationState.Unknown, "no OCSP address gives unknown revocation state")
         break
     }
     match failure2 {
@@ -305,3 +271,5 @@ fn Main(args cells.List<String>) i32 {
     }
     return 0
 }
+
+test "reader signing" { expect(runSigning() == 0) }

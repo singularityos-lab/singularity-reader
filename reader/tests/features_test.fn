@@ -2,6 +2,7 @@ package reader
 
 import sinty.cells
 import sinty.drawing
+import sinty.fibers
 import sinty.numeric
 import sinty.pdfengine
 import sinty.platform
@@ -13,15 +14,6 @@ import std.format
 import std.text as strings
 
 @threadlocal
-var tmpdirKept String = ""
-
-fn Tmpdir() String { tmpdirKept.With(fn(value String) String { strings.Copy(value) }) }
-
-fn SetTmpdir(fresh String) void {
-    tmpdirKept.Edit(fn(&value String) void capture(fresh) { value = strings.Copy(fresh) })
-}
-
-@threadlocal
 var failuresKept i32 = 0
 
 fn Failures() i32 { failuresKept.With(fn(value i32) i32 { value }) }
@@ -30,7 +22,7 @@ fn SetFailures(fresh i32) void {
     failuresKept.Edit(fn(&value i32) void capture(fresh) { value = fresh })
 }
 
-fn Check(condition bool, what String) void {
+fn featureCheck(condition bool, what String) void {
     if !condition {
         values.PrintError("FAIL: " + what + "\n")
         SetFailures(Failures() + 1)
@@ -39,16 +31,16 @@ fn Check(condition bool, what String) void {
     values.Print("ok " + what + "\n")
 }
 
-fn Sample(name String, pages i32) String {
-    const path = values.JoinPath([Tmpdir(), strings.Copy(name)])
+fn featureSample(name String, pages i32) String {
+    const path = values.JoinPath([testFolder(), strings.Copy(name)])
     const surface = drawing.NewPdfPicture(path, 595.0, 842.0)
     for p in range(0, pages, 1) {
         const cr = surface.Canvas()
-        unported("tests_features_test:20", "call Cairo.Context.select_font_face on Cairo.Context")
+        cr.SelectFontFace("sans-serif", .Normal, .Bold)
         cr.SetFontSize(22.0)
         cr.MoveTo(60.0, 90.0)
         cr.ShowText("Chapter " + format.I32(p + 1))
-        unported("tests_features_test:24", "call Cairo.Context.select_font_face on Cairo.Context")
+        cr.SelectFontFace("serif", .Normal, .Normal)
         cr.SetFontSize(11.0)
         cr.MoveTo(60.0, 130.0)
         cr.ShowText("The parties agree to the terms below.")
@@ -78,7 +70,7 @@ fn Sample(name String, pages i32) String {
 }
 
 fn ScanImage(name String, angle f64) String {
-    const path = values.JoinPath([Tmpdir(), strings.Copy(name)])
+    const path = values.JoinPath([testFolder(), strings.Copy(name)])
     const img = drawing.NewPictureOf(sit.SurfaceFormat.Rgb24, 1000, 1300)
     const cr = img.Canvas()
     cr.SetSourceRgb(1.0, 1.0, 1.0)
@@ -87,7 +79,7 @@ fn ScanImage(name String, angle f64) String {
     cr.Rotate(angle * numeric.Pi() / 180.0)
     cr.Translate(-500.0, -650.0)
     cr.SetSourceRgb(0.0, 0.0, 0.0)
-    unported("tests_features_test:63", "call Cairo.Context.select_font_face on Cairo.Context")
+    cr.SelectFontFace("sans-serif", .Normal, .Bold)
     cr.SetFontSize(40.0)
     for i in range(0, 12, 1) {
         cr.MoveTo(120.0, f64.From(180 + i * 80))
@@ -97,17 +89,12 @@ fn ScanImage(name String, angle f64) String {
     return path
 }
 
-fn Poppler(data values.Octets, password Option<String>) Result<poppler.Document, values.Fault> {
-    const got = poppler.OpenOctets(data.Copy(), password) else fault { return .Err(fault) }
-    return .Ok(got.Clone())
-}
-
 fn PageText(d poppler.Document, i i32) String {
     const found = d.GetPage(i).Text()
     return strings.Copy(found) if !false else ""
 }
 
-fn TestComments(path String) Result<bool, values.Fault> {
+fn testComments(path String) Result<bool, values.Fault> {
     const got = pdfengine.DocumentOpenFile(path, "") else fault { return .Err(fault) }
     const e = got.Clone()
     const items = cells.NewList<pdfengine.Rect>(fn(value pdfengine.Rect) pdfengine.Rect { value }, fn(left pdfengine.Rect, right pdfengine.Rect) bool { false })
@@ -119,7 +106,7 @@ fn TestComments(path String) Result<bool, values.Fault> {
     const note = pdfengine.AnnotationsNote(e, 0, 400.0, 700.0, "Is the date right?", cells.RealsOf([1.0, 0.8, 0.0]), "Anna")
     discard pdfengine.AnnotationsReply(e, 0, note, "Yes, it is.", "Luca")
     const got2 = e.Save(pdfengine.NoSaveOptions()) else fault { return .Err(fault) }
-    const got3 = Poppler(got2, .None) else fault { return .Err(fault) }
+    const got3 = openedBytes(got2, .None) else fault { return .Err(fault) }
     const pd = got3.Clone()
     var hl = 0
     var ul = 0
@@ -140,14 +127,14 @@ fn TestComments(path String) Result<bool, values.Fault> {
             text += 1
         }
     }
-    Check(hl == 1 && ul == 1 && so == 1 && text == 2, "poppler sees highlight, underline, strike-out, note and reply")
+    featureCheck(hl == 1 && ul == 1 && so == 1 && text == 2, "poppler sees highlight, underline, strike-out, note and reply")
     var replies = 0
     for a in pdfengine.AnnotationsList(e, 0).Items() {
         if a.ReplyTo() > 0 && a.Contents() == "Yes, it is." {
             replies += 1
         }
     }
-    Check(replies == 1, "reply is threaded to its note")
+    featureCheck(replies == 1, "reply is threaded to its note")
     const xfdf = pdfengine.AnnotationsExportXfdf(e, "sample.pdf")
     const fdf = pdfengine.AnnotationsExportFdf(e, "sample.pdf")
     const got4 = pdfengine.DocumentOpenFile(path, "") else fault { return .Err(fault) }
@@ -158,11 +145,11 @@ fn TestComments(path String) Result<bool, values.Fault> {
     const fresh2 = got6.Clone()
     const got7 = pdfengine.AnnotationsImportFdf(fresh2, fdf) else fault { return .Err(fault) }
     const imported2 = got7
-    Check(imported == 5 && imported2 == 5 && pdfengine.AnnotationsList(fresh, 0).Size() == 5, "comments exported to XFDF and FDF and imported back (" + format.I32(imported) + ", " + format.I32(imported2) + ")")
+    featureCheck(imported == 5 && imported2 == 5 && pdfengine.AnnotationsList(fresh, 0).Size() == 5, "comments exported to XFDF and FDF and imported back (" + format.I32(imported) + ", " + format.I32(imported2) + ")")
     .Ok(true)
 }
 
-fn TestTextAndLinks(path String) Result<bool, values.Fault> {
+fn testTextAndLinks(path String) Result<bool, values.Fault> {
     const got = pdfengine.DocumentOpenFile(path, "") else fault { return .Err(fault) }
     const e = got.Clone()
     const annotsBefore = pdfengine.AnnotationsList(e, 1).Size()
@@ -170,9 +157,9 @@ fn TestTextAndLinks(path String) Result<bool, values.Fault> {
     discard pdfengine.AnnotationsLink(e, 1, pdfengine.RectOf(60.0, 400.0, 200.0, 420.0), .Some("https://example.com/"), -1, 0.0, .None)
     discard pdfengine.AnnotationsLink(e, 1, pdfengine.RectOf(60.0, 440.0, 200.0, 460.0), .None, 2, 800.0, .None)
     const got2 = e.Save(pdfengine.NoSaveOptions()) else fault { return .Err(fault) }
-    const got3 = Poppler(got2, .None) else fault { return .Err(fault) }
+    const got3 = openedBytes(got2, .None) else fault { return .Err(fault) }
     const pd = got3.Clone()
-    Check(strings.Contains(PageText(pd, 1), "Added paragraph on page two"), "added text is page content visible to poppler")
+    featureCheck(strings.Contains(PageText(pd, 1), "Added paragraph on page two"), "added text is page content visible to poppler")
     var uri = 0
     var dest = 0
     for m in pd.GetPage(1).GetLinkMapping().Items() {
@@ -183,12 +170,12 @@ fn TestTextAndLinks(path String) Result<bool, values.Fault> {
             dest += 1
         }
     }
-    Check(uri == 1 && dest == 1, "links to a URL and to page three")
-    Check(pdfengine.AnnotationsList(e, 1).Size() == annotsBefore + 2, "only the two links are annotations, the text is not")
+    featureCheck(uri == 1 && dest == 1, "links to a URL and to page three")
+    featureCheck(pdfengine.AnnotationsList(e, 1).Size() == annotsBefore + 2, "only the two links are annotations, the text is not")
     .Ok(true)
 }
 
-fn TestFontSubstitution(path String) Result<bool, values.Fault> {
+fn testFontSubstitution(path String) Result<bool, values.Fault> {
     const got = pdfengine.DocumentOpenFile(path, "") else fault { return .Err(fault) }
     const e = got.Clone()
     const blocks = pdfengine.EditorBlocks(e, 0)
@@ -198,43 +185,45 @@ fn TestFontSubstitution(path String) Result<bool, values.Fault> {
             target = b.Clone()
         }
     }
-    Check(!target.IsNull(), "text block found for substitution")
+    featureCheck(!target.IsNull(), "text block found for substitution")
     if target.IsNull() return .Ok(true)
     const r = pdfengine.EditorReplaceBlock(e, 0, target, "Prices in € with Ünïcödé glyphs.", .None, 0.0)
     const got2 = e.Save(pdfengine.NoSaveOptions()) else fault { return .Err(fault) }
-    const got3 = Poppler(got2, .None) else fault { return .Err(fault) }
+    const got3 = openedBytes(got2, .None) else fault { return .Err(fault) }
     const pd = got3.Clone()
-    Check(strings.Contains(PageText(pd, 0), "€") && strings.Contains(PageText(pd, 0), "Ünïcödé"), "glyphs missing from the subset are drawn with a substitute (" + r.FontFamily() + ", substituted " + format.Bool(r.Substituted()) + ")")
+    featureCheck(strings.Contains(PageText(pd, 0), "€") && strings.Contains(PageText(pd, 0), "Ünïcödé"), "glyphs missing from the subset are drawn with a substitute (" + r.FontFamily() + ", substituted " + format.Bool(r.Substituted()) + ")")
     .Ok(true)
 }
 
-fn TestImages(path String) Result<bool, values.Fault> {
+fn testImages(path String) Result<bool, values.Fault> {
     const got = pdfengine.DocumentOpenFile(path, "") else fault { return .Err(fault) }
     const e = got.Clone()
     const list = pdfengine.ImagesList(e, 0)
-    Check(list.Size() == 1, "one image on page one")
+    featureCheck(list.Size() == 1, "one image on page one")
     if list.Size() == 0 return .Ok(true)
     const moved = pdfengine.EditorMoveImage(e, 0, list.At(0), pdfengine.RectOf(300.0, 300.0, 500.0, 450.0))
     const got2 = e.Save(pdfengine.NoSaveOptions()) else fault { return .Err(fault) }
-    const got3 = Poppler(got2, .None) else fault { return .Err(fault) }
+    const got3 = openedBytes(got2, .None) else fault { return .Err(fault) }
     const pd = got3.Clone()
-    const area = unported("tests_features_test:150", "member Poppler.ImageMapping.area of Gee.ArrayList<Poppler.ImageMapping>")
-    Check(moved && area.X1 > 290.0 && area.X1 < 310.0, "image moved to the new box (x " + values.Fixed(area.X1, 0) + ")")
-    const pixbuf = unported("tests_features_test:152", "new Gdk.Pixbuf (Gdk.Pixbuf)")
-    unported("tests_features_test:153", "call Gdk.Pixbuf.fill on Gdk.Pixbuf")
-    const got4 = pdfengine.ImagesPixbufXobject(e, pixbuf, -1) else fault { return .Err(fault) }
+    const area = pd.GetPage(0).GetImageMapping().At(0).Area
+    featureCheck(moved && area.X1 > 290.0 && area.X1 < 310.0, "image moved to the new box (x " + values.Fixed(area.X1, 0) + ")")
+    const red = values.JoinPath([testFolder(), "red.png"])
+    solidPicture(red, 40, 40, 1.0, 0.0, 0.0)
+    var redWidth = 0
+    var redHeight = 0
+    const got4 = pdfengine.ImagesFromFile(e, red, &redWidth, &redHeight) else fault { return .Err(fault) }
     const replacement = got4.Clone()
     const again = pdfengine.ImagesList(e, 0)
     const replaced = pdfengine.EditorReplaceImage(e, 0, again.At(0), replacement)
     const got5 = e.Save(pdfengine.NoSaveOptions()) else fault { return .Err(fault) }
-    const got6 = Poppler(got5, .None) else fault { return .Err(fault) }
+    const got6 = openedBytes(got5, .None) else fault { return .Err(fault) }
     const pd2 = got6.Clone()
-    const surface = unported("tests_features_test:158", "cast from Cairo.Surface to Cairo.ImageSurface")
-    Check(replaced && surface.Width() == 40, "image replaced (width " + format.I32(surface.Width()) + ")")
+    const surface = pd2.GetPage(0).GetImage(pd2.GetPage(0).GetImageMapping().At(0).ImageId) else { return .Err(values.NewFault("GLib.IOError.FAILED", "no image")) }
+    featureCheck(replaced && surface.Width == 40, "image replaced (width " + format.I32(surface.Width) + ")")
     .Ok(true)
 }
 
-fn TestHeaderFooter(path String) Result<bool, values.Fault> {
+fn testHeaderFooter(path String) Result<bool, values.Fault> {
     const got = pdfengine.DocumentOpenFile(path, "") else fault { return .Err(fault) }
     const e = got.Clone()
     const hf = pdfengine.NewHeaderFooter()
@@ -247,14 +236,14 @@ fn TestHeaderFooter(path String) Result<bool, values.Fault> {
     hf.SetFileName("contract.pdf")
     const stamped = pdfengine.StampsApplyHeaderFooter(e, hf)
     const got2 = e.Save(pdfengine.NoSaveOptions()) else fault { return .Err(fault) }
-    const got3 = Poppler(got2, .None) else fault { return .Err(fault) }
+    const got3 = openedBytes(got2, .None) else fault { return .Err(fault) }
     const pd = got3.Clone()
     const t3 = values.Replaced(PageText(pd, 2), " ", "")
-    Check(stamped == 3 && strings.Contains(PageText(pd, 0), "ACME000041") && strings.Contains(t3, "ACME000043") && strings.Contains(t3, "3/3") && strings.Contains(PageText(pd, 1), "contract"), "header, page numbers and Bates numbers ACME000041 to ACME000043")
+    featureCheck(stamped == 3 && strings.Contains(PageText(pd, 0), "ACME000041") && strings.Contains(t3, "ACME000043") && strings.Contains(t3, "3/3") && strings.Contains(PageText(pd, 1), "contract"), "header, page numbers and Bates numbers ACME000041 to ACME000043")
     .Ok(true)
 }
 
-fn TestBackground(path String) Result<bool, values.Fault> {
+fn testBackground(path String) Result<bool, values.Fault> {
     const got = pdfengine.DocumentOpenFile(path, "") else fault { return .Err(fault) }
     const e = got.Clone()
     const wm = pdfengine.NewWatermark()
@@ -268,7 +257,7 @@ fn TestBackground(path String) Result<bool, values.Fault> {
     const n = got2
     const got3 = e.Save(pdfengine.NoSaveOptions()) else fault { return .Err(fault) }
     const data = got3.Clone()
-    const got4 = Poppler(data, .None) else fault { return .Err(fault) }
+    const got4 = openedBytes(data, .None) else fault { return .Err(fault) }
     const pd = got4.Clone()
     const got5 = pdfengine.DocumentOpenBytes(data, "") else fault { return .Err(fault) }
     const content = got5.PageContent(0).Text()
@@ -281,26 +270,24 @@ fn TestBackground(path String) Result<bool, values.Fault> {
         cr.SetSourceRgb(1.0, 1.0, 1.0)
         cr.Paint()
         cr.Scale(0.5, 0.5)
-        unported("tests_features_test:201", "call Poppler.Page.render on Poppler.Page")
-        const px = unported("tests_features_test:203", "call Cairo.ImageSurface.get_data on Cairo.ImageSurface")
+        pd.GetPage(i).RenderTo(cr)
         var count = 0
-        var k = 0
-        while k + 3 < 298 * 421 * 4 {
-            if i32.From(px.At(k + 2)) > 200 && i32.From(px.At(k + 1)) < 200 && i32.From(px.At(k)) < 200 {
-                count += 1
+        for y in range(0, 421, 1) {
+            for x in range(0, 298, 1) {
+                const pixel = img.At(x, y)
+                if ((pixel >> 16) & 255) > 200 && ((pixel >> 8) & 255) < 200 && (pixel & 255) < 200 { count += 1 }
             }
-            k += 4
         }
         if count > 200 {
             red += 1
         }
     }
-    Check(n == 3 && red == 3, "translucent red watermark drawn on " + format.I32(red) + " of 3 pages")
-    Check(mark >= 0 && mark < text, "watermark drawn before the page text, so it sits behind it")
+    featureCheck(n == 3 && red == 3, "translucent red watermark drawn on " + format.I32(red) + " of 3 pages")
+    featureCheck(mark >= 0 && mark < text, "watermark drawn before the page text, so it sits behind it")
     .Ok(true)
 }
 
-fn TestPages(path String) Result<bool, values.Fault> {
+fn testPages(path String) Result<bool, values.Fault> {
     const got = pdfengine.DocumentOpenFile(path, "") else fault { return .Err(fault) }
     const e = got.Clone()
     pdfengine.PagesMove(e, 2, 0)
@@ -308,28 +295,28 @@ fn TestPages(path String) Result<bool, values.Fault> {
     discard pdfengine.PagesInsertBlank(e, 4, 595.0, 842.0)
     pdfengine.PagesCrop(e, cells.IntsOf([3]), 50.0, 100.0, 50.0, 100.0)
     const got2 = e.Save(pdfengine.NoSaveOptions()) else fault { return .Err(fault) }
-    const got3 = Poppler(got2, .None) else fault { return .Err(fault) }
+    const got3 = openedBytes(got2, .None) else fault { return .Err(fault) }
     const pd = got3.Clone()
     var w = 0.0
     var h = 0.0
     const size = pd.GetPage(3).GetSize()
     w = size.Width
     h = size.Height
-    Check(pd.NPages() == 5 && strings.Contains(PageText(pd, 0), "Chapter 3") && strings.Contains(PageText(pd, 1), "Chapter 3") && strings.Contains(PageText(pd, 2), "Chapter 1") && cells.Strip(PageText(pd, 4)) == "", "pages moved, duplicated and a blank page inserted (" + format.I32(pd.NPages()) + ": " + cells.Split(PageText(pd, 0), "\n", 0).At(0) + " | " + cells.Split(PageText(pd, 1), "\n", 0).At(0) + " | " + cells.Split(PageText(pd, 2), "\n", 0).At(0) + " | " + cells.Strip(PageText(pd, 4)) + ")")
-    Check(values.IntOfF64(w) == 495 && values.IntOfF64(h) == 642, "page cropped to " + values.Fixed(w, 0) + "x" + values.Fixed(h, 0))
+    featureCheck(pd.NPages() == 5 && strings.Contains(PageText(pd, 0), "Chapter 3") && strings.Contains(PageText(pd, 1), "Chapter 3") && strings.Contains(PageText(pd, 2), "Chapter 1") && cells.Strip(PageText(pd, 4)) == "", "pages moved, duplicated and a blank page inserted (" + format.I32(pd.NPages()) + ": " + cells.Split(PageText(pd, 0), "\n", 0).At(0) + " | " + cells.Split(PageText(pd, 1), "\n", 0).At(0) + " | " + cells.Split(PageText(pd, 2), "\n", 0).At(0) + " | " + cells.Strip(PageText(pd, 4)) + ")")
+    featureCheck(values.IntOfF64(w) == 495 && values.IntOfF64(h) == 642, "page cropped to " + values.Fixed(w, 0) + "x" + values.Fixed(h, 0))
     .Ok(true)
 }
 
-fn TestScans() Result<bool, values.Fault> {
+fn testScans() Result<bool, values.Fault> {
     const tilted = ScanImage("tilted.png", 3.0)
     const straight = ScanImage("straight.png", 0.0)
     const got = drawing.OpenPicture(tilted) else fault { return .Err(fault) }
     const pb = got.Clone()
     const angle = pdfengine.ScansSkewAngle(pb)
-    Check(numeric.Abs(angle) > 2.0 && numeric.Abs(angle) < 4.0, "skew of a 3 degree scan measured as " + values.Fixed(angle, 2))
+    featureCheck(numeric.Abs(angle) > 2.0 && numeric.Abs(angle) < 4.0, "skew of a 3 degree scan measured as " + values.Fixed(angle, 2))
     const got2 = pdfengine.ScansFromImages(cells.TextsOf([strings.Copy(tilted), strings.Copy(straight)]), 0.0, 0.0) else fault { return .Err(fault) }
     const doc = got2.Clone()
-    Check(doc.PageCount() == 2 && pdfengine.ScansIsScanned(doc, 0), "PDF created from two images")
+    featureCheck(doc.PageCount() == 2 && pdfengine.ScansIsScanned(doc, 0), "PDF created from two images")
     const opts = pdfengine.NewScanOptions()
     opts.SetDeskew(true)
     opts.SetWhiten(true)
@@ -339,11 +326,11 @@ fn TestScans() Result<bool, values.Fault> {
     const info = pdfengine.ScansMainImage(doc, 0)
     const cleaned = pdfengine.ImagesDecode(doc, info.Xobject())
     const after = pdfengine.ScansSkewAngle(cleaned)
-    Check(numeric.Abs(after) < 0.6, "page straightened by " + values.Fixed(fixedAngle, 2) + " degrees, remaining skew " + values.Fixed(after, 2))
+    featureCheck(numeric.Abs(after) < 0.6, "page straightened by " + values.Fixed(fixedAngle, 2) + " degrees, remaining skew " + values.Fixed(after, 2))
     .Ok(true)
 }
 
-fn TestForms(path String) Result<bool, values.Fault> {
+fn testForms(path String) Result<bool, values.Fault> {
     const got = pdfengine.DocumentOpenFile(path, "") else fault { return .Err(fault) }
     const e = got.Clone()
     const detected = pdfengine.FormsDetect(e, 0)
@@ -357,7 +344,7 @@ fn TestForms(path String) Result<bool, values.Fault> {
             boxes += 1
         }
     }
-    Check(textFields >= 1 && boxes >= 1, "detected " + format.I32(textFields) + " text line and " + format.I32(boxes) + " check box on the page")
+    featureCheck(textFields >= 1 && boxes >= 1, "detected " + format.I32(textFields) + " text line and " + format.I32(boxes) + " check box on the page")
     const a = pdfengine.FormsCreateField(e, 0, pdfengine.FieldType.Text, "Price", pdfengine.RectOf(60.0, 600.0, 160.0, 620.0), cells.Texts(), "", 0)
     const b = pdfengine.FormsCreateField(e, 0, pdfengine.FieldType.Text, "Shipping", pdfengine.RectOf(60.0, 630.0, 160.0, 650.0), cells.Texts(), "", 0)
     const total = pdfengine.FormsCreateField(e, 0, pdfengine.FieldType.Text, "Total", pdfengine.RectOf(60.0, 660.0, 160.0, 680.0), cells.Texts(), "", 0)
@@ -370,8 +357,8 @@ fn TestForms(path String) Result<bool, values.Fault> {
     discard pdfengine.FormsRecalculate(e)
     const found = pdfengine.FormsFind(e, "Total")
     const shown = pdfengine.FormsDisplayValue(found, found.Value())
-    Check(found.Value() == "130" || found.Value() == "130.00", "calculation script sums the fields (" + found.Value() + ")")
-    Check(strings.Contains(shown, "130") && strings.Contains(shown, "€"), "format script shows " + shown)
+    featureCheck(found.Value() == "130" || found.Value() == "130.00", "calculation script sums the fields (" + found.Value() + ")")
+    featureCheck(strings.Contains(shown, "130") && strings.Contains(shown, "€"), "format script shows " + shown)
     var message Option<String> = .None
     pdfengine.FormsSetScript(e, a, "V", "AFRange_Validate(true, 0, true, 1000);")
     const price = pdfengine.FormsFind(e, "Price")
@@ -379,7 +366,7 @@ fn TestForms(path String) Result<bool, values.Fault> {
     const outcome = pdfengine.FormsValidate(price, "5000", &result)
     message = .Some(strings.Copy(result))
     const valid = outcome
-    Check(!valid, "validation script rejects 5000 (" + cells.OrEmpty(message) + ")")
+    featureCheck(!valid, "validation script rejects 5000 (" + cells.OrEmpty(message) + ")")
     const csv = pdfengine.FormsExportCsv(e)
     const got2 = pdfengine.DocumentOpenFile(path, "") else fault { return .Err(fault) }
     const other = got2.Clone()
@@ -388,9 +375,9 @@ fn TestForms(path String) Result<bool, values.Fault> {
     const imported = pdfengine.FormsImportCsv(other, csv, 0)
     const xfdf = pdfengine.FormsXfdfFields(e)
     const fdf = pdfengine.FormsFdfFields(e)
-    Check(imported >= 2 && pdfengine.FormsFind(other, "Price").Value() == "120.5" && strings.Contains(xfdf, "Price") && !fdf.IsNull(), "form data exported to CSV, XFDF and FDF and imported from CSV")
+    featureCheck(imported >= 2 && pdfengine.FormsFind(other, "Price").Value() == "120.5" && strings.Contains(xfdf, "Price") && !fdf.IsNull(), "form data exported to CSV, XFDF and FDF and imported from CSV")
     const got3 = e.Save(pdfengine.NoSaveOptions()) else fault { return .Err(fault) }
-    const got4 = Poppler(got3, .None) else fault { return .Err(fault) }
+    const got4 = openedBytes(got3, .None) else fault { return .Err(fault) }
     const pd = got4.Clone()
     var totalSeen = ""
     for m in pd.GetPage(0).GetFormFieldMapping().Items() {
@@ -399,11 +386,11 @@ fn TestForms(path String) Result<bool, values.Fault> {
             totalSeen = strings.Copy(found2) if !false else ""
         }
     }
-    Check(strings.Contains(totalSeen, "130"), "poppler reads the calculated total " + totalSeen)
+    featureCheck(strings.Contains(totalSeen, "130"), "poppler reads the calculated total " + totalSeen)
     .Ok(true)
 }
 
-fn TestXfa(path String) Result<bool, values.Fault> {
+fn testXfa(path String) Result<bool, values.Fault> {
     const got = pdfengine.DocumentOpenFile(path, "") else fault { return .Err(fault) }
     const e = got.Clone()
     discard pdfengine.FormsCreateField(e, 0, pdfengine.FieldType.Text, "Company", pdfengine.RectOf(60.0, 600.0, 260.0, 620.0), cells.Texts(), "", 0)
@@ -411,13 +398,13 @@ fn TestXfa(path String) Result<bool, values.Fault> {
     const xml = "<xdp:xdp xmlns:xdp=\"http://ns.adobe.com/xdp/\"><xfa:datasets xmlns:xfa=\"http://www.xfa.org/schema/xfa-data/1.0/\"><xfa:data><form><Company>Rossi S.p.A.</Company></form></xfa:data></xfa:datasets></xdp:xdp>"
     const stream = e.MakeStream(values.OctetsOfText(xml), false, pdfengine.NoDict())
     af.Set("XFA", e.AddRef(stream))
-    Check(pdfengine.FormsHasXfa(e), "static XFA form recognised")
+    featureCheck(pdfengine.FormsHasXfa(e), "static XFA form recognised")
     const applied = pdfengine.FormsApplyXfaToAcroform(e)
-    Check(applied == 1 && pdfengine.FormsFind(e, "Company").Value() == "Rossi S.p.A.", "XFA data shown in the AcroForm field")
+    featureCheck(applied == 1 && pdfengine.FormsFind(e, "Company").Value() == "Rossi S.p.A.", "XFA data shown in the AcroForm field")
     .Ok(true)
 }
 
-fn TestOutline(path String) Result<bool, values.Fault> {
+fn testOutline(path String) Result<bool, values.Fault> {
     const got = pdfengine.DocumentOpenFile(path, "") else fault { return .Err(fault) }
     const e = got.Clone()
     const items = cells.Handles<pdfengine.OutlineItem>()
@@ -434,33 +421,31 @@ fn TestOutline(path String) Result<bool, values.Fault> {
     const data = got2.Clone()
     const got3 = pdfengine.DocumentOpenBytes(data, "") else fault { return .Err(fault) }
     const back = pdfengine.OutlineRead(got3)
-    const iter = unported("tests_features_test:318", "new Poppler.IndexIter (Poppler.IndexIter)")
+    const listed = openedBytes(data, .None) else fault { return .Err(fault) }
     var seen = 0
-    if !iter.IsNull() {
-        while true {
-            seen += 1
-            if !unported("tests_features_test:320", "call Poppler.IndexIter.next on Poppler.IndexIter") break
-        }
+    for entry in listed.Outline().Items() {
+        if entry.Depth == 0 { seen += 1 }
     }
-    Check(back.Size() == 3 && back.At(2).Title() == "Chapter 3" && back.At(2).Page() == 2 && seen == 3, "bookmarks written and read back, poppler lists " + format.I32(seen))
+    featureCheck(back.Size() == 3 && back.At(2).Title() == "Chapter 3" && back.At(2).Page() == 2 && seen == 3, "bookmarks written and read back, poppler lists " + format.I32(seen))
     .Ok(true)
 }
 
-fn TestRecovery(path String) Result<bool, values.Fault> {
-    unported("tests_features_test:325", "function GLib.Environment.set_variable")
+fn testRecovery(path String) Result<bool, values.Fault> {
+    discard platform.SetEnvironment("XDG_STATE_HOME", values.JoinPath([testFolder(), "state"]), true)
     const got = NewReaderDocument(platform.FileForPath(path), .None) else fault { return .Err(fault) }
     const doc = got.Clone()
     const got2 = doc.OpenEngine() else fault { return .Err(fault) }
     doc.SetModified(true)
     const recovery = NewRecovery()
     recovery.Schedule(doc)
-    const loop = unported("tests_features_test:331", "new GLib.MainLoop (GLib.MainLoop)")
-    discard sit.AddTimeoutSeconds(0, 5, fn() bool capture(loop) {
-        unported("tests_features_test:333", "call GLib.MainLoop.quit on GLib.MainLoop")
+    const loop = fibers.NewMainLoop()
+    const loop2 = loop.Clone()
+    discard sit.AddTimeoutSeconds(0, 5, fn() bool capture($loop2) {
+        loop2.Quit()
         return false
     })
-    unported("tests_features_test:336", "call GLib.MainLoop.run on GLib.MainLoop")
-    const dir = values.JoinPath([Tmpdir(), "state", "singularity-reader", "recovery"])
+    loop.Run()
+    const dir = values.JoinPath([testFolder(), "state", "singularity-reader", "recovery"])
     var copies = 0
     var failure Option<values.Fault> = .None
     while true {
@@ -482,7 +467,7 @@ fn TestRecovery(path String) Result<bool, values.Fault> {
     var original = values.NoOctets()
     const got3 = values.ReadFile(path) else fault { return .Err(fault) }
     original = got3.Clone()
-    Check(copies == 1, "unsaved changes copied to a separate recovery file")
+    featureCheck(copies == 1, "unsaved changes copied to a separate recovery file")
     recovery.Discard(doc.File())
     var left = 0
     var failure2 Option<values.Fault> = .None
@@ -502,14 +487,14 @@ fn TestRecovery(path String) Result<bool, values.Fault> {
     }
     var holds = left == 0
     if holds {
-        const got4 = Poppler(original, .None) else fault { return .Err(fault) }
+        const got4 = openedBytes(original, .None) else fault { return .Err(fault) }
         holds = got4.NPages() == 3
     }
-    Check(holds, "recovery copy removed after saving, original untouched")
+    featureCheck(holds, "recovery copy removed after saving, original untouched")
     .Ok(true)
 }
 
-fn TestSplit(path String) Result<bool, values.Fault> {
+fn testSplit(path String) Result<bool, values.Fault> {
     const got = pdfengine.DocumentOpenFile(path, "") else fault { return .Err(fault) }
     const e = got.Clone()
     const items = cells.Handles<pdfengine.OutlineItem>()
@@ -530,10 +515,10 @@ fn TestSplit(path String) Result<bool, values.Fault> {
     var counts = cells.Ints()
     for part in parts.Items() {
         const got4 = part.Save(pdfengine.NoSaveOptions()) else fault { return .Err(fault) }
-        const got5 = Poppler(got4, .None) else fault { return .Err(fault) }
+        const got5 = openedBytes(got4, .None) else fault { return .Err(fault) }
         counts.Add(got5.NPages())
     }
-    Check(parts.Size() == 3 && titles.At(1) == "Part 2" && counts.At(0) == 2 && counts.At(1) == 2 && counts.At(2) == 2, "split at the bookmarks into " + format.I32(parts.Size()) + " files named after them")
+    featureCheck(parts.Size() == 3 && titles.At(1) == "Part 2" && counts.At(0) == 2 && counts.At(1) == 2 && counts.At(2) == 2, "split at the bookmarks into " + format.I32(parts.Size()) + " files named after them")
     const opts = pdfengine.NewSaveOptions()
     opts.SetGarbageCollect(true)
     const got4 = pdfengine.PagesExtract(outlined, cells.IntsOf([0, 1, 2])).Save(opts) else fault { return .Err(fault) }
@@ -548,19 +533,19 @@ fn TestSplit(path String) Result<bool, values.Fault> {
         if i64.From(data.Size()) > limit {
             under = false
         }
-        const got7 = Poppler(data, .None) else fault { return .Err(fault) }
+        const got7 = openedBytes(data, .None) else fault { return .Err(fault) }
         total += got7.NPages()
     }
-    Check(sized.Size() >= 2 && under && total == 6, "split by size into " + format.I32(sized.Size()) + " files under " + format.I64(limit) + " bytes, 6 pages kept")
+    featureCheck(sized.Size() >= 2 && under && total == 6, "split by size into " + format.I32(sized.Size()) + " files under " + format.I64(limit) + " bytes, 6 pages kept")
     .Ok(true)
 }
 
-fn TestResize(path String) Result<bool, values.Fault> {
+fn testResize(path String) Result<bool, values.Fault> {
     const got = pdfengine.DocumentOpenFile(path, "") else fault { return .Err(fault) }
     const e = got.Clone()
     pdfengine.PagesResize(e, cells.IntsOf([0]), 420.0, 595.0, true)
     const got2 = e.Save(pdfengine.NoSaveOptions()) else fault { return .Err(fault) }
-    const got3 = Poppler(got2, .None) else fault { return .Err(fault) }
+    const got3 = openedBytes(got2, .None) else fault { return .Err(fault) }
     const pd = got3.Clone()
     var w = 0.0
     var h = 0.0
@@ -569,23 +554,23 @@ fn TestResize(path String) Result<bool, values.Fault> {
     h = size.Height
     const page = pd.GetPage(0)
     const found = page.FindText("Chapter 1")
-    const inside = unported("tests_features_test:400", "call GLib.List.length on GLib.List<Poppler.Rectangle?>") == 1 && unported("tests_features_test:400", "member Poppler.Rectangle.x2 of GLib.List<Poppler.Rectangle?>") < 420.0 && unported("tests_features_test:400", "member Poppler.Rectangle.y2 of GLib.List<Poppler.Rectangle?>") < 595.0
+    const inside = found.Size() == 1 && found.At(0).X2 < 420.0 && found.At(0).Y2 < 595.0
     var w2 = 0.0
     var h2 = 0.0
     const size2 = pd.GetPage(1).GetSize()
     w2 = size2.Width
     h2 = size2.Height
-    Check(values.IntOfF64(w) == 420 && values.IntOfF64(h) == 595 && inside && values.IntOfF64(w2) == 595, "page fitted to A5 with its content scaled inside, other pages untouched")
+    featureCheck(values.IntOfF64(w) == 420 && values.IntOfF64(h) == 595 && inside && values.IntOfF64(w2) == 595, "page fitted to A5 with its content scaled inside, other pages untouched")
     .Ok(true)
 }
 
-fn TestBatch() Result<bool, values.Fault> {
-    const input = values.JoinPath([Tmpdir(), "batch-in"])
-    const output = values.JoinPath([Tmpdir(), "batch-out"])
+fn testBatch() Result<bool, values.Fault> {
+    const input = values.JoinPath([testFolder(), "batch-in"])
+    const output = values.JoinPath([testFolder(), "batch-out"])
     discard values.MakeDirectories(input)
     discard values.MakeDirectories(output)
     for name in cells.TextsOf(["a.pdf", "b.pdf"]).Items() {
-        const src = Sample("batch-" + name, 2)
+        const src = featureSample("batch-" + name, 2)
         discard values.RenameFile(src, values.JoinPath([strings.Copy(input), strings.Copy(name)]))
     }
     var done = 0
@@ -625,7 +610,7 @@ fn TestBatch() Result<bool, values.Fault> {
         var locked = false
         var failure Option<values.Fault> = .None
         while true {
-            const got3 = Poppler(data, .None) else fault {
+            const got3 = openedBytes(data, .None) else fault {
                 failure = .Some(fault)
                 break
             }
@@ -637,126 +622,127 @@ fn TestBatch() Result<bool, values.Fault> {
             }
             None: {}
         }
-        const got3 = Poppler(data, .Some("secret")) else fault { return .Err(fault) }
+        const got3 = openedBytes(data, .Some("secret")) else fault { return .Err(fault) }
         const pd = got3.Clone()
         const t = values.Replaced(PageText(pd, 1), "\n", "")
         if locked && pd.NPages() == 2 && strings.Contains(t, "DRAFT") && strings.Contains(t, "2/2") {
             good += 1
         }
     }
-    Check(done == 2 && good == 2, "batch steps applied to both files of the folder: watermark, numbers, PDF/A, optimize, password")
+    featureCheck(done == 2 && good == 2, "batch steps applied to both files of the folder: watermark, numbers, PDF/A, optimize, password")
     .Ok(true)
 }
 
-fn TestReadAloud(path String) Result<bool, values.Fault> {
-    const synth = values.JoinPath([Tmpdir(), "espeak-ng"])
-    const spoken = values.JoinPath([Tmpdir(), "spoken.txt"])
+fn testReadAloud(path String) Result<bool, values.Fault> {
+    const synth = values.JoinPath([testFolder(), "espeak-ng"])
+    const spoken = values.JoinPath([testFolder(), "spoken.txt"])
     const done = values.WriteFile(synth, values.OctetsOfText("#!/bin/sh\ncat > '" + spoken + "'\n")) else fault { return .Err(fault) }
     discard done
     discard gio.Chmod(synth, 493)
-    unported("tests_features_test:454", "function GLib.Environment.set_variable")
+    discard platform.SetEnvironment("SINGULARITY_TTS", synth, true)
     const got = NewReaderDocument(platform.FileForPath(path), .None) else fault { return .Err(fault) }
     const doc = got.Clone()
     const done2 = ReadAloudSpeak(doc.Text(1)) else fault { return .Err(fault) }
     discard done2
-    const loop = unported("tests_features_test:457", "new GLib.MainLoop (GLib.MainLoop)")
-    discard sit.AddTimeout(0, 100, fn() bool capture(loop) {
-        if !unported("tests_features_test:459", "member Singularity.Apps.Reader.ReadAloud.speaking of void") {
-            unported("tests_features_test:460", "call GLib.MainLoop.quit on GLib.MainLoop")
+    const loop = fibers.NewMainLoop()
+    const loop2 = loop.Clone()
+    discard sit.AddTimeout(0, 100, fn() bool capture($loop2) {
+        if ReadAloudProc().IsNull() {
+            loop2.Quit()
             return false
         }
         return true
     })
-    unported("tests_features_test:465", "call GLib.MainLoop.run on GLib.MainLoop")
+    loop.Run()
     var heard Option<String> = .None
     const got2 = values.ReadFile(spoken) else fault { return .Err(fault) }
     heard = .Some(got2.Text())
-    Check(strings.Contains(cells.OrEmpty(heard), "Chapter 2") && strings.Contains(cells.OrEmpty(heard), "The parties agree"), "page two text handed to the speech synthesizer")
+    featureCheck(strings.Contains(cells.OrEmpty(heard), "Chapter 2") && strings.Contains(cells.OrEmpty(heard), "The parties agree"), "page two text handed to the speech synthesizer")
     .Ok(true)
 }
 
-fn Main(args cells.List<String>) i32 {
+fn runFeature() i32 {
     values.UseLocale()
     const got = platform.MakeTemporaryFolder("reader-features-XXXXXX") else fault { panic(fault.Message) }
-    SetTmpdir(strings.Copy(got))
+    setTestFolder(strings.Copy(got))
     var failure Option<values.Fault> = .None
     while true {
-        const done = TestComments(Sample("comments.pdf", 3)) else fault {
+        const done = testComments(featureSample("comments.pdf", 3)) else fault {
             failure = .Some(fault)
             break
         }
         discard done
-        const done2 = TestTextAndLinks(Sample("links.pdf", 3)) else fault {
+        const done2 = testTextAndLinks(featureSample("links.pdf", 3)) else fault {
             failure = .Some(fault)
             break
         }
         discard done2
-        const done3 = TestFontSubstitution(Sample("font.pdf", 3)) else fault {
+        const done3 = testFontSubstitution(featureSample("font.pdf", 3)) else fault {
             failure = .Some(fault)
             break
         }
         discard done3
-        const done4 = TestImages(Sample("images.pdf", 3)) else fault {
+        const done4 = testImages(featureSample("images.pdf", 3)) else fault {
             failure = .Some(fault)
             break
         }
         discard done4
-        const done5 = TestHeaderFooter(Sample("header.pdf", 3)) else fault {
+        const done5 = testHeaderFooter(featureSample("header.pdf", 3)) else fault {
             failure = .Some(fault)
             break
         }
         discard done5
-        const done6 = TestBackground(Sample("background.pdf", 3)) else fault {
+        const done6 = testBackground(featureSample("background.pdf", 3)) else fault {
             failure = .Some(fault)
             break
         }
         discard done6
-        const done7 = TestPages(Sample("pages.pdf", 3)) else fault {
+        const done7 = testPages(featureSample("pages.pdf", 3)) else fault {
             failure = .Some(fault)
             break
         }
         discard done7
-        const done8 = TestScans() else fault {
+        const done8 = testScans() else fault {
             failure = .Some(fault)
             break
         }
         discard done8
-        const done9 = TestForms(Sample("forms.pdf", 3)) else fault {
+        const done9 = testForms(featureSample("forms.pdf", 3)) else fault {
             failure = .Some(fault)
             break
         }
         discard done9
-        const done10 = TestXfa(Sample("xfa.pdf", 3)) else fault {
+        const done10 = testXfa(featureSample("xfa.pdf", 3)) else fault {
             failure = .Some(fault)
             break
         }
         discard done10
-        const done11 = TestOutline(Sample("outline.pdf", 3)) else fault {
+        const done11 = testOutline(featureSample("outline.pdf", 3)) else fault {
             failure = .Some(fault)
             break
         }
         discard done11
-        const done12 = TestRecovery(Sample("recovery.pdf", 3)) else fault {
+        const done12 = testRecovery(featureSample("recovery.pdf", 3)) else fault {
             failure = .Some(fault)
             break
         }
         discard done12
-        const done13 = TestSplit(Sample("split.pdf", 6)) else fault {
+        const done13 = testSplit(featureSample("split.pdf", 6)) else fault {
             failure = .Some(fault)
             break
         }
         discard done13
-        const done14 = TestResize(Sample("resize.pdf", 3)) else fault {
+        const done14 = testResize(featureSample("resize.pdf", 3)) else fault {
             failure = .Some(fault)
             break
         }
         discard done14
-        const done15 = TestBatch() else fault {
+        const done15 = testBatch() else fault {
             failure = .Some(fault)
             break
         }
         discard done15
-        const done16 = TestReadAloud(Sample("aloud.pdf", 3)) else fault {
+        const done16 = testReadAloud(featureSample("aloud.pdf", 3)) else fault {
             failure = .Some(fault)
             break
         }
@@ -772,3 +758,5 @@ fn Main(args cells.List<String>) i32 {
     }
     return 0 if Failures() == 0 else 1
 }
+
+test "reader features" { expect(runFeature() == 0) }
