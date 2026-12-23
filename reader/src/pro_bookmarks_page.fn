@@ -54,18 +54,18 @@ struct BookmarksPage implements cells.Handle<BookmarksPage> {
     fn Build(self) void {
         const add = self.base.AddGroup(i18n.Tr("Add Bookmark"), .None)
         const title = NewHintEntryRow(i18n.Tr("Title"), i18n.Tr("Type a title, then press Enter"))
-        const title2 = title.Clone()
+        const title2 = title
         const owner = self.Clone()
-        discard title.base().OnEntryActivated(fn() void capture($title2, $owner) {
-            if cells.Strip(title2.base().Entry.GetText()) == "" return
+        discard title.OnEntryActivated(fn() void capture(title2, $owner) {
+            if cells.Strip(title2.Entry.GetText()) == "" return
             const item = pdfengine.NewOutlineItem()
-            item.SetTitle(cells.Strip(title2.base().Entry.GetText()))
+            item.SetTitle(cells.Strip(title2.Entry.GetText()))
             item.SetPage(owner.base.Ctx().CurrentPage())
             owner.Items().Add(item.Clone())
             owner.Save()
-            title2.base().Entry.SetText("")
+            title2.Entry.SetText("")
         })
-        add.AddRow(title.base().AsWidget())
+        add.AddRow(title.AsWidget())
         const row = sinty.NewActionRow(i18n.Tr("Add Bookmark for the Current Page"), "")
         row.SetIconName("bookmark-new-symbolic")
         const fromText = row
@@ -92,7 +92,7 @@ struct BookmarksPage implements cells.Handle<BookmarksPage> {
         add.AddRow(auto.AsWidget())
         self.SetTreeGroup(.Some(self.base.AddGroup(i18n.Tr("Bookmarks in This Document"), .None)))
         const links = self.base.AddGroup(i18n.Tr("Add Link"), .None)
-        self.SetLinkTarget(NewHintEntryRow(i18n.Tr("Link To"), i18n.Tr("Web address, page number or file")).base().AsWidget())
+        self.SetLinkTarget(NewHintEntryRow(i18n.Tr("Link To"), i18n.Tr("Web address, page number or file")))
         links.AddRow(self.LinkTarget().AsWidget())
         const draw = self.base.ModeRow(i18n.Tr("Draw a Link Area"), .Some(i18n.Tr("Drag over the text or picture to link")), "insert-link-symbolic")
         const owner5 = self.Clone()
@@ -211,16 +211,16 @@ struct BookmarksPage implements cells.Handle<BookmarksPage> {
             const exp = sinty.NewExpanderRow(cells.OrEmpty(target), i18n.Fill1(i18n.Tr("On page %d"), format.I32(a.Page() + 1)), "insert-link-symbolic")
             const editValue = NewHintEntryRow(i18n.Tr("Link To"), i18n.Tr("Web address, page number or file"))
             if !cells.IsText(uri, "") {
-                editValue.base().Entry.SetText(cells.OrEmpty(uri))
+                editValue.Entry.SetText(cells.OrEmpty(uri))
             } else {
-                editValue.base().Entry.SetText(format.I32(page + 1) if page >= 0 else "")
+                editValue.Entry.SetText(format.I32(page + 1) if page >= 0 else "")
             }
             const lp = a.Page()
             const num = a.Reference().Num()
-            const editValue2 = editValue.Clone()
+            const editValue2 = editValue
             const owner = self.Clone()
-            discard editValue.base().OnEntryActivated(fn() void capture($editValue2, $owner, num) {
-                const t = cells.Strip(editValue2.base().Entry.GetText())
+            discard editValue.OnEntryActivated(fn() void capture(editValue2, $owner, num) {
+                const t = cells.Strip(editValue2.Entry.GetText())
                 const t2 = strings.Copy(t)
                 discard owner.base.Ctx().Run(i18n.Tr("Link updated"), NewEngineOp(fn(en pdfengine.Document) void capture($t2, num) {
                     var u Option<String> = .None
@@ -230,7 +230,7 @@ struct BookmarksPage implements cells.Handle<BookmarksPage> {
                     pdfengine.AnnotationsSetLinkTarget(en, en.Resolve(pdfengine.ObjReference(num, 0)), u, tp, -1.0, f)
                 }), pdfengine.NoSaveOptions())
             })
-            exp.AddRow(editValue.base().AsWidget())
+            exp.AddRow(editValue.AsWidget())
             const row = sinty.NewActionRow(i18n.Tr("Remove Link"), "")
             row.SetIconName("user-trash-symbolic")
             const del = row

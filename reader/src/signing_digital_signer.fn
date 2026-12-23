@@ -67,7 +67,7 @@ fn RevocationStateOf(value i32) RevocationState {
 }
 
 struct timestampFetcherData {
-    run fn(values.Octets) values.Octets
+    run fn(values.Octets) Result<values.Octets, values.Fault>
 }
 
 struct TimestampFetcher implements cells.Handle<TimestampFetcher> {
@@ -81,14 +81,14 @@ struct TimestampFetcher implements cells.Handle<TimestampFetcher> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, request values.Octets) values.Octets { cells.Read(self.cell, fn(data timestampFetcherData) values.Octets capture(request) { runTimestampFetcher(data.run, request) }) }
+    fn Call(self, request values.Octets) Result<values.Octets, values.Fault> { cells.Read(self.cell, fn(data timestampFetcherData) Result<values.Octets, values.Fault> capture(request) { runTimestampFetcher(data.run, request) }) }
 }
 
 fn NoTimestampFetcher() TimestampFetcher { TimestampFetcher { cell = cells.NullCell<timestampFetcherData>() } }
 
-fn NewTimestampFetcher($run fn(values.Octets) values.Octets) TimestampFetcher { TimestampFetcher { cell = cells.NewCell<timestampFetcherData>(timestampFetcherData { run = run }) } }
+fn NewTimestampFetcher($run fn(values.Octets) Result<values.Octets, values.Fault>) TimestampFetcher { TimestampFetcher { cell = cells.NewCell<timestampFetcherData>(timestampFetcherData { run = run }) } }
 
-fn runTimestampFetcher(call fn(values.Octets) values.Octets, request values.Octets) values.Octets { call(request) }
+fn runTimestampFetcher(call fn(values.Octets) Result<values.Octets, values.Fault>, request values.Octets) Result<values.Octets, values.Fault> { call(request) }
 
 struct tokenCertData {
     label String
@@ -294,41 +294,6 @@ fn NewSignatureStatus() SignatureStatus {
     made
 }
 
-struct digitalSignerData {
-    made bool
-}
-
-struct DigitalSigner implements cells.Handle<DigitalSigner> {
-    cell cells.Cell<digitalSignerData>
-
-    fn Clone(self) DigitalSigner { DigitalSigner { cell = self.cell.Clone() } }
-
-    fn Same(self, other DigitalSigner) bool { self.cell.Same(other.cell) }
-
-    fn IsNull(self) bool { self.cell.IsNull() }
-
-    fn Id(self) u64 { self.cell.Id() }
-}
-
-fn NoDigitalSigner() DigitalSigner { DigitalSigner { cell = cells.NullCell<digitalSignerData>() } }
-
-fn digitalSignerFields() digitalSignerData {
-
-    digitalSignerData {
-        made = true
-    }
-}
-
-fn freshDigitalSigner() DigitalSigner {
-
-    DigitalSigner { cell = cells.NewCell(digitalSignerFields()) }
-}
-
-fn NewDigitalSigner() DigitalSigner {
-    const made = freshDigitalSigner()
-    made
-}
-
 fn DigitalSignerTrustDir() String {
     return values.JoinPath([values.UserDataDirectory(), "singularity-reader", "trust"])
 }
@@ -337,7 +302,7 @@ fn DigitalSignerTrustCertificate(path String) Result<bool, values.Fault> {
     var data = values.NoOctets()
     const got = values.ReadFile(path) else fault { return .Err(fault) }
     data = got.Clone()
-    const text = pdfengine.StandardsTerminated(data).Text()
+    const text = leadingText(data)
     var pem Option<String> = .None
     if strings.Contains(text, "-----BEGIN CERTIFICATE-----") {
         pem = .Some(strings.Copy(text))
@@ -368,11 +333,14 @@ fn DigitalSignerHttpPost(url String, body values.Octets, contentType String) Res
     if port <= 0 {
         port = 443 if scheme == "https" else 80
     }
-    const client = streams.NewSocketClient()
-    unported("signing_digital_signer:87", "assignment to GLib.SocketClient.tls")
-    client.Timeout = 20
-    const got2 = client.ConnectToHost(cells.OrEmpty(uri.GetHost()), values.UshortOfI32(port), streams.NoCancellable()) else fault { return .Err(fault) }
-    const conn = got2.Clone()
+    const client = streams.SocketClient { Timeout = 20 }
+    const plain = client.ConnectToHost(cells.OrEmpty(uri.GetHost()), values.UshortOfI32(port), streams.NoCancellable()) else fault { return .Err(fault) }
+    var conn = plain.Clone()
+    if scheme == "https" {
+        conn = streams.SecureClient(plain, cells.OrEmpty(uri.GetHost()))
+        const shaken = conn.Handshake(streams.NoCancellable()) else fault { return .Err(fault) }
+        discard shaken
+    }
     var path = uri.GetPath()
     if path == "" {
         path = "/"
@@ -405,7 +373,7 @@ fn DigitalSignerHttpPost(url String, body values.Octets, contentType String) Res
     if sep < 0 {
         return .Err(values.NewFault("GLib.IOError.INVALID_DATA", "The server answer is not valid"))
     }
-    const headers = pdfengine.StandardsTerminated(all.Slice(0, sep)).Text()
+    const headers = leadingText(all.Slice(0, sep))
     const statusLine = cells.Split(headers, "\r\n", 0).At(0)
     const parts = cells.Split(statusLine, " ", 0)
     if parts.Size() < 2 || !strings.StartsWith(parts.At(1), "2") {
@@ -424,7 +392,7 @@ fn DigitalSignerDechunk(data values.Octets) values.Octets {
     while pos < data.Size() {
         const lineEnd = pdfengine.LexerFind(data, "\r\n", pos, -1)
         if lineEnd < 0 break
-        const sizeHex = cells.Strip(cells.Split(pdfengine.StandardsTerminated(data.Slice(pos, lineEnd)).Text(), ";", 0).At(0))
+        const sizeHex = cells.Strip(cells.Split(leadingText(data.Slice(pos, lineEnd)), ";", 0).At(0))
         var size i64 = 0
         discard values.TryLongIn(sizeHex, 16, &size)
         if size <= 0 break
@@ -436,9 +404,9 @@ fn DigitalSignerDechunk(data values.Octets) values.Octets {
     return outBuf.Clone()
 }
 
-fn DigitalSignerSignWith(doc pdfengine.Document, req pdfengine.SignatureRequest, key Unported_Singularity_Apps_Reader_SigningNative_SignKey, fetch TimestampFetcher) Result<values.Octets, values.Fault> {
+fn DigitalSignerSignWith(doc pdfengine.Document, req pdfengine.SignatureRequest, key SignKey, fetch TimestampFetcher) Result<values.Octets, values.Fault> {
     if req.Signer() == "" {
-        req.SetSigner(unported("signing_digital_signer:137", "call Singularity.Apps.Reader.SigningNative.SignKey.subject on Singularity.Apps.Reader.SigningNative.SignKey"))
+        req.SetSigner(key.Subject())
     }
     if req.AppearanceLines().Size() == 0 && req.Rect().Width() > 1.0 {
         const now = platform.DateTimeNowLocal()
@@ -453,13 +421,13 @@ fn DigitalSignerSignWith(doc pdfengine.Document, req pdfengine.SignatureRequest,
     }
     const got = pdfengine.SigningPrepare(doc, req) else fault { return .Err(fault) }
     const prep = got.Clone()
-    const cms = unported("signing_digital_signer:146", "function Singularity.Apps.Reader.SigningNative.Cms.create")
+    const cms = CmsCreate(key, prep.SignedBytes()) else fault { return .Err(fault) }
     if !fetch.IsNull() {
-        const request = unported("signing_digital_signer:148", "call Singularity.Apps.Reader.SigningNative.Cms.timestamp_request on Singularity.Apps.Reader.SigningNative.Cms?")
-        const response = fetch.Call(request)
-        unported("signing_digital_signer:150", "call Singularity.Apps.Reader.SigningNative.Cms.add_timestamp_response on Singularity.Apps.Reader.SigningNative.Cms?")
+        const response = fetch.Call(cms.TimestampRequest()) else fault { return .Err(fault) }
+        const added = cms.AddTimestampResponse(response) else fault { return .Err(fault) }
+        discard added
     }
-    const got2 = prep.Finish(unported("signing_digital_signer:152", "call Singularity.Apps.Reader.SigningNative.Cms.encode on Singularity.Apps.Reader.SigningNative.Cms?")) else fault { return .Err(fault) }
+    const got2 = prep.Finish(cms.Encode()) else fault { return .Err(fault) }
     return .Ok(got2.Clone())
 }
 
@@ -467,21 +435,18 @@ fn DigitalSignerHttpFetcher(tsaUrl Option<String>) TimestampFetcher {
     if tsaUrl.IsNone() || cells.Strip(cells.OrEmpty(tsaUrl)) == "" return NoTimestampFetcher()
     const url = cells.Strip(cells.OrEmpty(tsaUrl))
     const url2 = strings.Copy(url)
-    return NewTimestampFetcher(fn(request values.Octets) values.Octets capture($url2) {
-        const got = DigitalSignerHttpPost(url2, request, "application/timestamp-query") else fault { panic(fault.Message) }
-        return got.Clone()
-    })
+    return NewTimestampFetcher(fn(request values.Octets) Result<values.Octets, values.Fault> capture($url2) { DigitalSignerHttpPost(url2, request, "application/timestamp-query") })
 }
 
 fn DigitalSignerSignFilePkcs12(doc pdfengine.Document, req pdfengine.SignatureRequest, p12Path String, password String, tsaUrl Option<String>) Result<values.Octets, values.Fault> {
-    const key = unported("signing_digital_signer:165", "function Singularity.Apps.Reader.SigningNative.SignKey.pkcs12")
-    const got = DigitalSignerSignWith(doc, req, values.Must(key), DigitalSignerHttpFetcher(tsaUrl)) else fault { return .Err(fault) }
+    const key = SignKeyPkcs12(p12Path, password) else fault { return .Err(fault) }
+    const got = DigitalSignerSignWith(doc, req, key, DigitalSignerHttpFetcher(tsaUrl)) else fault { return .Err(fault) }
     return .Ok(got.Clone())
 }
 
 fn DigitalSignerSignPkcs11(doc pdfengine.Document, req pdfengine.SignatureRequest, url String, pin String, tsaUrl Option<String>) Result<values.Octets, values.Fault> {
-    const key = unported("signing_digital_signer:171", "function Singularity.Apps.Reader.SigningNative.SignKey.pkcs11")
-    const got = DigitalSignerSignWith(doc, req, values.Must(key), DigitalSignerHttpFetcher(tsaUrl)) else fault { return .Err(fault) }
+    const key = SignKeyPkcs11(url, pin) else fault { return .Err(fault) }
+    const got = DigitalSignerSignWith(doc, req, key, DigitalSignerHttpFetcher(tsaUrl)) else fault { return .Err(fault) }
     return .Ok(got.Clone())
 }
 
@@ -491,9 +456,8 @@ fn DigitalSignerTimestampDocument(doc pdfengine.Document, fetch TimestampFetcher
     req.SetFieldName("Timestamp1")
     const got = pdfengine.SigningPrepare(doc, req) else fault { return .Err(fault) }
     const prep = got.Clone()
-    const request = unported("signing_digital_signer:180", "function Singularity.Apps.Reader.SigningNative.timestamp_request_for_data")
-    const response = fetch.Call(request)
-    const token = unported("signing_digital_signer:182", "function Singularity.Apps.Reader.SigningNative.timestamp_token_from_response")
+    const response = fetch.Call(TimestampRequestForData(prep.SignedBytes())) else fault { return .Err(fault) }
+    const token = TimestampTokenFromResponse(response) else fault { return .Err(fault) }
     const got2 = prep.Finish(token) else fault { return .Err(fault) }
     return .Ok(got2.Clone())
 }
@@ -505,7 +469,7 @@ fn DigitalSignerTimestampDocumentOnline(doc pdfengine.Document, tsaUrl String) R
 
 fn DigitalSignerListTokens() cells.List<TokenCert> {
     const result = cells.Handles<TokenCert>()
-    for entry in unported("signing_digital_signer:192", "function Singularity.Apps.Reader.SigningNative.pkcs11_list").Items() {
+    for entry in Pkcs11List().Items() {
         const parts = cells.Split(entry, "\t", 2)
         if parts.Size() == 2 {
             result.Add(NewTokenCert(parts.At(0), parts.At(1)))
@@ -551,27 +515,27 @@ fn DigitalSignerVerify(doc pdfengine.Document, checkRevocation bool) cells.List<
         }
         const signed = pdfengine.SigningSignedBytes(doc.Data(), info.ByteRange())
         const rangeOk = info.ByteRange().At(0) == 0 && info.ByteRange().At(1) < info.ByteRange().At(2) && info.ByteRange().At(2) + info.ByteRange().At(3) <= i64.From(doc.Data().Size())
-        const r = unported("signing_digital_signer:235", "function Singularity.Apps.Reader.SigningNative.verify")
-        st.SetSigner(cells.Or(unported("signing_digital_signer:236", "member Singularity.Apps.Reader.SigningNative.VerifyResult.signer of Singularity.Apps.Reader.SigningNative.VerifyResult"), info.Signer()))
+        const r = SigningVerify(info.Contents(), signed, DigitalSignerTrustDir(), info.IsTimestamp())
+        st.SetSigner(cells.Or(r.Signer(), info.Signer()))
         if st.Signer() == "" {
             st.SetSigner(info.Signer())
         }
-        st.SetSignerDn(cells.Or(unported("signing_digital_signer:238", "member Singularity.Apps.Reader.SigningNative.VerifyResult.signer_dn of Singularity.Apps.Reader.SigningNative.VerifyResult"), ""))
-        st.SetIssuer(cells.Or(unported("signing_digital_signer:239", "member Singularity.Apps.Reader.SigningNative.VerifyResult.issuer of Singularity.Apps.Reader.SigningNative.VerifyResult"), ""))
-        st.SetSerial(cells.Or(unported("signing_digital_signer:240", "member Singularity.Apps.Reader.SigningNative.VerifyResult.serial of Singularity.Apps.Reader.SigningNative.VerifyResult"), ""))
-        st.SetValidFrom(DigitalSignerFromUnix(unported("signing_digital_signer:241", "member Singularity.Apps.Reader.SigningNative.VerifyResult.not_before of Singularity.Apps.Reader.SigningNative.VerifyResult")))
-        st.SetValidUntil(DigitalSignerFromUnix(unported("signing_digital_signer:242", "member Singularity.Apps.Reader.SigningNative.VerifyResult.not_after of Singularity.Apps.Reader.SigningNative.VerifyResult")))
-        st.SetTimestamped(unported("signing_digital_signer:243", "member Singularity.Apps.Reader.SigningNative.VerifyResult.timestamped of Singularity.Apps.Reader.SigningNative.VerifyResult"))
-        if unported("signing_digital_signer:244", "member Singularity.Apps.Reader.SigningNative.VerifyResult.timestamp_time of Singularity.Apps.Reader.SigningNative.VerifyResult") > 0 {
-            st.SetSigningTime(DigitalSignerFromUnix(unported("signing_digital_signer:244", "member Singularity.Apps.Reader.SigningNative.VerifyResult.timestamp_time of Singularity.Apps.Reader.SigningNative.VerifyResult")))
+        st.SetSignerDn(cells.Or(r.SignerDn(), ""))
+        st.SetIssuer(cells.Or(r.Issuer(), ""))
+        st.SetSerial(cells.Or(r.Serial(), ""))
+        st.SetValidFrom(DigitalSignerFromUnix(r.NotBefore()))
+        st.SetValidUntil(DigitalSignerFromUnix(r.NotAfter()))
+        st.SetTimestamped(r.Timestamped())
+        if r.TimestampTime() > 0 {
+            st.SetSigningTime(DigitalSignerFromUnix(r.TimestampTime()))
         } else {
             if info.Date() != "" {
                 st.SetSigningTime(pdfengine.AnnotationsParseDate(info.Date()))
             } else {
-                st.SetSigningTime(DigitalSignerFromUnix(unported("signing_digital_signer:246", "member Singularity.Apps.Reader.SigningNative.VerifyResult.signing_time of Singularity.Apps.Reader.SigningNative.VerifyResult")))
+                st.SetSigningTime(DigitalSignerFromUnix(r.SigningTime()))
             }
         }
-        const subject = unported("signing_digital_signer:247", "member Singularity.Apps.Reader.SigningNative.VerifyResult.status of Singularity.Apps.Reader.SigningNative.VerifyResult")
+        const subject = r.Status()
         if subject == 0 {
             st.SetStatus(SignatureState.ValidTrusted)
             st.SetMessage(i18n.Tr("The signature is valid and the signer is trusted"))
@@ -586,7 +550,7 @@ fn DigitalSignerVerify(doc pdfengine.Document, checkRevocation bool) cells.List<
         }
         if subject != 0 && subject != 1 && subject != 2 {
             st.SetStatus(SignatureState.Error)
-            st.SetMessage(cells.Or(unported("signing_digital_signer:262", "member Singularity.Apps.Reader.SigningNative.VerifyResult.message of Singularity.Apps.Reader.SigningNative.VerifyResult"), i18n.Tr("Can't check the signature")))
+            st.SetMessage(cells.Or(r.Message(), i18n.Tr("Can't check the signature")))
         }
         if !rangeOk && st.IntegrityOk() {
             st.SetStatus(SignatureState.Invalid)
@@ -622,19 +586,11 @@ fn DigitalSignerVerify(doc pdfengine.Document, checkRevocation bool) cells.List<
 
 fn DigitalSignerCheckOcsp(cms values.Octets) RevocationState {
     var url Option<String> = .None
-    const request = unported("signing_digital_signer:289", "function Singularity.Apps.Reader.SigningNative.ocsp_request")
+    const request = OcspRequest(cms, DigitalSignerTrustDir(), &url)
     if request.IsNull() || url.IsNone() return RevocationState.Unknown
-    var failure Option<values.Fault> = .None
-    while true {
-        const got = DigitalSignerHttpPost(cells.OrEmpty(url), request, "application/ocsp-request") else fault {
-            failure = .Some(fault)
-            break
-        }
-        const response = got.Clone()
-        const s = unported("signing_digital_signer:293", "function Singularity.Apps.Reader.SigningNative.ocsp_status")
-        if s == 0 return RevocationState.Good
-        if s == 1 return RevocationState.Revoked
-        break
-    }
-    return RevocationState.Unknown
+    const response = DigitalSignerHttpPost(cells.OrEmpty(url), request, "application/ocsp-request") else { return RevocationState.Unknown }
+    const status = OcspStatus(response)
+    if status == 0 return RevocationState.Good
+    if status == 1 return RevocationState.Revoked
+    RevocationState.Unknown
 }

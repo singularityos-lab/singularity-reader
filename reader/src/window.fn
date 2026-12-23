@@ -12,6 +12,8 @@ import sinty.numeric
 import sinty.pdfengine
 import sinty.platform
 import sinty.poppler
+import sinty.printing
+import sinty.services
 import sinty.values
 import sit
 import std.format
@@ -57,15 +59,8 @@ struct ToolItem {
     }
 }
 
-fn ZeroToolItem() ToolItem {
-    ToolItem { Label = "" Icon = "" Tool = 0 Kind = 0 }
-}
-
-fn valueToolItem(from Option<ToolItem>) ToolItem {
-    match from {
-        Some(held): held.Clone()
-        None: panic("no value")
-    }
+fn toolItem(label String, icon String, tool Tool, kind i32) ToolItem {
+    ToolItem { Label = strings.Copy(label) Icon = strings.Copy(icon) Tool = tool.Value() Kind = kind }
 }
 
 struct readerWindowData {
@@ -343,8 +338,8 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
 
     fn SaveMigration(self) appcore.Variant {
         const d = appcore.NewVariantDict(appcore.NoVariant())
-        const found = self.ContentStack().GetVisibleChildName()
-        d.InsertValue("page", appcore.VariantString(strings.Copy(found) if !false else "welcome"))
+        const shown = self.ContentStack().GetVisibleChildName()
+        d.InsertValue("page", appcore.VariantString("welcome" if strings.IsEmpty(shown) else shown))
         d.InsertValue("sidebar", appcore.VariantBoolean(self.base().SidebarVisible()))
         d.InsertValue("tools", appcore.VariantString(self.ToolPanel().Current() if self.ToolsOpen() else ""))
         if !self.Document().IsNull() {
@@ -359,16 +354,9 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
             }
             d.InsertValue("tool", appcore.VariantTuple(appcore.VariantsOf([appcore.VariantInt32(self.View().Tool().Value()), appcore.VariantInt32(self.View().MarkupKind().Value())])))
             if self.Document().Modified() {
-                var failure Option<values.Fault> = .None
-                while true {
-                    d.InsertValue("edits", unported("window:225", "new GLib.Variant (GLib.Variant.from_bytes)"))
-                    break
-                }
-                match failure {
-                    Some(e): {
-                        values.Warn("Unsaved changes cannot move: " + e.Message)
-                    }
-                    None: {}
+                match self.Document().CurrentBytes() {
+                    Ok(bytes): d.InsertValue("edits", appcore.VariantFromBytes("ay", bytes))
+                    Err(e): values.Warn("Unsaved changes cannot move: " + e.Message)
                 }
             }
         }
@@ -389,11 +377,11 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
                 password = .Some(held2.GetString())
             }
             discard (!held2.IsNull())
-            const got = NewReaderDocument(unported("window:240", "function Singularity.Migration.local_file"), password) else fault { return .Err(fault) }
+            const got = NewReaderDocument(platform.FileForPath(sinty.MigrationLocalPath(cells.OrEmpty(file))), password) else fault { return .Err(fault) }
             const doc = got.Clone()
             const edits = d.LookupValue("edits", "ay")
             if !edits.IsNull() {
-                const done = doc.ReplaceBytes(unported("window:242", "call GLib.Variant.get_data_as_bytes on GLib.Variant?"), .None) else fault { return .Err(fault) }
+                const done = doc.ReplaceBytes(edits.GetDataAsBytes(), .None) else fault { return .Err(fault) }
                 discard done
             }
             var at = 0
@@ -425,11 +413,10 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
                     self.View().FitPage()
                 }
             }
-            var tool = 0
-            var kind = 0
-            if unported("window:252", "call GLib.VariantDict.lookup on GLib.VariantDict") {
-                self.View().SetMarkupKind(MarkupKindOf(kind))
-                self.View().SetTool(ToolOf(tool))
+            const chosen = d.LookupValue("tool", "(ii)")
+            if !chosen.IsNull() {
+                self.View().SetMarkupKind(MarkupKindOf(chosen.GetChildValue(1).GetInt32()))
+                self.View().SetTool(ToolOf(chosen.GetChildValue(0).GetInt32()))
             }
         }
         var sidebar = false
@@ -510,7 +497,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         box.SetMarginEnd(8)
         const label = sit.NewLabel(info.Tooltip() if info.Tooltip() != "" else info.Name())
         label.AddCssClass("heading")
-        label.SetXalign(0)
+        label.SetXalign(0.0)
         box.Append(label)
         const error = sit.NewLabel("")
         error.AddCssClass("error")
@@ -637,7 +624,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
 
     fn BuildWelcome(self) sit.WidgetRef {
         const wp = sinty.NewWelcomePage("", "", "")
-        unported("window:409", "assignment to Singularity.Widgets.WelcomePage.app_icon_name")
+        wp.SetAppIconName("dev.sinty.reader")
         wp.SetTitle(i18n.Tr("Reader"))
         wp.SetSubtitle(i18n.Tr("Read, annotate and sign PDF documents"))
         const owner = self.Clone()
@@ -690,11 +677,11 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
             const labels = sit.NewBox(sit.Orientation.Vertical, 2)
             labels.SetHexpand(true)
             const name = sit.NewLabel(info.GetDisplayName())
-            name.SetXalign(0)
+            name.SetXalign(0.0)
             name.SetEllipsize(sit.EllipsizeMode.End)
             labels.Append(name)
             const path = sit.NewLabel(ReaderWindowFriendlyFolder(file))
-            path.SetXalign(0)
+            path.SetXalign(0.0)
             path.SetEllipsize(sit.EllipsizeMode.Middle)
             path.AddCssClass("caption")
             path.AddCssClass("dim-label")
@@ -818,7 +805,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         self.ColorDot().SetHalign(sit.Align.Center)
         self.ColorDot().SetValign(sit.Align.Center)
         self.SetColorProvider(sit.NewCssProvider())
-        self.ColorDot().AddStyleProvider(self.ColorProvider(), unported("window:561", "constant Sit.STYLE_PROVIDER_PRIORITY_USER") + 10)
+        self.ColorDot().AddStyleProvider(self.ColorProvider(), sit.StyleProviderPriorityUser() + 10)
         self.ColorButton().SetChild(self.ColorDot())
         const owner16 = self.Clone()
         discard self.ColorButton().OnClicked(fn() void capture($owner16) { discard owner16.ShowColorPicker() })
@@ -860,7 +847,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         const menu = self.BubbleMenu(anchor)
         const owner = self.Clone()
         menu.AddItem(i18n.Tr("Share…"), "singularity-share-symbolic", fn() void capture($owner) {
-            unported("window:592", "cast from Singularity.Apps.Reader.ReaderWindow to GLib.ActionGroup").ActivateAction("share", .None)
+            discard owner.base().Window.ActivateActionVariant("win.share", .None)
         })
         if !self.Together().IsNull() {
             if self.Together().Hosting() {
@@ -1130,39 +1117,18 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
 
     fn ToolItems(self) cells.List<ToolItem> {
         const items = cells.NewList<ToolItem>(fn(value ToolItem) ToolItem { value.Clone() }, fn(left ToolItem, right ToolItem) bool { false })
-        items.Add(unported("window:757", "initializer list for void"))
-        items.Add(unported("window:758", "initializer list for void"))
-        items.Add(unported("window:759", "initializer list for void"))
-        items.Add(unported("window:760", "initializer list for void"))
-        items.Add(unported("window:761", "initializer list for void"))
-        var items2 = items.Clone()
+        items.Add(toolItem(i18n.Tr("Select Text"), "reader-select-symbolic", .Select, -1))
+        items.Add(toolItem(i18n.Tr("Highlight"), "reader-highlighter-symbolic", .Markup, MarkupKind.Highlight.Value()))
+        items.Add(toolItem(i18n.Tr("Underline"), "format-text-underline-symbolic", .Markup, MarkupKind.Underline.Value()))
+        items.Add(toolItem(i18n.Tr("Strikeout"), "format-text-strikethrough-symbolic", .Markup, MarkupKind.Strikeout.Value()))
+        items.Add(toolItem(i18n.Tr("Squiggly"), "format-text-underline-symbolic", .Markup, MarkupKind.Squiggly.Value()))
         if AnnotationsInkSupported() {
-            var made = ZeroToolItem()
-            made.Label = i18n.Tr("Pen")
-            made.Icon = "reader-pen-symbolic"
-            made.Tool = Tool.Pen.Value()
-            made.Kind = -1
-            items2.Add(made.Clone())
-            var made2 = ZeroToolItem()
-            made2.Label = i18n.Tr("Highlighter Pen")
-            made2.Icon = "reader-highlighter-symbolic"
-            made2.Tool = Tool.Highlighter.Value()
-            made2.Kind = -1
-            items2.Add(made2.Clone())
+            items.Add(toolItem(i18n.Tr("Pen"), "reader-pen-symbolic", .Pen, -1))
+            items.Add(toolItem(i18n.Tr("Highlighter Pen"), "reader-highlighter-symbolic", .Highlighter, -1))
         }
-        var made = ZeroToolItem()
-        made.Label = i18n.Tr("Note")
-        made.Icon = "reader-note-symbolic"
-        made.Tool = Tool.Note.Value()
-        made.Kind = -1
-        items2.Add(made.Clone())
-        var made2 = ZeroToolItem()
-        made2.Label = i18n.Tr("Text Box")
-        made2.Icon = "insert-text-symbolic"
-        made2.Tool = Tool.Text.Value()
-        made2.Kind = -1
-        items2.Add(made2.Clone())
-        return items2.Copy()
+        items.Add(toolItem(i18n.Tr("Note"), "reader-note-symbolic", .Note, -1))
+        items.Add(toolItem(i18n.Tr("Text Box"), "insert-text-symbolic", .Text, -1))
+        items
     }
 
     fn ShowToolMenu(self) void {
@@ -1203,7 +1169,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         const menu = self.BubbleMenu(self.ZoomBubble().AsWidget())
         const current = sit.NewLabel(i18n.Fill1(i18n.Tr("Zoom %d%%"), format.I32(values.IntOfF64(numeric.Round(self.View().Zoom() * 100.0)))))
         current.AddCssClass("dim-label")
-        current.SetXalign(0)
+        current.SetXalign(0.0)
         current.SetMarginStart(12)
         current.SetMarginTop(6)
         current.SetMarginBottom(4)
@@ -1352,9 +1318,9 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
                 const pageLabel = sit.NewLabel(i18n.Fill1(i18n.Tr("Page %d"), format.I32(hit.Page() + 1)))
                 pageLabel.AddCssClass("caption")
                 pageLabel.AddCssClass("dim-label")
-                pageLabel.SetXalign(0)
+                pageLabel.SetXalign(0.0)
                 const context = sit.NewLabel(owner6.View().HitContext(hit))
-                context.SetXalign(0)
+                context.SetXalign(0.0)
                 context.SetEllipsize(sit.EllipsizeMode.End)
                 context.SetMaxWidthChars(42)
                 row.Append(pageLabel)
@@ -1373,15 +1339,14 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
 
     fn CloseDocument(self) void {
         if !self.Document().IsNull() && self.Document().Modified() {
-            const dlg = sinty.NewConfirmDialog(self.App(), i18n.Tr("Save Changes?"), "application-pdf", i18n.Fill1(i18n.Tr("Unsaved annotations to \"%s\" will be lost."), self.Document().Title()), i18n.Tr("Save"), sinty.ConfirmActionStyle.Suggested)
-            dlg.Dialog.Window.SetTransientFor(self.Clone())
+            const dlg = sinty.NewConfirmDialog(self.base().Window, i18n.Tr("Save Changes?"), "application-pdf", i18n.Fill1(i18n.Tr("Unsaved annotations to \"%s\" will be lost."), self.Document().Title()), i18n.Tr("Save"), sinty.ConfirmActionStyle.Suggested)
             dlg.SetSecondary(i18n.Tr("Discard"), sinty.ConfirmActionStyle.Destructive)
             const owner2 = self.Clone()
             discard dlg.OnResponse(fn(r sinty.ConfirmResponse) void capture($owner2) {
-                if r.Same(sinty.ConfirmResponse.Secondary) {
+                if r == sinty.ConfirmResponse.Secondary {
                     owner2.ShowWelcome()
                 } else {
-                    if r.Same(sinty.ConfirmResponse.Primary) {
+                    if r == sinty.ConfirmResponse.Primary {
                         const owner = owner2.Clone()
                         fibers.Start(fn() void capture($owner) {
                             const outcome = owner.Save()
@@ -1477,7 +1442,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         box.SetMarginEnd(10)
         const title = sit.NewLabel(i18n.Fill1(i18n.Tr("Default color for %s"), self.ToolName()))
         title.AddCssClass("heading")
-        title.SetXalign(0)
+        title.SetXalign(0.0)
         box.Append(title)
         const key = self.ColorKey()
         const palette = NewPalette(self.App().Settings().GetString(key))
@@ -1500,17 +1465,14 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         const owner2 = self.Clone()
         const key3 = strings.Copy(key)
         discard custom.OnNotify("rgba", fn() void capture(custom, $owner2, $key3) {
-            var valueValue = unported("window:1015", "new void (GLib.Value)")
-            unported("window:1016", "call GLib.Object.get_property on Sit.ColorDialogButton")
-            const c = unported("window:1017", "cast from void* to Sit.RGBA*")
-            if c.IsNull() return
+            const c = custom.GetRgba()
             discard owner2.App().Settings().SetString(key3, "#" + values.Hex(values.UlongOfI32(values.IntOfF64(c.Red * 255.0)), 2) + values.Hex(values.UlongOfI32(values.IntOfF64(c.Green * 255.0)), 2) + values.Hex(values.UlongOfI32(values.IntOfF64(c.Blue * 255.0)), 2))
             owner2.SyncColor()
         })
         const customRow = sit.NewBox(sit.Orientation.Horizontal, 8)
         const customLabel = sit.NewLabel(i18n.Tr("Custom"))
         customLabel.SetHexpand(true)
-        customLabel.SetXalign(0)
+        customLabel.SetXalign(0.0)
         customRow.Append(customLabel)
         customRow.Append(custom)
         box.Append(customRow)
@@ -1555,7 +1517,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         box.SetMarginEnd(10)
         const title = sit.NewLabel(i18n.Tr("Signatures"))
         title.AddCssClass("heading")
-        title.SetXalign(0)
+        title.SetXalign(0.0)
         box.Append(title)
         const list = self.Signatures().List()
         if list.Size() == 0 {
@@ -1605,8 +1567,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         const owner2 = self.Clone()
         discard create.OnClicked(fn() void capture(pop, $owner2) {
             pop.Popdown()
-            const dialog = NewSignatureDialog(owner2.App().base().Native, owner2.Signatures())
-            dialog.base().Window.SetTransientFor(owner2.Clone())
+            const dialog = NewSignatureDialog(owner2.base().Window, owner2.Signatures())
             const owner = owner2.Clone()
             discard dialog.OnCreated(fn(path2 String) void capture($owner) {
                 const surface = SignatureStoreLoad(path2)
@@ -1641,8 +1602,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         cr.SetSourceSurface(source.Surface(), 0.0, 0.0)
         drawing.SourceOf(cr).SetFilter(sit.CanvasFilter.Good)
         cr.Paint()
-        const bytes = unported("window:1146", "call Cairo.ImageSurface.get_data on Cairo.ImageSurface").Slice(0, unported("window:1146", "call Cairo.ImageSurface.get_stride on Cairo.ImageSurface") * h)
-        return .Some(unported("window:1147", "new Sit.MemoryTexture (Sit.MemoryTexture)"))
+        return .Some(surface.Surface().Texture())
     }
 
     fn OnSelectionChanged(self, has bool, page i32, area poppler.Rectangle) void {
@@ -1776,7 +1736,11 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         }))
         const owner6 = self.Clone()
         self.AddActionEntry(values.Must(actions), "print", NewActionHandler(fn() void capture($owner6) { owner6.PrintDocument() }))
-        unported("window:1253", "function Singularity.Share.add_action")
+        const sharing = self.Clone()
+        services.AddShareAction(self.base(), "share", fn() Option<services.ShareContent> capture($sharing) {
+            if sharing.Document().IsNull() return .None
+            .Some(services.ShareContentForFiles(values.PlainTexts(cells.TextsOf([sharing.Document().File().GetPath()]))))
+        })
         const owner7 = self.Clone()
         self.AddActionEntry(values.Must(actions), "copy", NewActionHandler(fn() void capture($owner7) { owner7.CopySelection() }))
         const owner8 = self.Clone()
@@ -2001,106 +1965,89 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         if self.Document().IsNull() return true
         if !self.Document().File().QueryExists() return self.SaveAs(.None)
         if !self.Document().CanOverwrite() return self.SaveAs(.Some(i18n.Fill1(i18n.Tr("\"%s\" is read-only here. Choose where to save your copy."), self.Document().Title())))
-        var failure Option<values.Fault> = .None
-        while true {
-            const done = self.Document().Save(self.Document().File()) else fault {
-                failure = .Some(fault)
-                break
-            }
-            discard done
-            self.Recovery().Discard(self.Document().File())
-            self.UpdateTitle()
-            CloudActionsSyncBack(self.base().Window, self.Document().File())
-            return true
+        const done = self.Document().Save(self.Document().File()) else fault {
+            self.ShowError(i18n.Tr("Couldn't save the document"), fault.Message)
+            return false
         }
-        match failure {
-            Some(e): {
-                self.ShowError(i18n.Tr("Couldn't save the document"), e.Message)
-                return false
-            }
-            None: {}
-        }
-        panic("not reached")
+        discard done
+        self.Recovery().Discard(self.Document().File())
+        self.UpdateTitle()
+        CloudActionsSyncBack(self.base().Window, self.Document().File())
+        true
     }
 
     fn SaveAs(self, reason Option<String>) bool {
         if self.Document().IsNull() return true
+        const file = self.Document().File()
         const dialog = sit.NewFileDialog()
         dialog.SetTitle(cells.Or(reason, i18n.Tr("Save Document")))
-        const folder = self.Document().File().GetParent()
-        if !folder.IsNull() && folder.QueryExists() {
-            dialog.SetInitialFolder(folder)
-        }
-        var name = cells.Or(self.Document().File().GetBasename(), "document.pdf")
+        const folder = file.GetParent()
+        if !folder.IsNull() && folder.QueryExists() { dialog.SetInitialFolder(folder.GetPath()) }
+        var name = cells.Or(file.GetBasename(), "document.pdf")
         if !reason.IsNone() && strings.EndsWith(values.Down(name), ".pdf") {
             name = i18n.Fill1(i18n.Tr("%s (annotated).pdf"), cells.Substring(name, 0, cells.Length(name) - 4))
         }
         dialog.SetInitialName(name)
-        var failure Option<values.Fault> = .None
-        while true {
-            const target = dialog.Save(.Some(self.Clone()), .None)
-            if target.IsNull() return false
-            const done = self.Document().Save(target) else fault {
-                failure = .Some(fault)
-                break
-            }
-            discard done
-            self.Recovery().Discard(target)
-            self.UpdateTitle()
-            CloudActionsSyncBack(self.base().Window, target)
-            return true
+        const target = appcore.ChooseSave(.Some(self.base().Window), dialog) else fault {
+            if !fault.Matches("Sit.DialogError.DISMISSED") { self.ShowError(i18n.Tr("Couldn't save the document"), fault.Message) }
+            return false
         }
-        match failure {
-            Some(e): {
-                if !e.Matches("Sit.DialogError.DISMISSED") {
-                    self.ShowError(i18n.Tr("Couldn't save the document"), e.Message)
-                }
-                return false
-            }
-            None: {}
+        if target.IsNull() return false
+        const done = self.Document().Save(target) else fault {
+            self.ShowError(i18n.Tr("Couldn't save the document"), fault.Message)
+            return false
         }
-        panic("not reached")
+        discard done
+        self.Recovery().Discard(target)
+        self.UpdateTitle()
+        CloudActionsSyncBack(self.base().Window, target)
+        true
     }
 
     fn ShowError(self, title String, detail String) void {
-        const dlg = unported("window:1432", "new Singularity.Widgets.ConfirmDialog (Singularity.Widgets.ConfirmDialog.message)")
-        dlg.Dialog.Window.SetTransientFor(self.Clone())
+        const dlg = sinty.NewMessageDialog(self.base().Window, title, "dialog-error", detail, i18n.Tr("Close"))
         dlg.Present()
     }
 
     fn PrintDocument(self) void {
         if self.Document().IsNull() return
-        const op = unported("window:1439", "new Sit.PrintOperation (Sit.PrintOperation)")
-        unported("window:1440", "assignment to Sit.PrintOperation.n_pages")
-        unported("window:1441", "assignment to Sit.PrintOperation.job_name")
-        unported("window:1442", "assignment to Sit.PrintOperation.current_page")
-        const setup = unported("window:1443", "new Sit.PageSetup (Sit.PageSetup)")
-        const firstW = self.Document().Width(0)
-        const firstH = self.Document().Height(0)
-        unported("window:1445", "call Sit.PageSetup.set_paper_size on Sit.PageSetup")
-        unported("window:1446", "call Sit.PageSetup.set_orientation on Sit.PageSetup")
-        unported("window:1447", "assignment to Sit.PrintOperation.default_page_setup")
-        unported("window:1448", "signal Sit.PrintOperation.draw_page")
-        fibers.Start(fn() void {
-            unported("window:1456", "function Singularity.Print.run")
+        const shown = self.Document()
+        const op = printing.NewPrintOperation()
+        op.SetNPages(shown.NPages())
+        op.SetJobName(shown.Title())
+        op.SetCurrentPage(self.View().CurrentPage())
+        const firstW = shown.Width(0)
+        const firstH = shown.Height(0)
+        const setup = printing.NewPageSetup()
+        setup.SetPaper(printing.CustomPaper("document", shown.Title(), millimetres(numeric.Min(firstW, firstH)), millimetres(numeric.Max(firstW, firstH))))
+        setup.SetOrientation(printing.PageOrientation.Landscape if firstW > firstH else printing.PageOrientation.Portrait)
+        op.SetDefaultPageSetup(setup)
+        op.OnDrawPage(fn(context printing.PrintContext, cr sit.Canvas, index i32) void capture(shown) {
+            const pw = shown.Width(index)
+            const ph = shown.Height(index)
+            const scale = numeric.Min(context.GetWidth() / pw, context.GetHeight() / ph)
+            cr.Translate((context.GetWidth() - pw * scale) / 2.0, (context.GetHeight() - ph * scale) / 2.0)
+            cr.Scale(scale, scale)
+            shown.Page(index).RenderForPrinting(cr)
         })
+        const window = self.base().Window
+        fibers.Start(fn() void capture($op, window) { discard printing.Run(.Some(window), op) })
     }
 
     fn OnCloseRequest(self) bool {
         if self.ClosingConfirmed() || self.Document().IsNull() || !self.Document().Modified() return false
-        const dlg = sinty.NewConfirmDialog(self.App(), i18n.Tr("Save Changes?"), "application-pdf", i18n.Fill1(i18n.Tr("Unsaved annotations to \"%s\" will be lost."), self.Document().Title()), i18n.Tr("Save"), sinty.ConfirmActionStyle.Suggested)
-        dlg.Dialog.Window.SetTransientFor(self.Clone())
+        const dlg = sinty.NewConfirmDialog(self.base().Window, i18n.Tr("Save Changes?"), "application-pdf", i18n.Fill1(i18n.Tr("Unsaved annotations to \"%s\" will be lost."), self.Document().Title()), i18n.Tr("Save"), sinty.ConfirmActionStyle.Suggested)
         dlg.SetSecondary(i18n.Tr("Discard"), sinty.ConfirmActionStyle.Destructive)
         const owner2 = self.Clone()
         discard dlg.OnResponse(fn(r sinty.ConfirmResponse) void capture($owner2) {
-            if r.Same(sinty.ConfirmResponse.Secondary) {
+            if r == sinty.ConfirmResponse.Secondary {
                 owner2.SetClosingConfirmed(true)
                 if !owner2.Document().IsNull() {
                     owner2.Recovery().Discard(owner2.Document().File())
                 }
                 owner2.base().Window.Close()
             } else {
-                if r.Same(sinty.ConfirmResponse.Primary) {
+                if r == sinty.ConfirmResponse.Primary {
                     const owner = owner2.Clone()
                     fibers.Start(fn() void capture($owner) {
                         const outcome = owner.Save()
@@ -2162,16 +2109,36 @@ fn readerWindowFields() readerWindowData {
     }
 }
 
-fn freshReaderWindow() ReaderWindow {
-    const base = unported("src_window.vala", "base widget Singularity.Widgets.Window")
+fn millimetres(points f64) f64 { points * 25.4 / 72.0 }
+
+@threadlocal
+var readerWindows cells.List<ReaderWindow> = cells.NewList<ReaderWindow>(fn(value ReaderWindow) ReaderWindow { value.Clone() }, fn(left ReaderWindow, right ReaderWindow) bool { left.Same(right) })
+
+fn openReaderWindows() cells.List<ReaderWindow> { readerWindows.With(fn(value cells.List<ReaderWindow>) cells.List<ReaderWindow> { value.Clone() }) }
+
+/// The Reader window behind a window of the application, or a null one.
+fn ReaderWindowOf(window Option<sit.Window>) ReaderWindow {
+    const wanted = window else { return NoReaderWindow() }
+    for shown in openReaderWindows().Items() {
+        if shown.base().Window.Id() == wanted.Id() return shown
+    }
+    NoReaderWindow()
+}
+
+fn rememberReaderWindow(window ReaderWindow) void {
+    openReaderWindows().Add(window.Clone())
+    const gone = window.Weak()
+    discard window.base().Window.OnDestroy(fn() void capture($gone) { discard openReaderWindows().Remove(gone.Get()) })
+}
+
+fn freshReaderWindow(base sinty.AppWindow) ReaderWindow {
     ReaderWindow { native = .Some(base) cell = cells.NewCell(readerWindowFields()) }
 }
 
 fn NewReaderWindow(app ReaderApp) ReaderWindow {
-    const made = freshReaderWindow()
-    made.base().Window.SetApplication(app.Clone())
+    const made = freshReaderWindow(app.Host().NewWindow(i18n.Tr("Reader"), 1180, 860))
+    rememberReaderWindow(made)
     made.SetApp(app.Clone())
-    made.base().Window.SetDefaultSize(1180, 860)
     made.base().SetTitle(i18n.Tr("Reader"))
     made.SetSignatures(app.Signatures())
     made.SetView(NewDocumentView(app.Settings()))
@@ -2296,19 +2263,18 @@ fn NewReaderWindow(app ReaderApp) ReaderWindow {
     const keys = sit.NewEventControllerKey()
     const owner20 = made.Clone()
     discard keys.OnKeyPressed(fn(value1 u32, value2 u32, value3 u32) bool capture($owner20) { owner20.OnKey(value1, value2, value3) })
-    unported("window:132", "cast from Singularity.Apps.Reader.ReaderWindow to Sit.Widget").AddController(keys)
-    const drop = sit.NewDropTarget(unported("window:134", "typeof"), sit.DragActionCopy())
+    made.base().Window.AddController(keys)
+    const drop = sit.NewDropTarget(sit.ContentTypeFileList(), sit.DragActionCopy())
     const app6 = app.Clone()
     const owner21 = made.Clone()
     discard drop.OnDrop(fn(valueValue sit.ContentValue, x f64, y f64) bool capture($app6, $owner21) {
-        const list = valueValue
-        for file in unported("window:137", "call Sit.FileList.get_files on Sit.FileList").Items() {
-            app6.OpenFile(file, owner21, .None)
+        for name in valueValue.GetFiles() {
+            app6.OpenFile(platform.FileForCommandLine(name), owner21, .None)
             break
         }
-        return true
+        true
     })
-    unported("window:143", "cast from Singularity.Apps.Reader.ReaderWindow to Sit.Widget").AddController(drop)
+    made.base().Window.AddController(drop)
     const owner22 = made.Clone()
     discard made.base().Window.OnCloseRequest(fn() bool capture($owner22) { owner22.OnCloseRequest() })
     made.InstallActions()
@@ -2341,5 +2307,8 @@ fn ReaderWindowRecentDate(dt platform.DateTime) String {
 }
 
 fn ReaderWindowAddRecent(file platform.File, page i32) void {
-    discard values.Must(sit.RecentManagerGetDefault()).AddFull(file.GetUri(), sit.RecentData { DisplayName = file.GetBasename() Description = .Some(i18n.Fill1(i18n.Tr("page %d"), format.I32(page + 1))) MimeType = "application/pdf" AppName = "Reader" AppExec = "singularity-reader %u" Groups = unported("", "no empty value for #collections.Vec<String>") IsPrivate = false })
+    var entry = sit.NewRecentData("application/pdf", "Reader", "singularity-reader %u")
+    entry.DisplayName = file.GetBasename()
+    entry.Description = .Some(i18n.Fill1(i18n.Tr("page %d"), format.I32(page + 1)))
+    discard values.Must(sit.RecentManagerGetDefault()).AddFull(file.GetUri(), entry)
 }

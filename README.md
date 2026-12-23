@@ -9,10 +9,9 @@ Reader for the [Singularity Desktop Environment](https://github.com/singularityo
 ## Requirements
 
 - [Meson](https://mesonbuild.com/) ≥ 1.0
-- [Vala](https://vala.dev/) compiler
-- [Vetro](https://github.com/singularityos-lab/vetro/) compiler
-- GTK4, libgee-0.8, cairo, poppler-glib, gnutls, zlib, libsoup-3.0, libpeas-2, gdk-pixbuf-2.0
-- [libsingularity](https://github.com/singularityos-lab/libsingularity)
+- [Foundation](https://github.com/mirkobrombin/foundation-lang) 1.7
+- poppler-glib, gnutls
+- [SIT](https://github.com/singularityos-lab/sit) and [libsinty](https://github.com/singularityos-lab/libsinty)
 
 ## Build & Install
 
@@ -24,7 +23,7 @@ meson install -C build
 
 ## Third-party code
 
-- `vapi/poppler-glib.vapi`: Vala bindings generated with vapigen from the [Poppler](https://poppler.freedesktop.org/) GObject introspection data.
+- `legacy/vapi/poppler-glib.vapi`: Vala bindings generated with vapigen from the [Poppler](https://poppler.freedesktop.org/) GObject introspection data.
 
 ## License
 

@@ -271,7 +271,7 @@ struct AccessibilityPage implements cells.Handle<AccessibilityPage> {
         const docGroup = self.base.AddGroup(i18n.Tr("Document"), .None)
         self.SetTitleRow(sinty.NewEntryRow(i18n.Tr("Title"), ""))
         docGroup.AddRow(self.TitleRow().AsWidget())
-        self.SetLangRow(NewHintEntryRow(i18n.Tr("Language"), i18n.Tr("For example it-IT")).base().AsWidget())
+        self.SetLangRow(NewHintEntryRow(i18n.Tr("Language"), i18n.Tr("For example it-IT")))
         self.LangRow().Entry.SetText(StandardsPageDefaultLanguage())
         docGroup.AddRow(self.LangRow().AsWidget())
         const row = sinty.NewActionRow(i18n.Tr("Add Tags Automatically"), i18n.Tr("Finds headings, paragraphs and figures and sets the reading order"))

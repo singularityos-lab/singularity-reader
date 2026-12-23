@@ -1,6 +1,7 @@
 package reader
 
 import sinty
+import sinty.appcore
 import sinty.cells
 import sinty.drawing
 import sinty.fibers
@@ -118,15 +119,14 @@ fn SignatureStoreLoad(path String) drawing.Picture {
 fn SignatureStoreCrop(source drawing.Picture) drawing.Picture {
     const w = source.Width()
     const h = source.Height()
-    const stride = unported("signatures:49", "call Cairo.ImageSurface.get_stride on Cairo.ImageSurface")
-    const data = unported("signatures:50", "call Cairo.ImageSurface.get_data on Cairo.ImageSurface")
+    const data = source.Load()
     var x1 = w
     var y1 = h
     var x2 = -1
     var y2 = -1
     for y in range(0, h, 1) {
         for x in range(0, w, 1) {
-            if i32.From(data.At(y * stride + x * 4 + 3)) > 8 {
+            if alphaOf(data.At(x, y)) > 8 {
                 x1 = numeric.MinInt(x1, x)
                 x2 = numeric.MaxInt(x2, x)
                 y1 = numeric.MinInt(y1, y)
@@ -148,40 +148,27 @@ fn SignatureStoreCrop(source drawing.Picture) drawing.Picture {
 }
 
 fn SignatureStoreFromImage(path String) drawing.Picture {
-    var texture Option<sit.Texture> = .None
-    var failure Option<values.Fault> = .None
-    while true {
-        texture = .Some(unported("signatures:74", "function Sit.Texture.from_filename"))
-        break
-    }
-    match failure {
-        Some(e): {
-            return drawing.NoPicture()
-        }
-        None: {}
-    }
-    const w = values.Must(texture).GetWidth()
-    const h = values.Must(texture).GetHeight()
+    const full = drawing.LoadPicture(path)
+    if full.IsNull() return drawing.NoPicture()
+    const w = full.Width()
+    const h = full.Height()
     const scale = numeric.Min(1.0, 1200.0 / f64.From(numeric.MaxInt(w, h)))
     const tw = numeric.MaxInt(1, values.IntOfF64(f64.From(w) * scale))
     const th = numeric.MaxInt(1, values.IntOfF64(f64.From(h) * scale))
-    const full = drawing.NewPicture(w, h)
-    unported("signatures:83", "Download takes only format MemoryFormat")
     const surface = drawing.NewPicture(tw, th)
     const scr = surface.Canvas()
     scr.Scale(scale, scale)
     scr.SetSourceSurface(full.Surface(), 0.0, 0.0)
     scr.Paint()
-    const data = unported("signatures:91", "call Cairo.ImageSurface.get_data on Cairo.ImageSurface")
-    const stride = unported("signatures:92", "call Cairo.ImageSurface.get_stride on Cairo.ImageSurface")
+    const data = surface.Load()
     const histogram = values.IntsFilled(256, 0)
     var opaque = 0
     for y in range(0, th, 1) {
         for x in range(0, tw, 1) {
-            const o = y * stride + x * 4
-            const a = i32.From(data.At(o + 3))
+            const pixel = data.At(x, y)
+            const a = alphaOf(pixel)
             if a < 128 continue
-            const lum = values.IntOfF64(f64.From(i32.From(data.At(o + 2)) * 299 + i32.From(data.At(o + 1)) * 587 + i32.From(data.At(o)) * 114) / 1000.0 * 255.0 / f64.From(numeric.MaxInt(1, a)))
+            const lum = values.IntOfF64(f64.From(weightOf(pixel)) / 1000.0 * 255.0 / f64.From(numeric.MaxInt(1, a)))
             const held = numeric.ClampInt(lum, 0, 255)
             histogram.Set(held, histogram.At(held) + 1)
             opaque += 1
@@ -216,22 +203,25 @@ fn SignatureStoreFromImage(path String) drawing.Picture {
     }
     const inkIsDark = dark <= opaque - dark
     const result = drawing.NewPicture(tw, th)
-    const outData = unported("signatures:128", "call Cairo.ImageSurface.get_data on Cairo.ImageSurface")
-    const outStride = unported("signatures:129", "call Cairo.ImageSurface.get_stride on Cairo.ImageSurface")
+    const written = result.Load()
     for y in range(0, th, 1) {
         for x in range(0, tw, 1) {
-            const o = y * stride + x * 4
-            const a = i32.From(data.At(o + 3))
-            const lum = 255 if a == 0 else values.IntOfF64(f64.From(i32.From(data.At(o + 2)) * 299 + i32.From(data.At(o + 1)) * 587 + i32.From(data.At(o)) * 114) / 1000.0 * 255.0 / f64.From(a))
+            const pixel = data.At(x, y)
+            const a = alphaOf(pixel)
+            const lum = 255 if a == 0 else values.IntOfF64(f64.From(weightOf(pixel)) / 1000.0 * 255.0 / f64.From(a))
             const ink = a >= 128 && (lum <= threshold if inkIsDark else lum > threshold)
-            const p = y * outStride + x * 4
-            outData.Set(p, 0)
-            outData.Set(p + 1, 0)
-            outData.Set(p + 2, 0)
-            outData.Set(p + 3, 255 if ink else 0)
+            written.Set(x, y, 0xff000000 if ink else 0)
         }
     }
+    result.Store(written)
     return SignatureStoreCrop(result)
+}
+
+fn alphaOf(pixel u32) i32 { values.IntOfU32(pixel >> 24) }
+
+/// The brightness of a pixel times a thousand, before its alpha is taken out.
+fn weightOf(pixel u32) i32 {
+    values.IntOfU32((pixel >> 16) & 255) * 299 + values.IntOfU32((pixel >> 8) & 255) * 587 + values.IntOfU32(pixel & 255) * 114
 }
 
 struct signaturePadData {
@@ -446,26 +436,15 @@ struct SignatureDialog implements cells.Handle<SignatureDialog> {
         filter.AddMimeType("image/jpeg")
         filter.AddMimeType("image/svg+xml")
         filter.AddMimeType("image/webp")
-        const filters = sinty.NewFileFilters()
-        filters.Append(filter)
-        dialog.SetFilters(filters)
+        dialog.SetFilters([filter])
         const owner = self.Clone()
         fibers.Start(fn() void capture(dialog, $owner) {
-            const outcome = dialog.Open(.Some(owner.Clone()), .None)
-            var failure Option<values.Fault> = .None
-            while true {
-                const file = outcome
-                const surface = SignatureStoreFromImage(cells.OrEmpty(file.GetPath()))
-                if surface.IsNull() return
-                const got = owner.Store().Save(surface) else fault {
-                    failure = .Some(fault)
-                    break
-                }
-                const path = strings.Copy(got)
-                owner.base().CloseDialog()
-                owner.EmitCreated(path)
-                break
-            }
+            const file = appcore.ChooseOpen(.Some(owner.base().Window), dialog) else { return }
+            const surface = SignatureStoreFromImage(cells.OrEmpty(file.GetPath()))
+            if surface.IsNull() return
+            const path = owner.Store().Save(surface) else { return }
+            owner.base().CloseDialog()
+            owner.EmitCreated(path)
         })
     }
 }
@@ -482,16 +461,9 @@ fn signatureDialogFields() signatureDialogData {
     }
 }
 
-fn freshSignatureDialog() SignatureDialog {
-    const base = unported("src_signatures.vala", "base widget Singularity.Widgets.AppDialog")
-    SignatureDialog { native = .Some(base) cell = cells.NewCell(signatureDialogFields()) }
-}
-
-fn NewSignatureDialog(app sit.Application, store SignatureStore) SignatureDialog {
-    const made = freshSignatureDialog()
-    unported("signatures:241", "base constructor")
+fn NewSignatureDialog(parent sit.Window, store SignatureStore) SignatureDialog {
+    const made = SignatureDialog { native = .Some(sinty.NewAppDialog(parent, i18n.Tr("New Signature"), 520, true)) cell = cells.NewCell(signatureDialogFields()) }
     made.SetStore(store.Clone())
-    made.base().Window.SetTitle(i18n.Tr("New Signature"))
     made.base().Window.SetDefaultSize(520, -1)
     const body = sit.NewBox(sit.Orientation.Vertical, 12)
     body.SetMarginTop(8)
@@ -500,7 +472,7 @@ fn NewSignatureDialog(app sit.Application, store SignatureStore) SignatureDialog
     body.SetMarginEnd(20)
     const hint = sit.NewLabel(i18n.Tr("Sign with the mouse, a touchpad or a pen, or import a picture of your signature."))
     hint.SetWrap(true)
-    hint.SetXalign(0)
+    hint.SetXalign(0.0)
     hint.AddCssClass("dim-label")
     body.Append(hint)
     const frame = sit.NewFrame("")

@@ -1,6 +1,7 @@
 package reader
 
 import sinty
+import sinty.appcore
 import sinty.cells
 import sinty.i18n
 import sinty.numeric
@@ -239,9 +240,7 @@ struct ProContext implements cells.Handle<ProContext> {
     }
 
     fn ErrorDialog(self, title String, detail String) void {
-        const dlg = unported("pro_pro_context:107", "new Singularity.Widgets.ConfirmDialog (Singularity.Widgets.ConfirmDialog.message)")
-        dlg.Dialog.Window.SetTransientFor(self.Window())
-        dlg.Present()
+        messageDialog(self.Window().base().Window, title, "dialog-error", detail, i18n.Tr("Close")).Present()
     }
 
     fn BaseName(self) String {
@@ -259,61 +258,17 @@ struct ProContext implements cells.Handle<ProContext> {
         dialog.SetInitialName(suggested)
         if !self.Document().IsNull() {
             const folder = self.Document().File().GetParent()
-            if !folder.IsNull() && folder.QueryExists() {
-                dialog.SetInitialFolder(folder)
-            }
+            if !folder.IsNull() && folder.QueryExists() { dialog.SetInitialFolder(cells.OrEmpty(folder.GetPath())) }
         }
-        if !mime.IsNone() || !pattern.IsNone() {
-            const filter = sit.NewFileFilter()
-            if !mime.IsNone() {
-                filter.AddMimeType(cells.OrEmpty(mime))
-            }
-            if !pattern.IsNone() {
-                filter.AddPattern(cells.OrEmpty(pattern))
-            }
-            const filters = sinty.NewFileFilters()
-            filters.Append(filter)
-            dialog.SetFilters(filters)
-        }
-        var failure Option<values.Fault> = .None
-        while true {
-            return dialog.Save(.Some(self.Window()), .None)
-        }
-        match failure {
-            Some(e): {
-                return platform.NoFile()
-            }
-            None: {}
-        }
-        panic("not reached")
+        offerFilter(dialog, mime, pattern)
+        appcore.ChooseSave(.Some(self.Window().base().Window), dialog) else { platform.NoFile() }
     }
 
     fn ChooseOpen(self, title String, mime Option<String>, pattern Option<String>) platform.File {
         const dialog = sit.NewFileDialog()
         dialog.SetTitle(title)
-        if !mime.IsNone() || !pattern.IsNone() {
-            const filter = sit.NewFileFilter()
-            if !mime.IsNone() {
-                filter.AddMimeType(cells.OrEmpty(mime))
-            }
-            if !pattern.IsNone() {
-                filter.AddPattern(cells.OrEmpty(pattern))
-            }
-            const filters = sinty.NewFileFilters()
-            filters.Append(filter)
-            dialog.SetFilters(filters)
-        }
-        var failure Option<values.Fault> = .None
-        while true {
-            return dialog.Open(.Some(self.Window()), .None)
-        }
-        match failure {
-            Some(e): {
-                return platform.NoFile()
-            }
-            None: {}
-        }
-        panic("not reached")
+        offerFilter(dialog, mime, pattern)
+        appcore.ChooseOpen(.Some(self.Window().base().Window), dialog) else { platform.NoFile() }
     }
 
     fn ChooseMany(self, title String, mimes cells.List<String>) cells.List<platform.File> {
@@ -321,41 +276,16 @@ struct ProContext implements cells.Handle<ProContext> {
         dialog.SetTitle(title)
         if mimes.Size() > 0 {
             const filter = sit.NewFileFilter()
-            for m in mimes.Items() {
-                filter.AddMimeType(m)
-            }
-            const filters = sinty.NewFileFilters()
-            filters.Append(filter)
-            dialog.SetFilters(filters)
+            for m in mimes.Items() { filter.AddMimeType(m) }
+            dialog.SetFilters([filter])
         }
-        var result = cells.NewList<platform.File>(fn(value platform.File) platform.File { value.Clone() }, fn(left platform.File, right platform.File) bool { false })
-        var failure Option<values.Fault> = .None
-        while true {
-            const list Option<sit.ListModel> = .Some(dialog.OpenMultiple(.Some(self.Window()), .None))
-            var i u32 = 0
-            while i < values.Must(list).GetNItems() {
-                result.Add(unported("pro_pro_context:177", "cast from #sit.ModelItem? to GLib.File"))
-                i = values.AddU32(i, 1)
-            }
-            break
-        }
-        return result.Copy()
+        appcore.ChooseSeveral(.Some(self.Window().base().Window), dialog) else { cells.Handles<platform.File>() }
     }
 
     fn ChooseFolder(self, title String) platform.File {
         const dialog = sit.NewFileDialog()
         dialog.SetTitle(title)
-        var failure Option<values.Fault> = .None
-        while true {
-            return dialog.SelectFolder(.Some(self.Window()), .None)
-        }
-        match failure {
-            Some(e): {
-                return platform.NoFile()
-            }
-            None: {}
-        }
-        panic("not reached")
+        appcore.ChooseFolder(.Some(self.Window().base().Window), dialog) else { platform.NoFile() }
     }
 
     fn WriteFile(self, target platform.File, data values.Octets) Result<bool, values.Fault> {
@@ -432,49 +362,35 @@ fn NewProContext(window ReaderWindow, app ReaderApp, viewValue DocumentView) Pro
     made
 }
 
-struct hintEntryRowData {
-    made bool
-}
-
-struct HintEntryRow implements cells.Handle<HintEntryRow> {
-    native Option<sinty.EntryRow>
-    cell cells.Cell<hintEntryRowData>
-
-    fn Clone(self) HintEntryRow { HintEntryRow { native = self.native cell = self.cell.Clone() } }
-
-    fn Same(self, other HintEntryRow) bool { self.cell.Same(other.cell) }
-
-    fn IsNull(self) bool { self.cell.IsNull() }
-
-    fn Id(self) u64 { self.cell.Id() }
-
-    fn base(self) sinty.EntryRow { values.Must(self.native) }
-}
-
-fn NoHintEntryRow() HintEntryRow { HintEntryRow { native = .None cell = cells.NullCell<hintEntryRowData>() } }
-
-fn hintEntryRowFields() hintEntryRowData {
-
-    hintEntryRowData {
-        made = true
+fn offerFilter(dialog sit.FileDialog, mime Option<String>, pattern Option<String>) void {
+    if mime.IsNone() && pattern.IsNone() return
+    const filter = sit.NewFileFilter()
+    match mime {
+        Some(kind): filter.AddMimeType(kind)
+        None: {}
     }
+    match pattern {
+        Some(shape): filter.AddPattern(shape)
+        None: {}
+    }
+    dialog.SetFilters([filter])
 }
 
-fn freshHintEntryRow() HintEntryRow {
-    const base = unported("src_pro_pro_context.vala", "base widget Singularity.Widgets.EntryRow")
-    HintEntryRow { native = .Some(base) cell = cells.NewCell(hintEntryRowFields()) }
+/// An entry row that tells in the empty field what to write.
+fn NewHintEntryRow(title String, hint String) sinty.EntryRow {
+    const row = sinty.NewEntryRow(title, "")
+    row.Entry.SetPlaceholderText(hint)
+    row
 }
 
-fn NewHintEntryRow(title String, hint String) HintEntryRow {
-    const made = freshHintEntryRow()
-    unported("pro_pro_context:234", "base constructor")
-    made.base().Entry.SetPlaceholderText(hint)
-    made
+struct modeChoice {
+    row sinty.ActionRow
+    check sit.Image
 }
 
 struct toolPageData {
     ctx ProContext
-    modeRows cells.List<sinty.ActionRow>
+    modeRows cells.List<modeChoice>
     title String
     icon String
     footer Option<sit.Box>
@@ -831,9 +747,7 @@ struct ToolPage implements cells.Handle<ToolPage> {
 
     fn SetCtx(self, value ProContext) void { self.cell.Edit(fn(&data toolPageData) void capture(value) { data.ctx = value.Clone() }) }
 
-    fn ModeRows(self) cells.List<sinty.ActionRow> { cells.Read(self.cell, fn(data toolPageData) cells.List<sinty.ActionRow> { data.modeRows.Clone() }) }
-
-    fn SetModeRows(self, value cells.List<sinty.ActionRow>) void { self.cell.Edit(fn(&data toolPageData) void capture(value) { data.modeRows = value.Clone() }) }
+    fn modeRows(self) cells.List<modeChoice> { cells.Read(self.cell, fn(data toolPageData) cells.List<modeChoice> { data.modeRows.Clone() }) }
 
     fn Title(self) String { cells.Read(self.cell, fn(data toolPageData) String { strings.Copy(data.title) }) }
 
@@ -1109,7 +1023,7 @@ struct ToolPage implements cells.Handle<ToolPage> {
         const label = sit.NewLabel(text)
         label.SetWrap(true)
         label.SetWrapMode(sit.WrapMode.WordChar)
-        label.SetXalign(0)
+        label.SetXalign(0.0)
         label.SetSelectable(true)
         label.SetMarginTop(12)
         label.SetMarginBottom(12)
@@ -1130,20 +1044,18 @@ struct ToolPage implements cells.Handle<ToolPage> {
         check.AddCssClass("reader-mode-check")
         check.SetVisible(false)
         row2.AddSuffix(check)
-        unported("pro_pro_context:312", "call GLib.Object.set_data on Singularity.Widgets.ActionRow")
-        self.ModeRows().Add(row2)
+        self.modeRows().Add(modeChoice { row = row2 check = check })
         return row2
     }
 
     fn SetActiveMode(self, active Option<sinty.ActionRow>) void {
-        for row in self.ModeRows().Items() {
-            const on = row.Same(active)
-            unported("pro_pro_context:320", "call GLib.Object.get_data on Singularity.Widgets.ActionRow").SetVisible(on)
-            if on {
-                row.Row.AddCssClass("reader-mode-active")
-            } else {
-                row.Row.RemoveCssClass("reader-mode-active")
+        for choice in self.modeRows().Items() {
+            const on = match active {
+                Some(row): row.Row.Id() == choice.row.Row.Id()
+                None: false
             }
+            choice.check.SetVisible(on)
+            if on { choice.row.Row.AddCssClass("reader-mode-active") } else { choice.row.Row.RemoveCssClass("reader-mode-active") }
         }
     }
 
@@ -1238,7 +1150,7 @@ fn toolPageFields() toolPageData {
 
     toolPageData {
         ctx = NoProContext()
-        modeRows = cells.NewList<sinty.ActionRow>(fn(value sinty.ActionRow) sinty.ActionRow { value }, fn(left sinty.ActionRow, right sinty.ActionRow) bool { false })
+        modeRows = cells.NewList<modeChoice>(fn(value modeChoice) modeChoice { value }, fn(left modeChoice, right modeChoice) bool { left.row.Row.Id() == right.row.Row.Id() })
         title = ""
         icon = ""
         footer = .None

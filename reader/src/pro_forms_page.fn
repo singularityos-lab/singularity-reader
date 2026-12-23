@@ -677,12 +677,12 @@ struct PrepareFormPage implements cells.Handle<PrepareFormPage> {
             exp.AddRow(values.Must(maxlen.Get()).AsWidget())
             formatValue.Set(.Some(sinty.NewSelectionRow(i18n.Tr("Format"), values.PlainTexts(cells.TextsOf([i18n.Tr("None"), i18n.Tr("Number"), i18n.Tr("Currency"), i18n.Tr("Percent"), i18n.Tr("Date")])), PrepareFormPageFormatLabel(f.FormatJs()))))
             exp.AddRow(values.Must(formatValue.Get()).AsWidget())
-            calc.Set(.Some(NewHintEntryRow(i18n.Tr("Calculation"), i18n.Tr("For example Qty * Price")).base().AsWidget()))
+            calc.Set(.Some(NewHintEntryRow(i18n.Tr("Calculation"), i18n.Tr("For example Qty * Price"))))
             values.Must(calc.Get()).Entry.SetText(PrepareFormPageCalcSummary(f.CalculateJs()))
             exp.AddRow(values.Must(calc.Get()).AsWidget())
         }
         if f.Type() == pdfengine.FieldType.Combo || f.Type() == pdfengine.FieldType.List {
-            options.Set(.Some(NewHintEntryRow(i18n.Tr("Options"), i18n.Tr("Separated by commas")).base().AsWidget()))
+            options.Set(.Some(NewHintEntryRow(i18n.Tr("Options"), i18n.Tr("Separated by commas"))))
             values.Must(options.Get()).Entry.SetText(cells.Join(", ", f.OptionLabels()))
             exp.AddRow(values.Must(options.Get()).AsWidget())
         }

@@ -1,0 +1,44 @@
+package reader
+
+import sinty.fibers
+import sinty.streams
+import sinty.textrecognition
+import sinty.values
+import sit
+
+/// Recognizes the text of a picture while the interface keeps running; cancelling gives up at once.
+fn recognizeTexture(recognizer textrecognition.Recognizer, texture sit.Texture, cancellable streams.Cancellable) Result<textrecognition.RecognizedText, values.Fault> {
+    if !cancellable.IsNull() {
+        const open = cancellable.Check() else fault { return .Err(fault) }
+        discard open
+    }
+    var watch u64 = 0
+    const found = fibers.Await<Result<textrecognition.RecognizedText, values.Fault>>(fn(answer fibers.Answer<Result<textrecognition.RecognizedText, values.Fault>>) void capture(recognizer, texture, cancellable, &watch) {
+        const reply = answer.Clone()
+        const started = recognizer.RecognizeTextureAsync(texture, fn(result Result<textrecognition.RecognizedText, textrecognition.RecognitionError>) void capture($reply) {
+            match result {
+                Ok(text): reply.Give(.Ok(text.Clone()))
+                Err(problem): reply.Give(.Err(recognitionFault(problem)))
+            }
+        })
+        if !started { answer.Give(.Err(values.NewFault("GLib.IOError.FAILED", "Could not prepare the image"))) }
+        if cancellable.IsNull() return
+        const stopped = answer.Clone()
+        watch = cancellable.OnCancelled(fn() void capture($stopped) {
+            stopped.Give(.Err(values.NewFault("GLib.IOError.CANCELLED", "Operation was cancelled")))
+        })
+    })
+    if watch != 0 { cancellable.Disconnect(watch) }
+    found
+}
+
+fn recognitionFault(problem textrecognition.RecognitionError) values.Fault {
+    values.NewFault("GLib.IOError.NOT_SUPPORTED" if problem.Kind == .Unavailable else "GLib.IOError.FAILED", problem.Message)
+}
+
+/// Returns the bytes before the first zero as text.
+fn leadingText(data values.Octets) String {
+    var amount = 0
+    while amount < data.Size() && data.At(amount) != 0 { amount += 1 }
+    data.TextAt(0, amount)
+}

@@ -1,0 +1,8 @@
+format foundation.package/v1
+name singularity-pdf
+version 0.1.0
+language 1
+fcs strict
+target linux
+source src
+dependency reader 0.1.0 path ../reader

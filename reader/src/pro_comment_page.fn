@@ -173,15 +173,15 @@ struct CommentPage implements cells.Handle<CommentPage> {
             }))
         }
         const custom = NewHintEntryRow(i18n.Tr("Custom Stamp"), i18n.Tr("Type the text, then press Enter"))
-        const custom2 = custom.Clone()
+        const custom2 = custom
         const owner7 = self.Clone()
-        discard custom.base().OnEntryActivated(fn() void capture($custom2, $owner7) {
-            if cells.Strip(custom2.base().Entry.GetText()) != "" {
-                owner7.StartStamp(cells.Strip(custom2.base().Entry.GetText()))
+        discard custom.OnEntryActivated(fn() void capture(custom2, $owner7) {
+            if cells.Strip(custom2.Entry.GetText()) != "" {
+                owner7.StartStamp(cells.Strip(custom2.Entry.GetText()))
                 owner7.base.SetActiveMode(.None)
             }
         })
-        stamps.AddRow(custom.base().AsWidget())
+        stamps.AddRow(custom.AsWidget())
         self.SetComments(.Some(self.base.AddGroup(i18n.Tr("Comments"), .None)))
         self.SetAuthorFilter(sinty.NewSelectionRow(i18n.Tr("Author"), values.PlainTexts(cells.TextsOf([i18n.Tr("Everyone")])), i18n.Tr("Everyone")))
         const owner8 = self.Clone()

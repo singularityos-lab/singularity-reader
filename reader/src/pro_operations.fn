@@ -1,7 +1,7 @@
 package reader
 
 import sinty.cells
-import sinty.collab
+import sinty.collections
 import sinty.drawing
 import sinty.i18n
 import sinty.numeric
@@ -9,6 +9,7 @@ import sinty.pdfengine
 import sinty.platform
 import sinty.poppler
 import sinty.streams
+import sinty.textrecognition
 import sinty.values
 import std.format
 import std.text as strings
@@ -50,23 +51,23 @@ fn NewOperations() Operations {
 
 fn OperationsOcr(data values.Octets, password String, skipText bool, cancellable streams.Cancellable, &words i32) Result<values.Octets, values.Fault> {
     words = 0
-    const recognizer = collab.RecognizerGetDefault()
+    const recognizer = textrecognition.DefaultRecognizer()
     if !recognizer.Available() {
         return .Err(values.NewFault("GLib.IOError.NOT_SUPPORTED", recognizer.InstallHint()))
     }
     const got = pdfengine.DocumentOpenBytes(data, password) else fault { return .Err(fault) }
     const engine = got.Clone()
     const got2 = poppler.OpenOctets(data.Copy(), .Some(strings.Copy(password))) else fault { return .Err(fault) }
-    const poppler = got2.Clone()
+    const shown = got2.Clone()
     var count = 0
     var p = 0
-    while p < poppler.NPages() {
+    while p < shown.NPages() {
         if !cancellable.IsNull() && cancellable.IsCancelled() break
         if skipText && pdfengine.ScansHasTextLayer(engine, p) && !pdfengine.ScansIsScanned(engine, p) {
             p += 1
             continue
         }
-        const page = poppler.GetPage(p)
+        const page = shown.GetPage(p)
         var w = 0.0
         var h = 0.0
         const size = page.GetSize()
@@ -82,13 +83,14 @@ fn OperationsOcr(data values.Octets, password String, skipText bool, cancellable
         cr.Scale(scale, scale)
         page.RenderForPrintingTo(cr)
         const texture = surface.Surface().Texture()
-        const got3 = recognizer.RecognizeTexture(texture, cancellable) else fault { return .Err(fault) }
+        const got3 = recognizeTexture(recognizer, texture, cancellable) else fault { return .Err(fault) }
         const text = got3.Clone()
         const list = cells.Handles<pdfengine.OcrWord>()
-        for word in text.Words().Items() {
-            if cells.Strip(word.Text()) == "" continue
-            const viewValue = GeometryRect(word.X() / scale, word.Y() / scale, (word.X() + word.Width()) / scale, (word.Y() + word.Height()) / scale)
-            list.Add(pdfengine.NewOcrWord(word.Text(), PageMapToPdf(engine, p, viewValue)))
+        for at in range(0, text.Words.Len()) {
+            const word = collections.At(text.Words, at)
+            if cells.Strip(word.Text) == "" continue
+            const viewValue = GeometryRect(word.X / scale, word.Y / scale, (word.X + word.Width) / scale, (word.Y + word.Height) / scale)
+            list.Add(pdfengine.NewOcrWord(word.Text, PageMapToPdf(engine, p, viewValue)))
         }
         count += pdfengine.ScansAddTextLayer(engine, p, list)
         p += 1

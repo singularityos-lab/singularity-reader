@@ -157,7 +157,7 @@ struct SignPage implements cells.Handle<SignPage> {
         cert.AddRow(self.Reason().AsWidget())
         self.SetLocation(sinty.NewEntryRow(i18n.Tr("Place"), ""))
         cert.AddRow(self.Location().AsWidget())
-        self.SetTsa(NewHintEntryRow(i18n.Tr("Timestamp Server"), i18n.Tr("Optional")).base().AsWidget())
+        self.SetTsa(NewHintEntryRow(i18n.Tr("Timestamp Server"), i18n.Tr("Optional")))
         self.Tsa().Entry.SetText(self.base.Ctx().App().Settings().GetString("timestamp-server"))
         cert.AddRow(self.Tsa().AsWidget())
         self.SetFieldRow(sinty.NewSelectionRow(i18n.Tr("Signature Field"), values.PlainTexts(cells.TextsOf([i18n.Tr("New Field")])), i18n.Tr("New Field")))

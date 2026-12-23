@@ -3,6 +3,7 @@ package reader
 import sinty.cells
 import sinty.fibers
 import sinty.numeric
+import sinty.pdfpreview
 import sinty.poppler
 import sinty.values
 import std.bytes
@@ -201,7 +202,7 @@ struct renderedPage {
 }
 
 fn withoutHairlines(source bytes.Bytes, password Option<String>) Option<poppler.Renderer> {
-    const improved = HairlineFixApply(values.OctetsOfBytes(source), password)
+    const improved = pdfpreview.RepairHairlines(values.OctetsOfBytes(source), password)
     if improved.IsNull() return .None
     const document = poppler.OpenOctets(improved, password) else fault {
         values.Debug("Reader: " + fault.Message)

@@ -4,6 +4,7 @@ import sinty.cells
 import sinty.drawing
 import sinty.numeric
 import sinty.pdfengine
+import sinty.pdfpreview
 import sinty.platform
 import sinty.poppler
 import sinty.values
@@ -184,7 +185,7 @@ struct ReaderDocument implements cells.Handle<ReaderDocument> {
                         failure = .Some(fault)
                         break
                     }
-                    const fixedData = HairlineFixApply(got, self.Password())
+                    const fixedData = pdfpreview.RepairHairlines(got, self.Password())
                     if !fixedData.IsNull() {
                         const got2 = poppler.OpenOctets(fixedData.Copy(), self.Password()) else fault {
                             failure = .Some(fault)

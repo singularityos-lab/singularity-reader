@@ -2,18 +2,20 @@ package reader
 
 import sinty
 import sinty.cells
-import sinty.collab
+import sinty.collections
 import sinty.drawing
 import sinty.fibers
 import sinty.i18n
 import sinty.numeric
 import sinty.pdfengine
 import sinty.streams
+import sinty.textrecognition
 import sinty.values
 import sit
 import sit.gio
 import std.format
 import std.text as strings
+import texts
 
 struct ocrPageData {
     progress Option<sit.ProgressBar>
@@ -56,13 +58,13 @@ struct OcrPage implements cells.Handle<OcrPage> {
     fn SetRunButton(self, value sit.Button) void { self.cell.Edit(fn(&data ocrPageData) void capture(value) { data.runButton = .Some(value) }) }
 
     fn Build(self) void {
-        const recognizer = collab.RecognizerGetDefault()
+        const recognizer = textrecognition.DefaultRecognizer()
         const group = self.base.AddGroup(i18n.Tr("Text Recognition"), .None)
         self.SetPagesRow(sinty.NewSelectionRow(i18n.Tr("Pages"), values.PlainTexts(cells.TextsOf([i18n.Tr("All Pages"), i18n.Tr("Current Page")])), i18n.Tr("All Pages")))
         group.AddRow(self.PagesRow().AsWidget())
         self.SetSkipRow(sinty.NewSwitchRow(i18n.Tr("Skip Pages That Already Have Text"), "", true))
         group.AddRow(self.SkipRow().AsWidget())
-        const row = sinty.NewActionRow(i18n.Tr("Languages"), cells.Join(", ", recognizer.ChosenLanguages()) if recognizer.ChosenLanguages().Size() > 0 else i18n.Tr("Automatic, from your system language"))
+        const row = sinty.NewActionRow(i18n.Tr("Languages"), texts.Join(recognizer.ChosenLanguages(), ", ") if recognizer.ChosenLanguages().Len() > 0 else i18n.Tr("Automatic, from your system language"))
         row.SetIconName("preferences-desktop-locale-symbolic")
         const langs = row
         langs.Row.SetActivatable(false)
@@ -98,7 +100,7 @@ struct OcrPage implements cells.Handle<OcrPage> {
             group.SetDescription(recognizer.InstallHint())
             self.RunButton().SetSensitive(false)
         } else {
-            group.SetDescription(i18n.Fill1(i18n.Tr("The recognized text is placed invisibly under the page, so it can be searched, selected and read aloud. Recognition runs on this computer with %s."), recognizer.Engine().Name()))
+            group.SetDescription(i18n.Fill1(i18n.Tr("The recognized text is placed invisibly under the page, so it can be searched, selected and read aloud. Recognition runs on this computer with %s."), recognizer.EngineName()))
         }
         const clean = self.base.AddGroup(i18n.Tr("Improve Scans"), .None)
         const deskew = sinty.NewSwitchRow(i18n.Tr("Straighten"), "", true)
@@ -233,7 +235,7 @@ struct OcrPage implements cells.Handle<OcrPage> {
     }
 
     fn Recognize(self) void {
-        const recognizer = collab.RecognizerGetDefault()
+        const recognizer = textrecognition.DefaultRecognizer()
         const engine = self.base.Ctx().Engine()
         if engine.IsNull() return
         self.SetCancellable(streams.NewCancellable())
@@ -261,16 +263,17 @@ struct OcrPage implements cells.Handle<OcrPage> {
                 }
                 var scale = 0.0
                 const texture = self.RenderPage(p, 300.0, &scale)
-                const got = recognizer.RecognizeTexture(texture, self.Cancellable()) else fault {
+                const got = recognizeTexture(recognizer, texture, self.Cancellable()) else fault {
                     failure = .Some(fault)
                     break
                 }
                 const text = got.Clone()
                 const words = cells.Handles<pdfengine.OcrWord>()
-                for w in text.Words().Items() {
-                    if cells.Strip(w.Text()) == "" continue
-                    const viewValue = GeometryRect(w.X() / scale, w.Y() / scale, (w.X() + w.Width()) / scale, (w.Y() + w.Height()) / scale)
-                    words.Add(pdfengine.NewOcrWord(w.Text(), PageMapToPdf(engine, p, viewValue)))
+                for at in range(0, text.Words.Len()) {
+                    const w = collections.At(text.Words, at)
+                    if cells.Strip(w.Text) == "" continue
+                    const viewValue = GeometryRect(w.X / scale, w.Y / scale, (w.X + w.Width) / scale, (w.Y + w.Height) / scale)
+                    words.Add(pdfengine.NewOcrWord(w.Text, PageMapToPdf(engine, p, viewValue)))
                 }
                 results.Set(p, words.Clone())
                 wordsTotal += words.Size()

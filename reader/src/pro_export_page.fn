@@ -37,7 +37,7 @@ struct ExportPage implements cells.Handle<ExportPage> {
 
     fn Build(self) void {
         const options = self.base.AddGroup(i18n.Tr("Options"), .None)
-        self.SetRange(NewHintEntryRow(i18n.Tr("Pages"), i18n.Tr("For example 1-3, empty for all")).base().AsWidget())
+        self.SetRange(NewHintEntryRow(i18n.Tr("Pages"), i18n.Tr("For example 1-3, empty for all")))
         options.AddRow(self.Range().AsWidget())
         self.SetDpi(sinty.NewSpinRow(i18n.Tr("Image Resolution (dpi)"), i18n.Tr("For pictures and slides"), 36.0, 600.0, 12.0, 150.0))
         options.AddRow(self.Dpi().AsWidget())

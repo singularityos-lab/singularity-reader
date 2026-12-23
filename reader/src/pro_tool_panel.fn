@@ -210,7 +210,7 @@ fn NewToolPanel(ctx ProContext) ToolPanel {
     made.SetTitleLabel(sit.NewLabel(i18n.Tr("Tools")))
     made.TitleLabel().AddCssClass("title-4")
     made.TitleLabel().SetHexpand(true)
-    made.TitleLabel().SetXalign(0)
+    made.TitleLabel().SetXalign(0.0)
     made.TitleLabel().SetEllipsize(sit.EllipsizeMode.End)
     made.base.Header().Append(made.TitleLabel())
     const close = sit.NewButtonFromIconName("window-close-symbolic")

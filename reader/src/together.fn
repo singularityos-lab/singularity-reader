@@ -427,7 +427,7 @@ struct ReadTogether implements cells.Handle<ReadTogether> {
         const r = ReadTogetherFloats(o.GetArrayMember("r") if o.HasMember("r") else jsondoc.NoArray())
         if r.Size() != 4 return false
         const rect = GeometryRect(r.At(0), r.At(1), r.At(2), r.At(3))
-        const typeValue = unported("together:358", "cast from int64 to Poppler.AnnotType")
+        const typeValue = poppler.AnnotTypeOf(values.IntOfI64(o.GetIntMemberWithDefault("t", 0)))
         var annot = poppler.NilAnnot()
         if typeValue == poppler.AnnotType.Highlight || typeValue == poppler.AnnotType.Underline || typeValue == poppler.AnnotType.StrikeOut || typeValue == poppler.AnnotType.Squiggly {
             const quads = cells.NewList<poppler.Quadrilateral>(fn(value poppler.Quadrilateral) poppler.Quadrilateral { value }, fn(left poppler.Quadrilateral, right poppler.Quadrilateral) bool { false })
@@ -647,8 +647,8 @@ fn ReadTogetherNumbers(valuesValue cells.List<f64>) jsondoc.Array {
 fn ReadTogetherSerialize(doc ReaderDocument, index i32, annot poppler.Annot) String {
     const o = jsondoc.NewObject()
     o.SetIntMember("pg", i64.From(index))
-    o.SetIntMember("t", annot.Type())
-    const r = unported("together:211", "call Poppler.Annot.get_rectangle on Poppler.Annot")
+    o.SetIntMember("t", i64.From(poppler.AnnotTypeNumber(annot.Type())))
+    const r = annot.GetRectangle()
     o.SetArrayMember("r", ReadTogetherNumbers(cells.RealsOf([r.X1, r.Y1, r.X2, r.Y2])))
     const color = annot.Color()
     if !color.IsNull() {
@@ -678,18 +678,18 @@ fn ReadTogetherSerialize(doc ReaderDocument, index i32, annot poppler.Annot) Str
     const ink = if annot4.Type() == poppler.AnnotType.Ink { annot4.Clone() } else { poppler.NilAnnot() }
     if !ink.IsNull() {
         const paths = jsondoc.NewArray()
-        for path in unported("together:235", "call Poppler.AnnotInk.get_ink_list on Poppler.AnnotInk?").Items() {
+        for path in ink.InkList().Items() {
             var flat = cells.Reals()
-            for p in unported("together:237", "call Poppler.Path.get_points on Poppler.Path").Items() {
+            for p in path.Items() {
                 flat.Add(p.X)
                 flat.Add(p.Y)
             }
             paths.AddArrayElement(ReadTogetherNumbers(flat))
         }
         o.SetArrayMember("i", paths)
-        var width = 0.0
-        if unported("together:245", "call Poppler.Annot.get_border_width on Poppler.Annot") {
-            o.SetDoubleMember("w", width)
+        match annot.BorderWidth() {
+            Some(width): o.SetDoubleMember("w", width)
+            None: {}
         }
     }
     return collab.SharedEncode(o)

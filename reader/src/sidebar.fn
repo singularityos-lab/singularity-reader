@@ -11,84 +11,32 @@ import sit
 import std.format
 import std.text as strings
 
-struct tintedThumbData {
-    picture Option<sit.Picture>
-    viewValue DocumentView
-    handler u64
-}
-
-struct TintedThumb implements cells.Handle<TintedThumb> {
-    base sit.WidgetRef
-    cell cells.Cell<tintedThumbData>
-
-    fn Clone(self) TintedThumb { TintedThumb { base = self.base cell = self.cell.Clone() } }
-
-    fn Same(self, other TintedThumb) bool { self.cell.Same(other.cell) }
-
-    fn IsNull(self) bool { self.cell.IsNull() }
-
-    fn Id(self) u64 { self.cell.Id() }
-
-    fn Picture(self) sit.Picture { cells.Read(self.cell, fn(data tintedThumbData) sit.Picture { values.Must(data.picture) }) }
-
-    fn SetPicture(self, value sit.Picture) void { self.cell.Edit(fn(&data tintedThumbData) void capture(value) { data.picture = .Some(value) }) }
-
-    fn View(self) DocumentView { cells.Read(self.cell, fn(data tintedThumbData) DocumentView { data.viewValue.Clone() }) }
-
-    fn SetView(self, value DocumentView) void { self.cell.Edit(fn(&data tintedThumbData) void capture(value) { data.viewValue = value.Clone() }) }
-
-    fn Handler(self) u64 { cells.Read(self.cell, fn(data tintedThumbData) u64 { data.handler }) }
-
-    fn SetHandler(self, value u64) void { self.cell.Edit(fn(&data tintedThumbData) void capture(value) { data.handler = value }) }
-
-    fn Dispose(self) void {
-        if self.Handler() != 0 {
-            self.View().DisconnectHandler(self.Handler())
+/// The picture of a page with the colors of the page mode.
+fn newTintedThumb(viewValue DocumentView) sit.Picture {
+    const picture = sit.NewPicture()
+    const custom = sit.NewCustomWidget("widget")
+    custom.OnMeasure(fn(orientation sit.Orientation, forSize i32) sit.CustomMeasure capture(picture) { picture.Measure(orientation, forSize) })
+    custom.OnAllocate(fn(width i32, height i32, baseline i32) void capture(picture) { picture.Allocate(width, height, baseline, sit.NewTransform()) })
+    const source = viewValue.Clone()
+    custom.OnDraw(fn(snapshot sit.Snapshot, width i32, height i32) void capture($source, picture) {
+        const tint = source.PageTint()
+        match tint {
+            Some(matrix): snapshot.PushColorMatrix(matrix, source.PageTintOffset())
+            None: {}
         }
-        self.SetHandler(0)
-        self.Picture().Unparent()
-        unported("sidebar:23", "call GLib.Object.dispose")
-    }
-
-    fn Snapshot(self, snapshot sit.Snapshot) void {
-        const tinted = !self.View().PageTint().IsNone()
-        if tinted {
-            snapshot.PushColorMatrix(values.Must(self.View().PageTint()), self.View().PageTintOffset())
-        }
-        unported("sidebar:29", "call Sit.Widget.snapshot_child")
-        if tinted {
-            snapshot.Pop()
-        }
-    }
-}
-
-fn NoTintedThumb() TintedThumb { TintedThumb { base = sit.NoWidget() cell = cells.NullCell<tintedThumbData>() } }
-
-fn tintedThumbFields() tintedThumbData {
-
-    tintedThumbData {
-        picture = .Some(sit.NewPicture())
-        viewValue = NoDocumentView()
-        handler = 0
-    }
-}
-
-fn freshTintedThumb() TintedThumb {
-    const base = unported("src_sidebar.vala", "base widget Sit.Widget")
-    TintedThumb { base = base cell = cells.NewCell(tintedThumbFields()) }
-}
-
-fn NewTintedThumb(viewValue DocumentView) TintedThumb {
-    const made = freshTintedThumb()
-    made.SetView(viewValue.Clone())
-    made.base.SetLayoutManager(unported("sidebar:13", "new Sit.BinLayout (Sit.BinLayout)"))
-    made.base.SetHalign(sit.Align.Center)
-    made.Picture().SetParent(made.base)
-    const owner = made.Clone()
-    made.SetHandler(viewValue.OnPageTintChanged(fn() void capture($owner) {
-        owner.base.QueueDraw()
-    }))
-    made
+        snapshot.AppendChild(picture)
+        if tint.IsSome() { snapshot.Pop() }
+    })
+    const thumb = custom.AsWidget()
+    thumb.SetHalign(sit.Align.Center)
+    picture.SetParent(thumb)
+    const handler = viewValue.OnPageTintChanged(fn() void capture(thumb) { thumb.QueueDraw() })
+    const watched = viewValue.Clone()
+    discard thumb.OnDestroy(fn() void capture($watched, handler, picture) {
+        watched.DisconnectHandler(handler)
+        picture.Unparent()
+    })
+    picture
 }
 
 struct readerSidebarData {
@@ -105,6 +53,10 @@ struct readerSidebarData {
     layersEmpty Option<sinty.StatusPage>
     syncing bool
     annotationsSource u32
+    thumbModel Option<sit.StringList>
+    outlineActions cells.List<poppler.Action>
+    annotationPages cells.List<i32>
+    annotationPlaces cells.List<poppler.AnnotMapping>
 }
 
 struct ReaderSidebar implements cells.Handle<ReaderSidebar> {
@@ -173,8 +125,18 @@ struct ReaderSidebar implements cells.Handle<ReaderSidebar> {
 
     fn SetAnnotationsSource(self, value u32) void { self.cell.Edit(fn(&data readerSidebarData) void capture(value) { data.annotationsSource = value }) }
 
+    fn thumbModel(self) sit.StringList { cells.Read(self.cell, fn(data readerSidebarData) sit.StringList { values.Must(data.thumbModel) }) }
+
+    fn setThumbModel(self, value sit.StringList) void { self.cell.Edit(fn(&data readerSidebarData) void capture(value) { data.thumbModel = .Some(value) }) }
+
+    fn outlineActions(self) cells.List<poppler.Action> { cells.Read(self.cell, fn(data readerSidebarData) cells.List<poppler.Action> { data.outlineActions.Clone() }) }
+
+    fn annotationPages(self) cells.List<i32> { cells.Read(self.cell, fn(data readerSidebarData) cells.List<i32> { data.annotationPages.Clone() }) }
+
+    fn annotationPlaces(self) cells.List<poppler.AnnotMapping> { cells.Read(self.cell, fn(data readerSidebarData) cells.List<poppler.AnnotMapping> { data.annotationPlaces.Clone() }) }
+
     fn Thumbnail(self, index i32) Option<sit.Texture> {
-        if self.ThumbCache().Has(index) return .Some(values.ValueOr<sit.Texture>(self.ThumbCache().Get(index), unported("", "no empty value for Sit.Texture")))
+        if self.ThumbCache().Has(index) return self.ThumbCache().Get(index)
         const doc = self.View().Document()
         const factor = numeric.MaxInt(1, self.base().Root.GetScaleFactor())
         const scale = f64.From(ReaderSidebarThumbWidth() * factor) / doc.Width(index)
@@ -186,26 +148,20 @@ struct ReaderSidebar implements cells.Handle<ReaderSidebar> {
         cr.Paint()
         cr.Scale(scale, scale)
         doc.RenderPage(index, cr)
-        const bytes = unported("sidebar:193", "call Cairo.ImageSurface.get_data on Cairo.ImageSurface").Slice(0, unported("sidebar:193", "call Cairo.ImageSurface.get_stride on Cairo.ImageSurface") * h)
-        const texture = unported("sidebar:194", "new Sit.MemoryTexture (Sit.MemoryTexture)")
+        const texture = surface.Surface().Texture()
         self.ThumbCache().Set(index, texture)
         return .Some(texture)
     }
 
     fn Load(self, doc ReaderDocument) void {
         self.ThumbCache().Clear()
-        const items = values.TextsFilled(doc.NPages(), "")
-        var i = 0
-        while i < doc.NPages() {
-            items.Set(i, format.I32(i + 1))
-            i += 1
-        }
-        self.ThumbSelection().SetModel(sit.NewStringList(values.Must(items.Clone())))
+        const model = pageNumbers(doc.NPages())
+        self.setThumbModel(model)
+        self.ThumbSelection().SetModel(model)
         const owner = self.Clone()
         discard doc.OnPageChanged(fn(index i32) void capture($owner) {
             discard owner.ThumbCache().Unset(index)
-            const model = unported("sidebar:206", "cast from GLib.ListModel? to Sit.StringList")
-            model.Splice(values.UintOfI32(index), 1, cells.TextsOf([format.I32(index + 1)]))
+            owner.thumbModel().Splice(values.UintOfI32(index), 1, [format.I32(index + 1)])
         })
         self.LoadOutline(doc)
         self.LoadLayers(doc)
@@ -219,66 +175,43 @@ struct ReaderSidebar implements cells.Handle<ReaderSidebar> {
             if !(!child.IsNone()) break
             self.LayersList().Remove(values.Must(child))
         }
-        const iter = unported("sidebar:217", "new Poppler.LayersIter (Poppler.LayersIter)")
-        const count = self.AddLayers(doc, iter, 0) if !iter.IsNull() else 0
-        self.LayersEmpty().Root.SetVisible(count == 0)
-        self.LayersList().SetVisible(count > 0)
+        const layers = doc.Doc().Layers()
+        for entry in layers.Items() { self.addLayer(doc, entry) }
+        self.LayersEmpty().Root.SetVisible(layers.Size() == 0)
+        self.LayersList().SetVisible(layers.Size() > 0)
     }
 
-    fn AddLayers(self, doc ReaderDocument, iter Unported_Poppler_LayersIter, depth i32) i32 {
-        var count = 0
-        while true {
-            const layer = unported("sidebar:226", "call Poppler.LayersIter.get_layer on Poppler.LayersIter")
-            var chosen String = ""
-            if !layer.IsNull() {
-                chosen = unported("sidebar:227", "call Poppler.Layer.get_title on Poppler.Layer")
-            } else {
-                const found = unported("sidebar:227", "call Poppler.LayersIter.get_title on Poppler.LayersIter")
-                chosen = strings.Copy(found) if !false else ""
-            }
-            const title = strings.Copy(chosen)
-            const row = sit.NewBox(sit.Orientation.Horizontal, 8)
-            row.SetMarginStart(8 + depth * 14)
-            row.SetMarginEnd(8)
-            row.SetMarginTop(4)
-            row.SetMarginBottom(4)
-            const label = sit.NewLabel(title)
-            label.SetXalign(0)
-            label.SetHexpand(true)
-            label.SetEllipsize(sit.EllipsizeMode.End)
-            row.Append(label)
-            if !layer.IsNull() {
-                const sw = sit.NewSwitch()
-                sw.SetActive(layer.IsVisible())
-                sw.SetValign(sit.Align.Center)
-                const l = layer.Clone()
-                const l2 = l.Clone()
-                const owner = self.Clone()
-                const doc2 = doc.Clone()
-                discard sw.OnNotify("active", fn() void capture(sw, $l2, $owner, $doc2) {
-                    if sw.GetActive() {
-                        l2.Show()
-                    } else {
-                        l2.Hide()
-                    }
-                    owner.ThumbCache().Clear()
-                    owner.View().UseMainThread()
-                    const model = unported("sidebar:248", "cast from GLib.ListModel? to Sit.StringList")
-                    model.Splice(0, model.GetNItems(), ReaderSidebarModelItems(doc2.NPages()))
-                })
-                row.Append(sw)
-            } else {
-                label.AddCssClass("heading")
-            }
-            self.LayersList().Append(row)
-            count += 1
-            const child = unported("sidebar:257", "call Poppler.LayersIter.get_child on Poppler.LayersIter")
-            if !child.IsNull() {
-                count += self.AddLayers(doc, child, depth + 1)
-            }
-            if !unported("sidebar:259", "call Poppler.LayersIter.next on Poppler.LayersIter") break
+    fn addLayer(self, doc ReaderDocument, entry poppler.LayerEntry) void {
+        const row = sit.NewBox(sit.Orientation.Horizontal, 8)
+        row.SetMarginStart(8 + entry.Depth * 14)
+        row.SetMarginEnd(8)
+        row.SetMarginTop(4)
+        row.SetMarginBottom(4)
+        const label = sit.NewLabel(entry.Title)
+        label.SetXalign(0.0)
+        label.SetHexpand(true)
+        label.SetEllipsize(sit.EllipsizeMode.End)
+        row.Append(label)
+        if entry.Layer.IsNull() {
+            label.AddCssClass("heading")
+        } else {
+            const sw = sit.NewSwitch()
+            sw.SetActive(entry.Layer.IsVisible())
+            sw.SetValign(sit.Align.Center)
+            const layer = entry.Layer.Clone()
+            const owner = self.Clone()
+            const shown = doc.Clone()
+            discard sw.OnNotify("active", fn() void capture(sw, $layer, $owner, $shown) {
+                if sw.GetActive() { layer.Show() } else { layer.Hide() }
+                owner.ThumbCache().Clear()
+                owner.View().UseMainThread()
+                const model = pageNumbers(shown.NPages())
+                owner.setThumbModel(model)
+                owner.ThumbSelection().SetModel(model)
+            })
+            row.Append(sw)
         }
-        return count
+        self.LayersList().Append(row)
     }
 
     fn LoadOutline(self, doc ReaderDocument) void {
@@ -288,63 +221,27 @@ struct ReaderSidebar implements cells.Handle<ReaderSidebar> {
             if !(!child.IsNone()) break
             self.OutlineList().Remove(values.Must(child))
         }
-        const iter = unported("sidebar:272", "new Poppler.IndexIter (Poppler.IndexIter)")
-        var count = 0
-        if !iter.IsNull() {
-            count = self.AddOutline(iter, 0)
-        }
-        self.OutlineEmpty().Root.SetVisible(count == 0)
-        self.OutlineList().SetVisible(count > 0)
+        self.outlineActions().Clear()
+        const lines = doc.Doc().Outline()
+        for entry in lines.Items() { self.addOutline(entry) }
+        self.OutlineEmpty().Root.SetVisible(lines.Size() == 0)
+        self.OutlineList().SetVisible(lines.Size() > 0)
     }
 
-    fn AddOutline(self, iter Unported_Poppler_IndexIter, depth i32) i32 {
-        var count = 0
-        while true {
-            const actionValue = unported("sidebar:282", "call Poppler.IndexIter.get_action on Poppler.IndexIter")
-            var title = ""
-            if !actionValue.IsNull() {
-                if actionValue.Type == poppler.ActionType.GotoDest {
-                    const found = strings.Copy(actionValue.Title)
-                    title = strings.Copy(found) if !false else ""
-                } else {
-                    if actionValue.Type == poppler.ActionType.Uri {
-                        const found = strings.Copy(actionValue.Title)
-                        title = strings.Copy(found) if !false else ""
-                    } else {
-                        if actionValue.Type == poppler.ActionType.Named {
-                            const found = strings.Copy(actionValue.Title)
-                            title = strings.Copy(found) if !false else ""
-                        } else {
-                            const found = strings.Copy(actionValue.Title)
-                            title = strings.Copy(found) if !false else ""
-                        }
-                    }
-                }
-            }
-            const row = sit.NewListBoxRow()
-            const label = sit.NewLabel(cells.Strip(title))
-            label.SetXalign(0)
-            label.SetEllipsize(sit.EllipsizeMode.End)
-            label.SetMarginStart(8 + depth * 14)
-            label.SetMarginTop(5)
-            label.SetMarginBottom(5)
-            label.SetTooltipText(cells.Strip(title))
-            if depth == 0 {
-                label.AddCssClass("heading")
-            }
-            row.SetChild(label)
-            if !actionValue.IsNull() {
-                unported("sidebar:300", "call GLib.Object.set_data on Sit.ListBoxRow")
-            }
-            self.OutlineList().Append(row)
-            count += 1
-            const child = unported("sidebar:303", "call Poppler.IndexIter.get_child on Poppler.IndexIter")
-            if !child.IsNull() {
-                count += self.AddOutline(child, depth + 1)
-            }
-            if !unported("sidebar:305", "call Poppler.IndexIter.next on Poppler.IndexIter") break
-        }
-        return count
+    fn addOutline(self, entry poppler.OutlineEntry) void {
+        const title = cells.Strip(entry.Action.Title) if !entry.Action.IsNull() else ""
+        const row = sit.NewListBoxRow()
+        const label = sit.NewLabel(title)
+        label.SetXalign(0.0)
+        label.SetEllipsize(sit.EllipsizeMode.End)
+        label.SetMarginStart(8 + entry.Depth * 14)
+        label.SetMarginTop(5)
+        label.SetMarginBottom(5)
+        label.SetTooltipText(title)
+        if entry.Depth == 0 { label.AddCssClass("heading") }
+        row.SetChild(label)
+        self.outlineActions().Add(entry.Action.Clone())
+        self.OutlineList().Append(row)
     }
 
     fn QueueAnnotations(self) void {
@@ -364,6 +261,8 @@ struct ReaderSidebar implements cells.Handle<ReaderSidebar> {
             if !(!child.IsNone()) break
             self.AnnotationList().Remove(values.Must(child))
         }
+        self.annotationPages().Clear()
+        self.annotationPlaces().Clear()
         const doc = self.View().Document()
         var count = 0
         if !doc.IsNull() {
@@ -374,8 +273,7 @@ struct ReaderSidebar implements cells.Handle<ReaderSidebar> {
                     var text = cells.Or(annot.Contents(), "")
                     const typeValue = annot.Type()
                     if cells.Strip(text) == "" && (typeValue == poppler.AnnotType.Highlight || typeValue == poppler.AnnotType.Underline || typeValue == poppler.AnnotType.StrikeOut || typeValue == poppler.AnnotType.Squiggly) {
-                        const found = doc.Page(p).GetSelectedText(poppler.SelectionStyle.Glyph, mapping.Area)
-                        text = strings.Copy(found) if !false else ""
+                        text = doc.Page(p).GetSelectedText(poppler.SelectionStyle.Glyph, mapping.Area)
                     }
                     const row = sit.NewListBoxRow()
                     const box = sit.NewBox(sit.Orientation.Horizontal, 8)
@@ -391,20 +289,20 @@ struct ReaderSidebar implements cells.Handle<ReaderSidebar> {
                     if !color.IsNull() {
                         const provider = sit.NewCssProvider()
                         provider.LoadFromString("box { background-color: " + GeometryHex(color) + "; }")
-                        swatch.AddStyleProvider(provider, unported("sidebar:347", "constant Sit.STYLE_PROVIDER_PRIORITY_APPLICATION"))
+                        swatch.AddStyleProvider(provider, sit.StyleProviderPriorityApplication())
                     }
                     box.Append(swatch)
                     const labels = sit.NewBox(sit.Orientation.Vertical, 2)
                     labels.SetHexpand(true)
                     const title = sit.NewLabel(i18n.Fill2(i18n.Tr("%s, page %d"), AnnotationsDescribe(annot), format.I32(p + 1)))
-                    title.SetXalign(0)
+                    title.SetXalign(0.0)
                     title.AddCssClass("caption")
                     title.AddCssClass("dim-label")
                     labels.Append(title)
                     const clean = cells.Strip(values.Replaced(text, "\n", " "))
                     if clean != "" {
                         const body = sit.NewLabel(clean)
-                        body.SetXalign(0)
+                        body.SetXalign(0.0)
                         body.SetWrap(true)
                         body.SetLines(3)
                         body.SetEllipsize(sit.EllipsizeMode.End)
@@ -413,9 +311,8 @@ struct ReaderSidebar implements cells.Handle<ReaderSidebar> {
                     }
                     box.Append(labels)
                     row.SetChild(box)
-                    sinty.SetWidgetData(row, "page", format.I32(p))
-                    unported("sidebar:370", "call GLib.Object.set_data on Sit.ListBoxRow")
-                    unported("sidebar:371", "call GLib.Object.set_data on Sit.ListBoxRow")
+                    self.annotationPages().Add(p)
+                    self.annotationPlaces().Add(mapping.Clone())
                     self.AnnotationList().Append(row)
                     count += 1
                 }
@@ -445,16 +342,15 @@ fn readerSidebarFields() readerSidebarData {
         layersEmpty = .None
         syncing = false
         annotationsSource = 0
+        thumbModel = .None
+        outlineActions = cells.Handles<poppler.Action>()
+        annotationPages = cells.Ints()
+        annotationPlaces = cells.Handles<poppler.AnnotMapping>()
     }
 }
 
-fn freshReaderSidebar() ReaderSidebar {
-    const base = unported("src_sidebar.vala", "base widget Singularity.Widgets.AppSidebar")
-    ReaderSidebar { native = .Some(base) cell = cells.NewCell(readerSidebarFields()) }
-}
-
 fn NewReaderSidebar(viewValue DocumentView) ReaderSidebar {
-    const made = freshReaderSidebar()
+    const made = ReaderSidebar { native = .Some(sinty.NewAppSidebar(200)) cell = cells.NewCell(readerSidebarFields()) }
     made.SetView(viewValue.Clone())
     made.base().Root.AddCssClass("reader-sidebar")
     made.base().Content.RemoveCssClass("navigation-sidebar")
@@ -468,15 +364,14 @@ fn NewReaderSidebar(viewValue DocumentView) ReaderSidebar {
         const box = sit.NewBox(sit.Orientation.Vertical, 4)
         box.SetMarginTop(6)
         box.SetMarginBottom(6)
-        const thumb = NewTintedThumb(viewValue2)
-        const picture = thumb.Picture()
+        const picture = newTintedThumb(viewValue2)
         picture.AddCssClass("reader-thumbnail")
         picture.SetCanShrink(false)
         picture.SetHalign(sit.Align.Center)
         const label = sit.NewLabel("")
         label.AddCssClass("caption")
         label.AddCssClass("dim-label")
-        box.Append(thumb.base)
+        box.Append(values.Must(picture.GetParent()))
         box.Append(label)
         item.SetChild(box)
     })
@@ -485,20 +380,20 @@ fn NewReaderSidebar(viewValue DocumentView) ReaderSidebar {
     discard factory.OnBind(fn(obj sit.ListItem) void capture($viewValue3, $owner) {
         const item = obj
         const box = values.Must(values.Must(item.GetChild()).AsBox())
-        const thumb = unported("sidebar:81", "cast from Sit.Widget? to Singularity.Apps.Reader.TintedThumb")
-        const picture = thumb.Picture()
-        const label = values.Must(values.Must(thumb.base.GetNextSibling()).AsLabel())
+        const thumb = values.Must(box.GetFirstChild())
+        const picture = values.Must(sit.AsPicture(values.Must(thumb.GetFirstChild())))
+        const label = values.Must(values.Must(thumb.GetNextSibling()).AsLabel())
         const index = values.IntOfU32(item.GetPosition())
         const doc = viewValue3.Document()
         if doc.IsNull() || index >= doc.NPages() return
-        const found = doc.Page(index).Label()
-        const pageLabel = strings.Copy(found) if !false else ""
+        const pageLabel = doc.Page(index).Label()
         label.SetLabel(pageLabel + " (" + format.I32(index + 1) + ")" if pageLabel != "" && !strings.Equal(pageLabel, format.I32(index + 1)) else format.I32(index + 1))
         const scale = f64.From(ReaderSidebarThumbWidth()) / doc.Width(index)
         picture.SetSizeRequest(ReaderSidebarThumbWidth(), values.IntOfF64(doc.Height(index) * scale))
         picture.SetPaintable(values.Must(owner.Thumbnail(index)))
     })
-    made.SetThumbSelection(sit.NewSingleSelection(sit.NewStringList(unported("sidebar:93", "null for [String]"))))
+    made.setThumbModel(sit.NewStringList([]))
+    made.SetThumbSelection(sit.NewSingleSelection(made.thumbModel()))
     made.ThumbSelection().SetAutoselect(false)
     made.SetThumbs(sit.NewListView(.Some(made.ThumbSelection()), .Some(factory)))
     made.Thumbs().AddCssClass("reader-thumbnails")
@@ -518,16 +413,12 @@ fn NewReaderSidebar(viewValue DocumentView) ReaderSidebar {
     made.SetOutlineList(sit.NewListBox())
     made.OutlineList().AddCssClass("navigation-sidebar")
     const viewValue5 = viewValue.Clone()
-    discard made.OutlineList().OnRowActivated(fn(row sit.ListBoxRow) void capture($viewValue5) {
-        const dest = unported("sidebar:109", "call GLib.Object.get_data on Sit.ListBoxRow")
-        const actionValue = unported("sidebar:110", "call GLib.Object.get_data on Sit.ListBoxRow")
-        if !actionValue.IsNull() {
-            viewValue5.Follow(actionValue)
-        } else {
-            if !dest.IsNull() {
-                viewValue5.GoToDest(dest)
-            }
-        }
+    const outlined = made.Clone()
+    discard made.OutlineList().OnRowActivated(fn(row sit.ListBoxRow) void capture($viewValue5, $outlined) {
+        const at = row.GetIndex()
+        if at < 0 || at >= outlined.outlineActions().Size() return
+        const chosen = outlined.outlineActions().At(at)
+        if !chosen.IsNull() { viewValue5.Follow(chosen) }
     })
     made.SetOutlineEmpty(sinty.NewStatusPage("", "", ""))
     made.OutlineEmpty().SetIconName("user-bookmarks")
@@ -545,16 +436,17 @@ fn NewReaderSidebar(viewValue DocumentView) ReaderSidebar {
     made.SetAnnotationList(sit.NewListBox())
     made.AnnotationList().AddCssClass("navigation-sidebar")
     const viewValue7 = viewValue.Clone()
-    discard made.AnnotationList().OnRowActivated(fn(row sit.ListBoxRow) void capture($viewValue7) {
-        const page = values.ParseInt(cells.Or(sinty.WidgetData(row, "page"), "0"))
-        const annot = unported("sidebar:131", "call GLib.Object.get_data on Sit.ListBoxRow")
-        const area = unported("sidebar:132", "call GLib.Object.get_data on Sit.ListBoxRow")
-        viewValue7.GoTo(page, values.Must(area).Y1)
+    const noted = made.Clone()
+    discard made.AnnotationList().OnRowActivated(fn(row sit.ListBoxRow) void capture($viewValue7, $noted) {
+        const at = row.GetIndex()
+        if at < 0 || at >= noted.annotationPlaces().Size() return
+        const page = noted.annotationPages().At(at)
+        const place = noted.annotationPlaces().At(at)
+        viewValue7.GoTo(page, place.Area.Y1)
         const viewValue6 = viewValue7.Clone()
-        const annot2 = annot.Clone()
-        discard sit.AddIdle(200, fn() bool capture($viewValue6, page, $annot2, area) {
-            viewValue6.SelectAnnotation(page, annot2, area)
-            return false
+        discard sit.AddIdle(200, fn() bool capture($viewValue6, page, $place) {
+            viewValue6.SelectAnnotation(page, place.Annot, place.Area)
+            false
         })
     })
     made.SetAnnotationsEmpty(sinty.NewStatusPage("", "", ""))
@@ -586,14 +478,16 @@ fn NewReaderSidebar(viewValue DocumentView) ReaderSidebar {
     layersScroll.SetPolicy(sit.PolicyType.Never, policy4.VscrollbarPolicy)
     layersScroll.SetChild(layersBox)
     discard made.Stack().AddTitled(layersScroll, "layers", i18n.Tr("Layers"))
-    made.base().AddBubbleWidget(sinty.NewBubbleSwitcher().Root)
+    const switcher = sinty.NewBubbleSwitcher()
+    switcher.SetStack(made.Stack())
+    made.base().AddBubbleWidget(switcher.Root)
     made.base().Content.Append(made.Stack())
     const owner3 = made.Clone()
     discard viewValue.OnPageChanged(fn(page i32) void capture($owner3) {
         owner3.SetSyncing(true)
         owner3.ThumbSelection().SetSelected(values.UintOfI32(page))
         if owner3.Stack().GetVisibleChildName() == "pages" {
-            owner3.Thumbs().ScrollTo(values.UintOfI32(page), unported("sidebar:174", "enum value Sit.ListScrollFlags.NONE"), unported("sidebar:174", "null for sit.IsScrollInfo"))
+            owner3.Thumbs().ScrollTo(values.UintOfI32(page), 0, sit.NewScrollInfo())
         }
         owner3.SetSyncing(false)
     })
@@ -604,10 +498,8 @@ fn NewReaderSidebar(viewValue DocumentView) ReaderSidebar {
 
 fn ReaderSidebarThumbWidth() i32 { 120 }
 
-fn ReaderSidebarModelItems(n i32) cells.List<String> {
-    const items = values.TextsFilled(n, "")
-    for i in range(0, n, 1) {
-        items.Set(i, format.I32(i + 1))
-    }
-    return items.Copy()
+fn pageNumbers(count i32) sit.StringList {
+    const numbers = sit.NewStringList([])
+    for i in range(0, count, 1) { numbers.Append(format.I32(i + 1)) }
+    numbers
 }
