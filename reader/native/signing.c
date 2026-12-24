@@ -383,6 +383,10 @@ static char *pin_value = NULL;
 static int
 pin_callback (void *userdata, int attempt, const char *token_url, const char *token_label, unsigned int flags, char *pin, size_t pin_max)
 {
+    (void) userdata;
+    (void) token_url;
+    (void) token_label;
+    (void) flags;
     if (pin_value == NULL || attempt > 0)
         return -1;
     snprintf (pin, pin_max, "%s", pin_value);
