@@ -106,7 +106,9 @@ struct PageGrid implements cells.Handle<PageGrid> {
         const tw = numeric.MaxInt(1, values.IntOfF64(w * scale))
         const th = numeric.MaxInt(1, values.IntOfF64(h * scale))
         picture.SetSizeRequest(tw, th)
-        picture.SetPaintable(values.Must(self.Render(index, tw, th)))
+        const drawn = self.Render(index, tw, th)
+        picture.SetPaintable(drawn)
+        sit.ReleasePaintable(drawn)
         const holder = sit.NewBox(sit.Orientation.Vertical, 0)
         holder.SetSizeRequest(holder.GetSizeRequest()[0], 150)
         holder.SetValign(sit.Align.End)
@@ -140,7 +142,7 @@ struct PageGrid implements cells.Handle<PageGrid> {
         return box.AsWidget()
     }
 
-    fn Render(self, index i32, w i32, h i32) Option<sit.Texture> {
+    fn Render(self, index i32, w i32, h i32) sit.Texture {
         const factor = numeric.MaxInt(1, self.base().GetScaleFactor())
         const pw = w * factor
         const ph = h * factor
@@ -150,7 +152,7 @@ struct PageGrid implements cells.Handle<PageGrid> {
         cr.Paint()
         cr.Scale(f64.From(pw) / self.Document().Width(index), f64.From(ph) / self.Document().Height(index))
         self.Document().RenderPage(index, cr)
-        return .Some(surface.Surface().Texture())
+        surface.Surface().Texture()
     }
 
     fn Selected(self) cells.List<i32> {

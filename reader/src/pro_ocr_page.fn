@@ -263,7 +263,9 @@ struct OcrPage implements cells.Handle<OcrPage> {
                 }
                 var scale = 0.0
                 const texture = self.RenderPage(p, 300.0, &scale)
-                const got = recognizeTexture(recognizer, texture, self.Cancellable()) else fault {
+                const answer = recognizeTexture(recognizer, texture, self.Cancellable())
+                sit.ReleasePaintable(texture)
+                const got = answer else fault {
                     failure = .Some(fault)
                     break
                 }

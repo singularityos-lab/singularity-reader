@@ -8,7 +8,7 @@ import sinty.values
 import std.text as strings
 
 fn Sh(command String) String {
-    const done = runTool(cells.TextsOf(["sh", "-c", strings.Copy(command)])) else fault { panic(fault.Message) }
+    const done = runTool(cells.TextsOf(["sh", "-c", "export OPENSSL_CONF='" + signingPath("openssl.cnf") + "'; " + command])) else fault { panic(fault.Message) }
     if done.status != 0 { values.PrintError("command " + command + ": " + done.errors + "\n") }
     done.output + done.errors
 }
@@ -18,6 +18,8 @@ fn signingPath(name String) String {
 }
 
 fn MakePki() Result<bool, values.Fault> {
+    const settings = values.WriteFile(signingPath("openssl.cnf"), values.OctetsOfText("[ req ]\ndistinguished_name = req_dn\n[ req_dn ]\n")) else fault { return .Err(fault) }
+    discard settings
     discard Sh("openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 30 -subj '/CN=Test Root CA' -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign,cRLSign")
     discard Sh("openssl req -newkey rsa:2048 -nodes -keyout signer.key -out signer.csr -subj '/CN=Mario Rossi/O=Example'")
     const done = values.WriteFile(signingPath("signer.ext"), values.OctetsOfText("basicConstraints=CA:FALSE\nkeyUsage=critical,digitalSignature,nonRepudiation\n")) else fault { return .Err(fault) }

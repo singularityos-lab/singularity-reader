@@ -1525,7 +1525,13 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
             pick.AddCssClass("reader-signature-choice")
             pick.SetHexpand(true)
             const picture = sit.NewPicture()
-            picture.SetPaintable(values.Must(self.SignatureThumbnail(path, 220, 64)))
+            match self.SignatureThumbnail(path, 220, 64) {
+                Some(drawn): {
+                    picture.SetPaintable(drawn)
+                    sit.ReleasePaintable(drawn)
+                }
+                None: {}
+            }
             picture.SetCanShrink(true)
             picture.SetContentFit(sit.ContentFit.Contain)
             picture.SetSizeRequest(220, 64)
@@ -2143,9 +2149,21 @@ fn freshReaderWindow(base sinty.AppWindow) ReaderWindow {
     ReaderWindow { native = .Some(base) cell = cells.NewCell(readerWindowFields()) }
 }
 
+/// The widgets every window starts with: a column with the stack of the pages.
+fn buildTemplate(window ReaderWindow) void {
+    const column = sit.NewBox(sit.Orientation.Vertical, 0)
+    const stack = sit.NewStack()
+    stack.SetVexpand(true)
+    stack.SetTransitionType(sit.StackTransitionType.Crossfade)
+    column.Append(stack)
+    window.SetMainBox(column)
+    window.SetContentStack(stack)
+}
+
 fn NewReaderWindow(app ReaderApp) ReaderWindow {
     const made = freshReaderWindow(app.Host().NewWindow(i18n.TrIn("singularity-reader", "Reader"), 1180, 860))
     rememberReaderWindow(made)
+    buildTemplate(made)
     made.SetApp(app.Clone())
     made.base().SetTitle(i18n.TrIn("singularity-reader", "Reader"))
     made.SetSignatures(app.Signatures())

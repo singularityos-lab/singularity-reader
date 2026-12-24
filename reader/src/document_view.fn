@@ -669,8 +669,7 @@ struct DocumentView implements cells.Handle<DocumentView> {
             self.Worker().Stop()
         }
         self.SetWorker(NoRenderWorker())
-        self.TextureCache().Clear()
-        self.CacheOrder().Clear()
+        self.dropTextures()
         self.InFlight().Clear()
         if self.Document().IsNull() return
         var failure Option<values.Fault> = .None
@@ -701,12 +700,56 @@ struct DocumentView implements cells.Handle<DocumentView> {
     }
 
     fn RememberTexture(self, key String, texture sit.Texture) void {
-        if !self.TextureCache().Has(key) {
-            self.CacheOrder().Add(strings.Copy(key))
-        }
+        const replaced = self.TextureCache().Take(key)
+        if replaced.IsNone() { self.CacheOrder().Add(strings.Copy(key)) }
         self.TextureCache().Set(strings.Copy(key), texture)
+        match replaced {
+            Some(old): self.settleTexture(old)
+            None: {}
+        }
         while self.CacheOrder().Size() > 48 {
-            discard self.TextureCache().Unset(self.CacheOrder().RemoveAt(0))
+            const dropped = self.TextureCache().Take(self.CacheOrder().RemoveAt(0)) else { continue }
+            self.settleTexture(dropped)
+        }
+    }
+
+    /// Gives a page texture back once the cache let it go and no page shows it.
+    fn settleTexture(self, texture sit.Texture) void {
+        for shown in self.Pages().Items() {
+            if !shown.IsNull() && sameTexture(shown.Texture(), texture) return
+        }
+        for kept in self.TextureCache().Values().Items() {
+            if sameTexture(.Some(kept), texture) return
+        }
+        sit.ReleasePaintable(texture)
+    }
+
+    fn dropTextures(self) void {
+        const kept = self.TextureCache().Values()
+        self.TextureCache().Clear()
+        self.CacheOrder().Clear()
+        for texture in kept.Items() { self.settleTexture(texture) }
+    }
+
+    /// Changes the texture a page shows and gives the one before back.
+    fn ShowTexture(self, shown PageWidget, value Option<sit.Texture>) void {
+        const before = shown.Texture()
+        shown.SetTexture(value)
+        match before {
+            Some(old): self.settleTexture(old)
+            None: {}
+        }
+    }
+
+    /// Replaces the pages; the textures only the old ones showed go back.
+    fn replacePages(self, pages cells.List<PageWidget>) void {
+        const old = self.Pages()
+        self.SetPages(pages)
+        for gone in old.Items() {
+            if gone.IsNull() continue
+            const texture = gone.Texture() else { continue }
+            gone.SetTexture(.None)
+            self.settleTexture(texture)
         }
     }
 
@@ -721,7 +764,7 @@ struct DocumentView implements cells.Handle<DocumentView> {
         if job.Page() >= self.Pages().Size() || self.Document().IsTouched(job.Page()) return
         if numeric.Abs(z - self.Zoom()) > 0.0005 return
         const pw = self.Pages().At(job.Page())
-        pw.SetTexture(.Some(texture))
+        self.ShowTexture(pw, .Some(texture))
         pw.SetTextureZoom(self.Zoom())
         pw.base.QueueDraw()
     }
@@ -731,8 +774,7 @@ struct DocumentView implements cells.Handle<DocumentView> {
             self.Worker().Stop()
         }
         self.SetWorker(NoRenderWorker())
-        self.TextureCache().Clear()
-        self.CacheOrder().Clear()
+        self.dropTextures()
         self.ClearSelection()
         self.DeselectAnnotation()
         self.Hits().Clear()
@@ -745,7 +787,7 @@ struct DocumentView implements cells.Handle<DocumentView> {
             sit.ReleaseWidget(values.Must(child))
         }
         self.Pending().Clear()
-        self.SetPages(cells.Handles<PageWidget>())
+        self.replacePages(cells.Handles<PageWidget>())
         self.SetDocument(NoReaderDocument())
     }
 
@@ -765,7 +807,7 @@ struct DocumentView implements cells.Handle<DocumentView> {
         self.SetDocument(doc.Clone())
         const items = cells.Handles<PageWidget>()
         items.Resize(doc.NPages(), NoPageWidget())
-        self.SetPages(items.Clone())
+        self.replacePages(items)
         var i = 0
         while i < doc.NPages() {
             const pw = NewPageWidget(self, i)
@@ -1035,7 +1077,7 @@ struct DocumentView implements cells.Handle<DocumentView> {
                 }
             } else {
                 if !pw.Texture().IsNone() && !self.IsNearView(pw, 3.0) {
-                    pw.SetTexture(.None)
+                    self.ShowTexture(pw, .None)
                     pw.SetTextureZoom(0.0)
                 }
             }
@@ -1069,7 +1111,7 @@ struct DocumentView implements cells.Handle<DocumentView> {
         const key = self.CacheKey(pw.Index(), self.Zoom())
         if !self.Document().IsTouched(pw.Index()) {
             if self.TextureCache().Has(key) {
-                pw.SetTexture(self.TextureCache().Get(key))
+                self.ShowTexture(pw, self.TextureCache().Get(key))
                 pw.SetTextureZoom(self.Zoom())
                 pw.base.QueueDraw()
                 return
@@ -1097,7 +1139,7 @@ struct DocumentView implements cells.Handle<DocumentView> {
         cr.Paint()
         cr.Scale(scale, scale)
         self.Document().RenderPage(pw.Index(), cr)
-        pw.SetTexture(.Some(surface.Surface().Texture()))
+        self.ShowTexture(pw, .Some(surface.Surface().Texture()))
         pw.SetTextureZoom(self.Zoom())
         pw.base.QueueDraw()
     }
@@ -1118,8 +1160,7 @@ struct DocumentView implements cells.Handle<DocumentView> {
     }
 
     fn RefreshAll(self) void {
-        self.TextureCache().Clear()
-        self.CacheOrder().Clear()
+        self.dropTextures()
         self.InFlight().Clear()
         if !self.Worker().IsNull() {
             self.Worker().CancelPending()

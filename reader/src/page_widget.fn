@@ -181,7 +181,7 @@ struct PageWidget implements cells.Handle<PageWidget> {
     }
 
     fn Invalidate(self) void {
-        self.SetTexture(.None)
+        self.View().ShowTexture(self, .None)
         self.SetTextureZoom(0.0)
         self.base.QueueDraw()
     }
@@ -356,4 +356,12 @@ fn NewPageWidget(viewValue DocumentView, index i32) PageWidget {
     made.base.SetOverflow(sit.Overflow.Hidden)
     made.base.SetHalign(sit.Align.Center)
     made
+}
+
+/// Reports whether an optional texture is this one.
+fn sameTexture(held Option<sit.Texture>, texture sit.Texture) bool {
+    const other = held else { return false }
+    const left = other.PaintableId()
+    const right = texture.PaintableId()
+    left.Slot == right.Slot && left.Generation == right.Generation
 }

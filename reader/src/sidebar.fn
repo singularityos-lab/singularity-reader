@@ -154,14 +154,23 @@ struct ReaderSidebar implements cells.Handle<ReaderSidebar> {
         return .Some(texture)
     }
 
-    fn Load(self, doc ReaderDocument) void {
+    fn dropThumbnails(self) void {
+        const kept = self.ThumbCache().Values()
         self.ThumbCache().Clear()
+        for texture in kept.Items() { sit.ReleasePaintable(texture) }
+    }
+
+    fn Load(self, doc ReaderDocument) void {
+        self.dropThumbnails()
         const model = pageNumbers(doc.NPages())
         self.setThumbModel(model)
         self.ThumbSelection().SetModel(model)
         const owner = self.Clone()
         discard doc.OnPageChanged(fn(index i32) void capture($owner) {
-            discard owner.ThumbCache().Unset(index)
+            match owner.ThumbCache().Take(index) {
+                Some(old): sit.ReleasePaintable(old)
+                None: {}
+            }
             owner.thumbModel().Splice(values.UintOfI32(index), 1, [format.I32(index + 1)])
         })
         self.LoadOutline(doc)
@@ -205,7 +214,7 @@ struct ReaderSidebar implements cells.Handle<ReaderSidebar> {
             const shown = doc.Clone()
             discard sw.OnNotify("active", fn() void capture(sw, $layer, $owner, $shown) {
                 if sw.GetActive() { layer.Show() } else { layer.Hide() }
-                owner.ThumbCache().Clear()
+                owner.dropThumbnails()
                 owner.View().UseMainThread()
                 const model = pageNumbers(shown.NPages())
                 owner.setThumbModel(model)

@@ -11,6 +11,7 @@ import sinty.poppler
 import sinty.streams
 import sinty.textrecognition
 import sinty.values
+import sit
 import std.format
 import std.text as strings
 
@@ -83,7 +84,9 @@ fn OperationsOcr(data values.Octets, password String, skipText bool, cancellable
         cr.Scale(scale, scale)
         page.RenderForPrintingTo(cr)
         const texture = surface.Surface().Texture()
-        const got3 = recognizeTexture(recognizer, texture, cancellable) else fault { return .Err(fault) }
+        const answer = recognizeTexture(recognizer, texture, cancellable)
+        sit.ReleasePaintable(texture)
+        const got3 = answer else fault { return .Err(fault) }
         const text = got3.Clone()
         const list = cells.Handles<pdfengine.OcrWord>()
         for at in range(0, text.Words.Len(), 1) {
