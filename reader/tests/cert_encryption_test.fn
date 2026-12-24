@@ -119,8 +119,8 @@ fn runCertificate() i32 {
             break
         }
         const opened = got4.Clone()
-        const it = pdfengine.NewInterpreter(opened)
-        it.RunPage(0)
+        const it = pdfengine.NewInterpreter()
+        it.RunPage(opened, 0)
         check(strings.Contains(it.PageText(), "Secret quarterly figures"), "recipient reads the text")
         const opts = pdfengine.NewSaveOptions()
         opts.SetRemoveSecurity(true)

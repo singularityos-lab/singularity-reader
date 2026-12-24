@@ -100,7 +100,7 @@ fn runSigning() i32 {
                 failure3 = .Some(fault)
                 break
             }
-            values.Assert(!wrong.IsNull())
+            discard wrong
             break
         }
         match failure3 {

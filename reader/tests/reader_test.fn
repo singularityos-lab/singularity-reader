@@ -3,11 +3,11 @@ package reader
 import sinty.cells
 import sinty.drawing
 import sinty.numeric
+import sinty.pdfpreview
 import sinty.platform
 import sinty.poppler
 import sinty.values
 import sit.gio
-import std.bytes
 import std.format
 import std.text as strings
 
@@ -303,14 +303,14 @@ fn testMarkupAndSave() void {
         None: {}
     }
     values.Assert(!doc.Modified())
-    var bytes = values.NoOctets()
+    var written = values.NoOctets()
     var failure3 Option<values.Fault> = .None
     while true {
         const got = values.ReadFile(SamplePath()) else fault {
             failure3 = .Some(fault)
             break
         }
-        bytes = got.Clone()
+        written = got.Clone()
         break
     }
     match failure3 {
@@ -319,7 +319,7 @@ fn testMarkupAndSave() void {
         }
         None: {}
     }
-    values.Assert(bytes.Size() > 1000)
+    values.Assert(written.Size() > 1000)
     const reopened = OpenSample()
     var highlight = 0
     var underline = 0
@@ -333,7 +333,7 @@ fn testMarkupAndSave() void {
             const subject = m.Annot.Type()
             if subject == poppler.AnnotType.Highlight {
                 highlight += 1
-                values.Assert(GeometryHex(m.Annot.Color()) == "#f5c211")
+                values.Assert(annotHex(m.Annot) == "#f5c211")
             }
             if subject == poppler.AnnotType.Underline {
                 underline += 1
@@ -356,11 +356,11 @@ fn testMarkupAndSave() void {
     }
     values.Assert(highlight == 1 && underline == 1 && text == 1 && freeText == 1 && stamps == 1)
     values.Assert(inks == (1 if AnnotationsInkSupported() else 0))
-    const raw = bytes.Text()
+    const raw = written.Text()
     var stampAt = -1
     var i = 0
-    while i + 12 < bytes.Size() {
-        if values.CompareBytes(bytes, i, values.OctetsOfText("/Subtype /Stamp"), 0, 15) == 0 || values.CompareBytes(bytes, i, values.OctetsOfText("/Subtype/Stamp"), 0, 14) == 0 {
+    while i + 12 < written.Size() {
+        if values.CompareBytes(written, i, values.OctetsOfText("/Subtype /Stamp"), 0, 15) == 0 || values.CompareBytes(written, i, values.OctetsOfText("/Subtype/Stamp"), 0, 14) == 0 {
             stampAt = i
             break
         }
@@ -529,11 +529,11 @@ fn DarkestOnLine(data values.Octets) i32 {
 fn testZeroAreaBorders() void {
     const original = ZeroAreaPdf()
     values.Assert(DarkestOnLine(original) > 200)
-    const fixedData = HairlineFixApply(original, .None)
+    const fixedData = pdfpreview.RepairHairlines(original, .None)
     values.Assert(!fixedData.IsNull())
     values.Assert(DarkestOnLine(fixedData) < 120)
     const plain = values.OctetsOfText("0 0 10 10 re f (re f) Tj")
-    values.Assert(HairlineFixRewrite(plain).IsNull())
+    values.Assert(pdfpreview.RepairHairlineContent(plain).IsNull())
 }
 
 fn withReaderSample(run fn() void) void {

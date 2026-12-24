@@ -3,6 +3,8 @@ package reader
 import sinty.cells
 import sinty.drawing
 import sinty.fibers
+import sinty.i18n
+import sinty.imaging
 import sinty.numeric
 import sinty.pdfengine
 import sinty.platform
@@ -310,8 +312,9 @@ fn testPages(path String) Result<bool, values.Fault> {
 fn testScans() Result<bool, values.Fault> {
     const tilted = ScanImage("tilted.png", 3.0)
     const straight = ScanImage("straight.png", 0.0)
-    const got = drawing.OpenPicture(tilted) else fault { return .Err(fault) }
-    const pb = got.Clone()
+    const packed = values.ReadFile(tilted) else fault { return .Err(fault) }
+    const plain = numeric.OctetsOf(packed.ToBytes()) else { return .Err(values.NewFault("", "the tilted scan cannot be kept")) }
+    const pb = imaging.DecodeRaster(plain) else { return .Err(values.NewFault("", "the tilted scan cannot be read")) }
     const angle = pdfengine.ScansSkewAngle(pb)
     featureCheck(numeric.Abs(angle) > 2.0 && numeric.Abs(angle) < 4.0, "skew of a 3 degree scan measured as " + values.Fixed(angle, 2))
     const got2 = pdfengine.ScansFromImages(cells.TextsOf([strings.Copy(tilted), strings.Copy(straight)]), 0.0, 0.0) else fault { return .Err(fault) }
@@ -324,7 +327,7 @@ fn testScans() Result<bool, values.Fault> {
     const got3 = pdfengine.ScansCleanPage(doc, 0, opts) else fault { return .Err(fault) }
     const fixedAngle = got3
     const info = pdfengine.ScansMainImage(doc, 0)
-    const cleaned = pdfengine.ImagesDecode(doc, info.Xobject())
+    const cleaned = pdfengine.ImagesDecode(doc, info.Xobject()) else { return .Err(values.NewFault("", "the cleaned scan cannot be read")) }
     const after = pdfengine.ScansSkewAngle(cleaned)
     featureCheck(numeric.Abs(after) < 0.6, "page straightened by " + values.Fixed(fixedAngle, 2) + " degrees, remaining skew " + values.Fixed(after, 2))
     .Ok(true)
@@ -396,7 +399,7 @@ fn testXfa(path String) Result<bool, values.Fault> {
     discard pdfengine.FormsCreateField(e, 0, pdfengine.FieldType.Text, "Company", pdfengine.RectOf(60.0, 600.0, 260.0, 620.0), cells.Texts(), "", 0)
     const af = pdfengine.FormsEnsureAcroform(e)
     const xml = "<xdp:xdp xmlns:xdp=\"http://ns.adobe.com/xdp/\"><xfa:datasets xmlns:xfa=\"http://www.xfa.org/schema/xfa-data/1.0/\"><xfa:data><form><Company>Rossi S.p.A.</Company></form></xfa:data></xfa:datasets></xdp:xdp>"
-    const stream = e.MakeStream(values.OctetsOfText(xml), false, pdfengine.NoDict())
+    const stream = e.MakeStream(values.OctetsOfText(xml), false)
     af.Set("XFA", e.AddRef(stream))
     featureCheck(pdfengine.FormsHasXfa(e), "static XFA form recognised")
     const applied = pdfengine.FormsApplyXfaToAcroform(e)
@@ -662,7 +665,7 @@ fn testReadAloud(path String) Result<bool, values.Fault> {
 }
 
 fn runFeature() i32 {
-    values.UseLocale()
+    discard i18n.SetLocaleCategory(.All, "")
     const got = platform.MakeTemporaryFolder("reader-features-XXXXXX") else fault { panic(fault.Message) }
     setTestFolder(strings.Copy(got))
     var failure Option<values.Fault> = .None

@@ -178,8 +178,8 @@ fn proStructure(path String) Result<bool, values.Fault> {
     const wpage = got9.GetPage(0)
     const got10 = pdfengine.DocumentOpenBytes(wm, "") else fault { return .Err(fault) }
     const wdoc = got10.Clone()
-    const it = pdfengine.NewInterpreter(wdoc)
-    it.RunPage(0)
+    const it = pdfengine.NewInterpreter()
+    it.RunPage(wdoc, 0)
     var found = false
     for item in it.Items().Items() {
         if item.Text() == "BOZZA" {
