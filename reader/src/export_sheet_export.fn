@@ -91,7 +91,7 @@ fn SheetExportTables(pages cells.List<PageLayout>) cells.List<SheetData> {
     const sheets = cells.Handles<SheetData>()
     for p in range(0, pages.Size(), 1) {
         const sheet = NewSheetData()
-        sheet.SetName(i18n.Fill1(i18n.Tr("Page %d"), format.I32(p + 1)))
+        sheet.SetName(i18n.Fill1(i18n.TrIn("singularity-reader", "Page %d"), format.I32(p + 1)))
         var anyTable = false
         for b in pages.At(p).Blocks().Items() {
             if b.Kind() != BlockKind.Table continue

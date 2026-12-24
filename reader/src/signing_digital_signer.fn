@@ -326,7 +326,7 @@ fn DigitalSignerTrustCertificate(path String) Result<bool, values.Fault> {
         b.Append("-----END CERTIFICATE-----\n")
         pem = .Some(b.Text())
     }
-    discard values.MakeDirectories(DigitalSignerTrustDir())
+    discard values.MakePrivateDirectories(DigitalSignerTrustDir())
     const name = cells.Substring(platform.ComputeForOctets(platform.ChecksumType.Sha256, data), 0, 16) + ".pem"
     const done = values.WriteFile(values.JoinPath([DigitalSignerTrustDir(), strings.Copy(name)]), values.OctetsOfText(cells.OrEmpty(pem))) else fault { return .Err(fault) }
     discard done
@@ -422,12 +422,12 @@ fn DigitalSignerSignWith(doc pdfengine.Document, req pdfengine.SignatureRequest,
     }
     if req.AppearanceLines().Size() == 0 && req.Rect().Width() > 1.0 {
         const now = platform.DateTimeNowLocal()
-        var lines = cells.TextsOf([i18n.Fill1(i18n.Tr("Digitally signed by %s"), req.Signer()), i18n.Fill1(i18n.Tr("Date: %s"), now.Format("%Y-%m-%d %H:%M:%S %z"))])
+        var lines = cells.TextsOf([i18n.Fill1(i18n.TrIn("singularity-reader", "Digitally signed by %s"), req.Signer()), i18n.Fill1(i18n.TrIn("singularity-reader", "Date: %s"), now.Format("%Y-%m-%d %H:%M:%S %z"))])
         if req.Reason() != "" {
-            lines.Add(i18n.Fill1(i18n.Tr("Reason: %s"), req.Reason()))
+            lines.Add(i18n.Fill1(i18n.TrIn("singularity-reader", "Reason: %s"), req.Reason()))
         }
         if req.Location() != "" {
-            lines.Add(i18n.Fill1(i18n.Tr("Location: %s"), req.Location()))
+            lines.Add(i18n.Fill1(i18n.TrIn("singularity-reader", "Location: %s"), req.Location()))
         }
         req.SetAppearanceLines(lines.Copy())
     }
@@ -521,7 +521,7 @@ fn DigitalSignerVerify(doc pdfengine.Document, checkRevocation bool) cells.List<
         st.SetIsDocumentTimestamp(info.IsTimestamp())
         if info.ByteRange().Size() != 4 || info.Contents().Size() == 0 {
             st.SetStatus(SignatureState.Error)
-            st.SetMessage(i18n.Tr("The signature is incomplete"))
+            st.SetMessage(i18n.TrIn("singularity-reader", "The signature is incomplete"))
             result.Add(st.Clone())
             continue
         }
@@ -550,23 +550,23 @@ fn DigitalSignerVerify(doc pdfengine.Document, checkRevocation bool) cells.List<
         const subject = r.Status()
         if subject == 0 {
             st.SetStatus(SignatureState.ValidTrusted)
-            st.SetMessage(i18n.Tr("The signature is valid and the signer is trusted"))
+            st.SetMessage(i18n.TrIn("singularity-reader", "The signature is valid and the signer is trusted"))
         }
         if subject == 1 {
             st.SetStatus(SignatureState.ValidUntrusted)
-            st.SetMessage(i18n.Tr("The document has not changed, but the signer's certificate is not trusted"))
+            st.SetMessage(i18n.TrIn("singularity-reader", "The document has not changed, but the signer's certificate is not trusted"))
         }
         if subject == 2 {
             st.SetStatus(SignatureState.Invalid)
-            st.SetMessage(i18n.Tr("The signature is not valid: the signed content was changed"))
+            st.SetMessage(i18n.TrIn("singularity-reader", "The signature is not valid: the signed content was changed"))
         }
         if subject != 0 && subject != 1 && subject != 2 {
             st.SetStatus(SignatureState.Error)
-            st.SetMessage(cells.Or(r.Message(), i18n.Tr("Can't check the signature")))
+            st.SetMessage(cells.Or(r.Message(), i18n.TrIn("singularity-reader", "Can't check the signature")))
         }
         if !rangeOk && st.IntegrityOk() {
             st.SetStatus(SignatureState.Invalid)
-            st.SetMessage(i18n.Tr("The signed byte range is not valid"))
+            st.SetMessage(i18n.TrIn("singularity-reader", "The signed byte range is not valid"))
         }
         if st.IntegrityOk() && !info.CoversWholeFile() {
             st.SetStatus(SignatureState.ModifiedAfter)
@@ -586,7 +586,7 @@ fn DigitalSignerVerify(doc pdfengine.Document, checkRevocation bool) cells.List<
                 }
                 None: {}
             }
-            st.SetMessage(i18n.Tr("The signed version is intact; comments or form fields were added later") if st.OnlyAnnotationsAfter() else i18n.Tr("The signed version is intact, but the document was changed after signing"))
+            st.SetMessage(i18n.TrIn("singularity-reader", "The signed version is intact; comments or form fields were added later") if st.OnlyAnnotationsAfter() else i18n.TrIn("singularity-reader", "The signed version is intact, but the document was changed after signing"))
         }
         if checkRevocation && st.IntegrityOk() && !info.IsTimestamp() {
             st.SetRevocation(DigitalSignerCheckOcsp(info.Contents()))

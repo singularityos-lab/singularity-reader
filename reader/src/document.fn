@@ -223,14 +223,14 @@ struct ReaderDocument implements cells.Handle<ReaderDocument> {
 
     fn Title(self) String {
         const t = self.Doc().Title()
-        if !false && cells.Strip(t) != "" return cells.Strip(t)
+        if cells.Strip(t) != "" return cells.Strip(t)
         return cells.Or(self.File().GetBasename(), "")
     }
 
     fn Text(self, index i32) String {
         if !self.Texts().Has(index) {
             const found = self.Pages().At(index).Text()
-            self.Texts().Set(index, strings.Copy(found) if !false else "")
+            self.Texts().Set(index, strings.Copy(found))
         }
         return cells.OrEmpty(self.Texts().Get(index))
     }
@@ -440,16 +440,15 @@ struct ReaderDocument implements cells.Handle<ReaderDocument> {
                 discard done
             }
             if target.QueryExists() {
-                var failure2 Option<values.Fault> = .None
                 while true {
                     const got = platform.QueryInfo(target, true) else fault {
-                        failure2 = .Some(fault)
+                        discard fault
                         break
                     }
                     const info = got.Clone()
                     if info.HasAttribute("unix::mode") {
                         const got2 = platform.SetUnixMode(tmp, info.GetAttributeUint32("unix::mode") & 4095) else fault {
-                            failure2 = .Some(fault)
+                            discard fault
                             break
                         }
                     }
@@ -465,14 +464,7 @@ struct ReaderDocument implements cells.Handle<ReaderDocument> {
         }
         match failure {
             Some(e): {
-                var failure2 Option<values.Fault> = .None
-                while true {
-                    const got = tmp.Delete() else fault {
-                        failure2 = .Some(fault)
-                        break
-                    }
-                    break
-                }
+                discard tmp.Delete()
                 return .Err(e.Clone())
             }
             None: {}

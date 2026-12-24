@@ -123,7 +123,7 @@ struct ReflowView implements cells.Handle<ReflowView> {
                 discard sit.TextBufferCreateNamedMark(buffer, "start", end, true)
             }
             const offset = sit.TextIterOffset(end)
-            const inserted = i18n.Fill1(i18n.Tr("Page %d"), format.I32(p + 1)) + "\n"
+            const inserted = i18n.Fill1(i18n.TrIn("singularity-reader", "Page %d"), format.I32(p + 1)) + "\n"
             sit.TextBufferInsertAt(buffer, end, inserted)
             sit.TextBufferApplyTag(buffer, pageTag, sit.TextBufferIterAtOffset(buffer, offset), sit.TextBufferIterAtOffset(buffer, offset + cells.CharCount(inserted)))
             end = sit.TextBufferIterAtOffset(buffer, offset + cells.CharCount(inserted))
@@ -247,18 +247,18 @@ fn NewReflowView() ReflowView {
     bar.SetMarginBottom(6)
     sinty.ApplyTitlebarInset(bar)
     const smaller = sit.NewButtonFromIconName("zoom-out-symbolic")
-    smaller.SetTooltipText(i18n.Tr("Smaller Text"))
+    smaller.SetTooltipText(i18n.TrIn("singularity-reader", "Smaller Text"))
     const owner = made.Clone()
     discard smaller.OnClicked(fn() void capture($owner) {
         owner.ApplySize(owner.Size() - 1.0)
     })
     const larger = sit.NewButtonFromIconName("zoom-in-symbolic")
-    larger.SetTooltipText(i18n.Tr("Larger Text"))
+    larger.SetTooltipText(i18n.TrIn("singularity-reader", "Larger Text"))
     const owner2 = made.Clone()
     discard larger.OnClicked(fn() void capture($owner2) {
         owner2.ApplySize(owner2.Size() + 1.0)
     })
-    const back = sit.NewButtonWithLabel(i18n.Tr("Back to Pages"))
+    const back = sit.NewButtonWithLabel(i18n.TrIn("singularity-reader", "Back to Pages"))
     const owner3 = made.Clone()
     discard back.OnClicked(fn() void capture($owner3) {
         owner3.EmitClosed()
@@ -311,7 +311,7 @@ struct Recovery implements cells.Handle<Recovery> {
             if !doc2.Modified() return false
             var failure Option<values.Fault> = .None
             while true {
-                discard values.MakeDirectories(owner.Dir())
+                discard values.MakePrivateDirectories(owner.Dir())
                 const got = doc2.CurrentBytes() else fault {
                     failure = .Some(fault)
                     break
@@ -357,20 +357,19 @@ struct Recovery implements cells.Handle<Recovery> {
         const path = self.PathFor(doc.File())
         if !values.FileExists(path) return
         var saved i64 = 0
-        var failure Option<values.Fault> = .None
         while true {
             const kf = platform.NewKeyFile()
             const got = kf.LoadFromFile(path + ".ini", 0) else fault {
-                failure = .Some(fault)
+                discard fault
                 break
             }
             const got2 = kf.GetInt64("Recovery", "Time") else fault {
-                failure = .Some(fault)
+                discard fault
                 break
             }
             saved = got2
             const got3 = platform.QueryInfo(doc.File(), true) else fault {
-                failure = .Some(fault)
+                discard fault
                 break
             }
             const info = got3.Clone()
@@ -380,8 +379,8 @@ struct Recovery implements cells.Handle<Recovery> {
             }
             break
         }
-        const dlg = sinty.NewConfirmDialog(window.base().Window, i18n.Tr("Recover Unsaved Changes?"), "document-open-recent", i18n.Fill1(i18n.Tr("Reader closed before your last changes to \"%s\" were saved. Restore them?"), doc.Title()), i18n.Tr("Restore"), sinty.ConfirmActionStyle.Suggested)
-        dlg.SetSecondary(i18n.Tr("Discard"), sinty.ConfirmActionStyle.Destructive)
+        const dlg = sinty.NewConfirmDialog(window.base().Window, i18n.TrIn("singularity-reader", "Recover Unsaved Changes?"), "document-open-recent", i18n.Fill1(i18n.TrIn("singularity-reader", "Reader closed before your last changes to \"%s\" were saved. Restore them?"), doc.Title()), i18n.TrIn("singularity-reader", "Restore"), sinty.ConfirmActionStyle.Suggested)
+        dlg.SetSecondary(i18n.TrIn("singularity-reader", "Discard"), sinty.ConfirmActionStyle.Destructive)
         const path2 = strings.Copy(path)
         const doc2 = doc.Clone()
         const owner = self.Clone()

@@ -51,13 +51,13 @@ struct FillFormPage implements cells.Handle<FillFormPage> {
     fn Build(self) void {
         self.SetFieldsBox(sit.NewBox(sit.Orientation.Vertical, 18))
         self.base.base().Append(self.FieldsBox())
-        const data = self.base.AddGroup(i18n.Tr("Form Data"), .None)
-        const row = sinty.NewActionRow(i18n.Tr("Reset All Fields"), "")
+        const data = self.base.AddGroup(i18n.TrIn("singularity-reader", "Form Data"), .None)
+        const row = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Reset All Fields"), "")
         row.SetIconName("edit-clear-all-symbolic")
         const reset = row
         const owner = self.Clone()
         discard reset.OnActivated(fn() void capture($owner) {
-            discard owner.base.Ctx().Run(i18n.Tr("Form reset"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> {
+            discard owner.base.Ctx().Run(i18n.TrIn("singularity-reader", "Form reset"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> {
                 for f in pdfengine.FormsList(e).Items() {
                     pdfengine.FormsSetValue(e, f, f.DefaultValue())
                 }
@@ -65,7 +65,7 @@ struct FillFormPage implements cells.Handle<FillFormPage> {
             }), pdfengine.NoSaveOptions())
         })
         data.AddRow(reset.AsWidget())
-        const row2 = sinty.NewActionRow(i18n.Tr("Export Data as XFDF…"), "")
+        const row2 = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Export Data as XFDF…"), "")
         row2.SetIconName("document-send-symbolic")
         const exportXfdf = row2
         const owner3 = self.Clone()
@@ -76,7 +76,7 @@ struct FillFormPage implements cells.Handle<FillFormPage> {
             })
         })
         data.AddRow(exportXfdf.AsWidget())
-        const row3 = sinty.NewActionRow(i18n.Tr("Export Data as FDF…"), "")
+        const row3 = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Export Data as FDF…"), "")
         row3.SetIconName("document-send-symbolic")
         const exportFdf = row3
         const owner5 = self.Clone()
@@ -87,7 +87,7 @@ struct FillFormPage implements cells.Handle<FillFormPage> {
             })
         })
         data.AddRow(exportFdf.AsWidget())
-        const row4 = sinty.NewActionRow(i18n.Tr("Export Data as CSV…"), "")
+        const row4 = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Export Data as CSV…"), "")
         row4.SetIconName("x-office-spreadsheet-symbolic")
         const exportCsv = row4
         const owner7 = self.Clone()
@@ -98,7 +98,7 @@ struct FillFormPage implements cells.Handle<FillFormPage> {
             })
         })
         data.AddRow(exportCsv.AsWidget())
-        const row5 = sinty.NewActionRow(i18n.Tr("Import Data…"), "")
+        const row5 = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Import Data…"), "")
         row5.SetIconName("document-open-symbolic")
         const importValue = row5
         const owner9 = self.Clone()
@@ -109,8 +109,8 @@ struct FillFormPage implements cells.Handle<FillFormPage> {
             })
         })
         data.AddRow(importValue.AsWidget())
-        const sign = self.base.AddGroup(i18n.Tr("Signature"), .None)
-        const row6 = sinty.NewActionRow(i18n.Tr("Place a Hand-Drawn Signature"), i18n.Tr("Draw or import, then click on the page"))
+        const sign = self.base.AddGroup(i18n.TrIn("singularity-reader", "Signature"), .None)
+        const row6 = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Place a Hand-Drawn Signature"), i18n.TrIn("singularity-reader", "Draw or import, then click on the page"))
         row6.SetIconName("reader-signature-symbolic")
         const draw = row6
         const owner10 = self.Clone()
@@ -118,12 +118,12 @@ struct FillFormPage implements cells.Handle<FillFormPage> {
             discard owner10.base.Ctx().Window().base().Window.ActivateActionVariant("win.sign", .None)
         })
         sign.AddRow(draw.AsWidget())
-        const row7 = sinty.NewActionRow(i18n.Tr("Flatten Signatures and Form"), i18n.Tr("Turn stamps and fields into page content"))
+        const row7 = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Flatten Signatures and Form"), i18n.TrIn("singularity-reader", "Turn stamps and fields into page content"))
         row7.SetIconName("image-x-generic-symbolic")
         const flatten = row7
         const owner11 = self.Clone()
         discard flatten.OnActivated(fn() void capture($owner11) {
-            discard owner11.base.Ctx().Run(i18n.Tr("Flattened"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> {
+            discard owner11.base.Ctx().Run(i18n.TrIn("singularity-reader", "Flattened"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> {
                 pdfengine.FormsFlatten(e)
                 FillFormPageFlattenStamps(e)
                 .Ok(true)
@@ -172,17 +172,18 @@ struct FillFormPage implements cells.Handle<FillFormPage> {
             child = self.FieldsBox().GetFirstChild()
             if !(!child.IsNone()) break
             self.FieldsBox().Remove(values.Must(child))
+            sit.ReleaseWidget(values.Must(child))
         }
         if pdfengine.FormsHasXfa(e) {
             const valuesValue = pdfengine.FormsXfaValues(e)
-            const g = sinty.NewDescribedPreferencesGroup(i18n.Tr("XFA"), i18n.Fill1(i18n.Tr("This form also contains XFA data (%d values). Its static form fields are shown below; dynamic XFA layouts are not supported."), format.I32(valuesValue.Size())))
+            const g = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-reader", "XFA"), i18n.Fill1(i18n.TrIn("singularity-reader", "This form also contains XFA data (%d values). Its static form fields are shown below; dynamic XFA layouts are not supported."), format.I32(valuesValue.Size())))
             if valuesValue.Size() > 0 {
-                const row = sinty.NewActionRow(i18n.Tr("Copy XFA Values into the Fields"), "")
+                const row = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Copy XFA Values into the Fields"), "")
                 row.SetIconName("edit-paste-symbolic")
                 const xfa = row
                 const owner = self.Clone()
                 discard xfa.OnActivated(fn() void capture($owner) {
-                    discard owner.base.Ctx().Run(i18n.Tr("XFA values applied"), NewEngineOp(fn(en pdfengine.Document) Result<bool, values.Fault> {
+                    discard owner.base.Ctx().Run(i18n.TrIn("singularity-reader", "XFA values applied"), NewEngineOp(fn(en pdfengine.Document) Result<bool, values.Fault> {
                         discard pdfengine.FormsApplyXfaToAcroform(en)
                         .Ok(true)
                     }), pdfengine.NoSaveOptions())
@@ -193,8 +194,8 @@ struct FillFormPage implements cells.Handle<FillFormPage> {
         }
         const fields = pdfengine.FormsList(e)
         if fields.Size() == 0 {
-            const none = sinty.NewDescribedPreferencesGroup(i18n.Tr("Fields"), i18n.Tr("This document has no form fields."))
-            const row = sinty.NewActionRow(i18n.Tr("Prepare Form"), i18n.Tr("Add fields to fill in"))
+            const none = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-reader", "Fields"), i18n.TrIn("singularity-reader", "This document has no form fields."))
+            const row = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Prepare Form"), i18n.TrIn("singularity-reader", "Add fields to fill in"))
             row.SetIconName("insert-text-symbolic")
             const prepare = row
             const owner = self.Clone()
@@ -210,7 +211,7 @@ struct FillFormPage implements cells.Handle<FillFormPage> {
             if f2.Type() == pdfengine.FieldType.Pushbutton continue
             const page = f2.Widgets().At(0).Page() if f2.Widgets().Size() > 0 else -1
             if !byPage.Has(page) {
-                byPage.Set(page, sinty.NewPreferencesGroup(i18n.Fill1(i18n.Tr("Page %d"), format.I32(page + 1)) if page >= 0 else i18n.Tr("Other Fields")))
+                byPage.Set(page, sinty.NewPreferencesGroup(i18n.Fill1(i18n.TrIn("singularity-reader", "Page %d"), format.I32(page + 1)) if page >= 0 else i18n.TrIn("singularity-reader", "Other Fields")))
             }
             const widget = self.FieldRow(f2)
             self.Rows().Set(f2.Name(), widget)
@@ -253,7 +254,7 @@ struct FillFormPage implements cells.Handle<FillFormPage> {
                 i += 1
             }
             if current == "" || current == "Off" {
-                current = i18n.Tr("None")
+                current = i18n.TrIn("singularity-reader", "None")
             }
             const sel = sinty.NewSelectionRow(label, values.PlainTexts(opts), current)
             sel.AsWidget().SetSensitive(!f.ReadOnly())
@@ -273,7 +274,7 @@ struct FillFormPage implements cells.Handle<FillFormPage> {
             return .Choice(sel)
         }
         if subject == pdfengine.FieldType.Signature {
-            const row = sinty.NewActionRow(label, i18n.Tr("Signed") if f.Value() != "" else i18n.Tr("Signature field, use Digital Signature"))
+            const row = sinty.NewActionRow(label, i18n.TrIn("singularity-reader", "Signed") if f.Value() != "" else i18n.TrIn("singularity-reader", "Signature field, use Digital Signature"))
             row.SetIconName("reader-signature-symbolic")
             return .Signature(row)
         }
@@ -345,7 +346,7 @@ struct FillFormPage implements cells.Handle<FillFormPage> {
     }
 
     fn ExportData(self, kind String) void {
-        const file = self.base.Ctx().ChooseSave(i18n.Tr("Export Form Data"), self.base.Ctx().BaseName() + "." + kind, .None, .None)
+        const file = self.base.Ctx().ChooseSave(i18n.TrIn("singularity-reader", "Export Form Data"), self.base.Ctx().BaseName() + "." + kind, .None, .None)
         if file.IsNull() return
         var failure Option<values.Fault> = .None
         while true {
@@ -376,19 +377,19 @@ struct FillFormPage implements cells.Handle<FillFormPage> {
                     discard done
                 }
             }
-            self.base.Ctx().Toast(i18n.Tr("Form data exported"))
+            self.base.Ctx().Toast(i18n.TrIn("singularity-reader", "Form data exported"))
             break
         }
         match failure {
             Some(err): {
-                self.base.Ctx().ErrorDialog(i18n.Tr("Couldn't export the form data"), err.Message)
+                self.base.Ctx().ErrorDialog(i18n.TrIn("singularity-reader", "Couldn't export the form data"), err.Message)
             }
             None: {}
         }
     }
 
     fn ImportData(self) void {
-        const file = self.base.Ctx().ChooseOpen(i18n.Tr("Import Form Data"), .None, .None)
+        const file = self.base.Ctx().ChooseOpen(i18n.TrIn("singularity-reader", "Import Form Data"), .None, .None)
         if file.IsNull() return
         const count = values.NewIntVar(0)
         const file2 = file.Clone()
@@ -401,10 +402,10 @@ struct FillFormPage implements cells.Handle<FillFormPage> {
             const text = values.NewOctets(data.Size() + 1)
             text.Write(0, data, 0, data.Size())
             if strings.EndsWith(lower, ".csv") {
-                count2.Set(pdfengine.FormsImportCsv(e, text.Text(), 0))
+                count2.Set(pdfengine.FormsImportCsv(e, values.TextFrom(text, 0), 0))
             } else {
                 if strings.EndsWith(lower, ".xfdf") || strings.EndsWith(lower, ".xml") {
-                    const got2 = pdfengine.AnnotationsImportXfdf(e, text.Text()) else fault { return .Err(fault) }
+                    const got2 = pdfengine.AnnotationsImportXfdf(e, values.TextFrom(text, 0)) else fault { return .Err(fault) }
                     count2.Set(got2)
                 } else {
                     const got2 = pdfengine.AnnotationsImportFdf(e, data) else fault { return .Err(fault) }
@@ -413,7 +414,7 @@ struct FillFormPage implements cells.Handle<FillFormPage> {
             }
             .Ok(true)
         }), pdfengine.NoSaveOptions())
-        self.base.Ctx().Toast(i18n.Fill1(i18n.TrN("%d item imported", "%d items imported", count.Get()), format.I32(count.Get())))
+        self.base.Ctx().Toast(i18n.Fill1(i18n.TrNIn("singularity-reader", "%d item imported", "%d items imported", count.Get()), format.I32(count.Get())))
     }
 }
 
@@ -437,7 +438,7 @@ fn freshFillFormPage() FillFormPage {
 
 fn NewFillFormPage() FillFormPage {
     const made = freshFillFormPage()
-    const title = i18n.Tr("Fill and Sign")
+    const title = i18n.TrIn("singularity-reader", "Fill and Sign")
     const icon = "document-edit-symbolic"
     made.base.base().SetOrientation(sit.Orientation.Vertical)
     made.base.base().SetSpacing(18)
@@ -526,8 +527,8 @@ struct PrepareFormPage implements cells.Handle<PrepareFormPage> {
     fn SetCreateDetected(self, value sit.Button) void { self.cell.Edit(fn(&data prepareFormPageData) void capture(value) { data.createDetected = .Some(value) }) }
 
     fn Build(self) void {
-        self.SetDetect(self.base.AddGroup(i18n.Tr("Automatic Detection"), .None))
-        const row = sinty.NewActionRow(i18n.Tr("Detect Fields on This Page"), i18n.Tr("Finds lines and boxes meant to be filled"))
+        self.SetDetect(self.base.AddGroup(i18n.TrIn("singularity-reader", "Automatic Detection"), .None))
+        const row = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Detect Fields on This Page"), i18n.TrIn("singularity-reader", "Finds lines and boxes meant to be filled"))
         row.SetIconName("edit-find-symbolic")
         const run = row
         const owner = self.Clone()
@@ -535,7 +536,7 @@ struct PrepareFormPage implements cells.Handle<PrepareFormPage> {
             owner.DetectFields(false)
         })
         self.Detect().AddRow(run.AsWidget())
-        const row2 = sinty.NewActionRow(i18n.Tr("Detect Fields on All Pages"), "")
+        const row2 = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Detect Fields on All Pages"), "")
         row2.SetIconName("edit-find-symbolic")
         const runAll = row2
         const owner2 = self.Clone()
@@ -543,13 +544,13 @@ struct PrepareFormPage implements cells.Handle<PrepareFormPage> {
             owner2.DetectFields(true)
         })
         self.Detect().AddRow(runAll.AsWidget())
-        self.SetCreateDetected(self.base.HeaderButton(self.Detect(), i18n.Tr("Create"), true))
+        self.SetCreateDetected(self.base.HeaderButton(self.Detect(), i18n.TrIn("singularity-reader", "Create"), true))
         self.CreateDetected().SetVisible(false)
         const owner3 = self.Clone()
         discard self.CreateDetected().OnClicked(fn() void capture($owner3) {
             const list = owner3.Detected()
             const list2 = list.Clone()
-            discard owner3.base.Ctx().Run(i18n.Fill1(i18n.TrN("%d field created", "%d fields created", list.Size()), format.I32(list.Size())), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($list2) {
+            discard owner3.base.Ctx().Run(i18n.Fill1(i18n.TrNIn("singularity-reader", "%d field created", "%d fields created", list.Size()), format.I32(list.Size())), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($list2) {
                 for d in list2.Items() {
                     discard pdfengine.FormsCreateField(e, d.Page(), d.Type(), d.Name() if d.Name() != "" else "Field", d.Rect(), cells.Texts(), "", 0)
                 }
@@ -560,8 +561,8 @@ struct PrepareFormPage implements cells.Handle<PrepareFormPage> {
             owner3.Detect().SetDescription("")
             owner3.base.Ctx().View().ClearOverlays()
         })
-        const add = self.base.AddGroup(i18n.Tr("Add Field"), .Some(i18n.Tr("Pick a field type, then drag on the page where it goes.")))
-        const labels = cells.TextsOf([i18n.Tr("Text Field"), i18n.Tr("Check Box"), i18n.Tr("Radio Button"), i18n.Tr("Drop-Down List"), i18n.Tr("List Box"), i18n.Tr("Signature Field"), i18n.Tr("Button")])
+        const add = self.base.AddGroup(i18n.TrIn("singularity-reader", "Add Field"), .Some(i18n.TrIn("singularity-reader", "Pick a field type, then drag on the page where it goes.")))
+        const labels = cells.TextsOf([i18n.TrIn("singularity-reader", "Text Field"), i18n.TrIn("singularity-reader", "Check Box"), i18n.TrIn("singularity-reader", "Radio Button"), i18n.TrIn("singularity-reader", "Drop-Down List"), i18n.TrIn("singularity-reader", "List Box"), i18n.TrIn("singularity-reader", "Signature Field"), i18n.TrIn("singularity-reader", "Button")])
         const items = cells.NewList<pdfengine.FieldType>(fn(value pdfengine.FieldType) pdfengine.FieldType { value }, fn(left pdfengine.FieldType, right pdfengine.FieldType) bool { left == right })
         items.Add(pdfengine.FieldType.Text)
         items.Add(pdfengine.FieldType.Checkbox)
@@ -581,7 +582,7 @@ struct PrepareFormPage implements cells.Handle<PrepareFormPage> {
             })
             add.AddRow(row3.AsWidget())
         }
-        self.SetFieldsGroup(.Some(self.base.AddGroup(i18n.Tr("Fields"), .None)))
+        self.SetFieldsGroup(.Some(self.base.AddGroup(i18n.TrIn("singularity-reader", "Fields"), .None)))
         values.Must(self.FieldsGroup()).Root.SetVisible(false)
     }
 
@@ -594,12 +595,12 @@ struct PrepareFormPage implements cells.Handle<PrepareFormPage> {
         const owner = self.Clone()
         self.SetAreaHandler(self.base.Ctx().View().OnAreaPicked(fn(page i32, area poppler.Rectangle, widget sit.WidgetRef) void capture($owner) {
             const typeValue = owner.Pending()
-            discard owner.base.Ctx().Run(i18n.Tr("Field added"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture(page, area, typeValue) {
+            discard owner.base.Ctx().Run(i18n.TrIn("singularity-reader", "Field added"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture(page, area, typeValue) {
                 const r = PageMapToPdf(e, page, area)
                 const baseName = "Group" if typeValue == pdfengine.FieldType.Radio else ("Check" if typeValue == pdfengine.FieldType.Checkbox else "Field")
                 var opts = cells.Texts()
                 if typeValue == pdfengine.FieldType.Combo || typeValue == pdfengine.FieldType.List {
-                    opts = cells.TextsOf([i18n.Tr("Option 1"), i18n.Tr("Option 2"), i18n.Tr("Option 3")])
+                    opts = cells.TextsOf([i18n.TrIn("singularity-reader", "Option 1"), i18n.TrIn("singularity-reader", "Option 2"), i18n.TrIn("singularity-reader", "Option 3")])
                 }
                 discard pdfengine.FormsCreateField(e, page, typeValue, baseName, r, opts, "", 0)
                 .Ok(true)
@@ -620,11 +621,11 @@ struct PrepareFormPage implements cells.Handle<PrepareFormPage> {
                 self.base.Ctx().View().AddOverlay(p, PageMapToView(e, p, d.Rect()), "#26a269", true, d.Name())
             }
         }
-        self.CreateDetected().SetTooltipText(i18n.Fill1(i18n.TrN("Create %d Detected Field", "Create %d Detected Fields", self.Detected().Size()), format.I32(self.Detected().Size())))
-        self.Detect().SetDescription(i18n.Fill1(i18n.TrN("%d field found", "%d fields found", self.Detected().Size()), format.I32(self.Detected().Size())) if self.Detected().Size() > 0 else "")
+        self.CreateDetected().SetTooltipText(i18n.Fill1(i18n.TrNIn("singularity-reader", "Create %d Detected Field", "Create %d Detected Fields", self.Detected().Size()), format.I32(self.Detected().Size())))
+        self.Detect().SetDescription(i18n.Fill1(i18n.TrNIn("singularity-reader", "%d field found", "%d fields found", self.Detected().Size()), format.I32(self.Detected().Size())) if self.Detected().Size() > 0 else "")
         self.CreateDetected().SetVisible(self.Detected().Size() > 0)
         if self.Detected().Size() == 0 {
-            self.base.Ctx().Toast(i18n.Tr("No fillable areas were found"))
+            self.base.Ctx().Toast(i18n.TrIn("singularity-reader", "No fillable areas were found"))
         }
     }
 
@@ -662,15 +663,15 @@ struct PrepareFormPage implements cells.Handle<PrepareFormPage> {
     fn FieldEditor(self, f pdfengine.FieldInfo) sit.WidgetRef {
         const name = f.Name()
         const exp = sinty.NewExpanderRow(f.Name(), PrepareFormPageTypeName(f.Type()), "")
-        const rename = sinty.NewEntryRow(i18n.Tr("Name"), "")
+        const rename = sinty.NewEntryRow(i18n.TrIn("singularity-reader", "Name"), "")
         rename.Entry.SetText(f.Partial())
         exp.AddRow(rename.AsWidget())
-        const tip = sinty.NewEntryRow(i18n.Tr("Tooltip"), "")
+        const tip = sinty.NewEntryRow(i18n.TrIn("singularity-reader", "Tooltip"), "")
         tip.Entry.SetText(f.Tooltip())
         exp.AddRow(tip.AsWidget())
-        const required = sinty.NewSwitchRow(i18n.Tr("Required"), "", f.Required())
+        const required = sinty.NewSwitchRow(i18n.TrIn("singularity-reader", "Required"), "", f.Required())
         exp.AddRow(required.AsWidget())
-        const readonly = sinty.NewSwitchRow(i18n.Tr("Read Only"), "", f.ReadOnly())
+        const readonly = sinty.NewSwitchRow(i18n.TrIn("singularity-reader", "Read Only"), "", f.ReadOnly())
         exp.AddRow(readonly.AsWidget())
         const multi = values.NewVar<Option<sinty.SwitchRow>>(.None, fn(value Option<sinty.SwitchRow>) Option<sinty.SwitchRow> { value })
         const maxlen = values.NewVar<Option<sinty.SpinRow>>(.None, fn(value Option<sinty.SpinRow>) Option<sinty.SpinRow> { value })
@@ -678,22 +679,22 @@ struct PrepareFormPage implements cells.Handle<PrepareFormPage> {
         const calc = values.NewVar<Option<sinty.EntryRow>>(.None, fn(value Option<sinty.EntryRow>) Option<sinty.EntryRow> { value })
         const formatValue = values.NewVar<Option<sinty.SelectionRow>>(.None, fn(value Option<sinty.SelectionRow>) Option<sinty.SelectionRow> { value })
         if f.Type() == pdfengine.FieldType.Text {
-            multi.Set(.Some(sinty.NewSwitchRow(i18n.Tr("Multiple Lines"), "", f.Multiline())))
+            multi.Set(.Some(sinty.NewSwitchRow(i18n.TrIn("singularity-reader", "Multiple Lines"), "", f.Multiline())))
             exp.AddRow(values.Must(multi.Get()).AsWidget())
-            maxlen.Set(.Some(sinty.NewSpinRow(i18n.Tr("Maximum Characters"), i18n.Tr("0 means no limit"), 0.0, 10000.0, 1.0, f64.From(f.MaxLen()))))
+            maxlen.Set(.Some(sinty.NewSpinRow(i18n.TrIn("singularity-reader", "Maximum Characters"), i18n.TrIn("singularity-reader", "0 means no limit"), 0.0, 10000.0, 1.0, f64.From(f.MaxLen()))))
             exp.AddRow(values.Must(maxlen.Get()).AsWidget())
-            formatValue.Set(.Some(sinty.NewSelectionRow(i18n.Tr("Format"), values.PlainTexts(cells.TextsOf([i18n.Tr("None"), i18n.Tr("Number"), i18n.Tr("Currency"), i18n.Tr("Percent"), i18n.Tr("Date")])), PrepareFormPageFormatLabel(f.FormatJs()))))
+            formatValue.Set(.Some(sinty.NewSelectionRow(i18n.TrIn("singularity-reader", "Format"), values.PlainTexts(cells.TextsOf([i18n.TrIn("singularity-reader", "None"), i18n.TrIn("singularity-reader", "Number"), i18n.TrIn("singularity-reader", "Currency"), i18n.TrIn("singularity-reader", "Percent"), i18n.TrIn("singularity-reader", "Date")])), PrepareFormPageFormatLabel(f.FormatJs()))))
             exp.AddRow(values.Must(formatValue.Get()).AsWidget())
-            calc.Set(.Some(NewHintEntryRow(i18n.Tr("Calculation"), i18n.Tr("For example Qty * Price"))))
+            calc.Set(.Some(NewHintEntryRow(i18n.TrIn("singularity-reader", "Calculation"), i18n.TrIn("singularity-reader", "For example Qty * Price"))))
             values.Must(calc.Get()).Entry.SetText(PrepareFormPageCalcSummary(f.CalculateJs()))
             exp.AddRow(values.Must(calc.Get()).AsWidget())
         }
         if f.Type() == pdfengine.FieldType.Combo || f.Type() == pdfengine.FieldType.List {
-            options.Set(.Some(NewHintEntryRow(i18n.Tr("Options"), i18n.Tr("Separated by commas"))))
+            options.Set(.Some(NewHintEntryRow(i18n.TrIn("singularity-reader", "Options"), i18n.TrIn("singularity-reader", "Separated by commas"))))
             values.Must(options.Get()).Entry.SetText(cells.Join(", ", f.OptionLabels()))
             exp.AddRow(values.Must(options.Get()).AsWidget())
         }
-        const row = sinty.NewActionRow(i18n.Tr("Apply Changes"), "")
+        const row = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Apply Changes"), "")
         row.SetIconName("object-select-symbolic")
         const apply = row
         const multi2 = multi.Clone()
@@ -730,7 +731,7 @@ struct PrepareFormPage implements cells.Handle<PrepareFormPage> {
             const fmt2 = strings.Copy(fmt)
             const calc2 = calc3.Clone()
             const formula2 = strings.Copy(formula)
-            discard owner.base.Ctx().Run(i18n.Tr("Field updated"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($name2, $newName2, $tooltip2, req, ro, ml, mlLen, $opts2, $formatValue2, $fmt2, $calc2, $formula2) {
+            discard owner.base.Ctx().Run(i18n.TrIn("singularity-reader", "Field updated"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($name2, $newName2, $tooltip2, req, ro, ml, mlLen, $opts2, $formatValue2, $fmt2, $calc2, $formula2) {
                 const fi = pdfengine.FormsFind(e, name2)
                 if fi.IsNull() return .Ok(true)
                 pdfengine.FormsSetProperties(e, fi, .Some(strings.Copy(newName2)) if !strings.Equal(newName2, fi.Partial()) else .None, .Some(strings.Copy(tooltip2)), .Some(req), .Some(ro), ml, mlLen, opts2.Get())
@@ -749,14 +750,14 @@ struct PrepareFormPage implements cells.Handle<PrepareFormPage> {
             }), pdfengine.NoSaveOptions())
         })
         exp.AddRow(apply.AsWidget())
-        const row2 = sinty.NewActionRow(i18n.Tr("Delete Field"), "")
+        const row2 = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Delete Field"), "")
         row2.SetIconName("user-trash-symbolic")
         const del = row2
         const owner2 = self.Clone()
         const name5 = strings.Copy(name)
         discard del.OnActivated(fn() void capture($owner2, $name5) {
             const name4 = strings.Copy(name5)
-            discard owner2.base.Ctx().Run(i18n.Tr("Field deleted"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($name4) {
+            discard owner2.base.Ctx().Run(i18n.TrIn("singularity-reader", "Field deleted"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($name4) {
                 const fi = pdfengine.FormsFind(e, name4)
                 if !fi.IsNull() {
                     pdfengine.FormsRemoveField(e, fi)
@@ -791,7 +792,7 @@ fn freshPrepareFormPage() PrepareFormPage {
 
 fn NewPrepareFormPage() PrepareFormPage {
     const made = freshPrepareFormPage()
-    const title = i18n.Tr("Prepare Form")
+    const title = i18n.TrIn("singularity-reader", "Prepare Form")
     const icon = "insert-text-symbolic"
     made.base.base().SetOrientation(sit.Orientation.Vertical)
     made.base.base().SetSpacing(18)
@@ -814,45 +815,45 @@ fn PrepareFormPageRenameFull(oldFull String, partial String) String {
 fn PrepareFormPageTypeName(t pdfengine.FieldType) String {
     match t {
         Text: {
-            return i18n.Tr("Text Field")
+            return i18n.TrIn("singularity-reader", "Text Field")
         }
         Checkbox: {
-            return i18n.Tr("Check Box")
+            return i18n.TrIn("singularity-reader", "Check Box")
         }
         Radio: {
-            return i18n.Tr("Radio Buttons")
+            return i18n.TrIn("singularity-reader", "Radio Buttons")
         }
         Combo: {
-            return i18n.Tr("Drop-Down List")
+            return i18n.TrIn("singularity-reader", "Drop-Down List")
         }
         List: {
-            return i18n.Tr("List Box")
+            return i18n.TrIn("singularity-reader", "List Box")
         }
         Signature: {
-            return i18n.Tr("Signature Field")
+            return i18n.TrIn("singularity-reader", "Signature Field")
         }
         Pushbutton: {
-            return i18n.Tr("Button")
+            return i18n.TrIn("singularity-reader", "Button")
         }
         _: {
-            return i18n.Tr("Field")
+            return i18n.TrIn("singularity-reader", "Field")
         }
     }
 }
 
 fn PrepareFormPageFormatLabel(js String) String {
-    if strings.Contains(js, "AFPercent_Format") return i18n.Tr("Percent")
-    if strings.Contains(js, "AFDate") return i18n.Tr("Date")
-    if strings.Contains(js, "AFNumber_Format") && strings.Contains(js, "\"€\"") return i18n.Tr("Currency")
-    if strings.Contains(js, "AFNumber_Format") return i18n.Tr("Number")
-    return i18n.Tr("None")
+    if strings.Contains(js, "AFPercent_Format") return i18n.TrIn("singularity-reader", "Percent")
+    if strings.Contains(js, "AFDate") return i18n.TrIn("singularity-reader", "Date")
+    if strings.Contains(js, "AFNumber_Format") && strings.Contains(js, "\"€\"") return i18n.TrIn("singularity-reader", "Currency")
+    if strings.Contains(js, "AFNumber_Format") return i18n.TrIn("singularity-reader", "Number")
+    return i18n.TrIn("singularity-reader", "None")
 }
 
 fn PrepareFormPageFormatJs(label String) String {
-    if label == i18n.Tr("Number") return "AFNumber_Format(2, 0, 0, 0, \"\", true);"
-    if label == i18n.Tr("Currency") return "AFNumber_Format(2, 0, 0, 0, \"€\", true);"
-    if label == i18n.Tr("Percent") return "AFPercent_Format(0, 0);"
-    if label == i18n.Tr("Date") return "AFDate_FormatEx(\"dd/mm/yyyy\");"
+    if label == i18n.TrIn("singularity-reader", "Number") return "AFNumber_Format(2, 0, 0, 0, \"\", true);"
+    if label == i18n.TrIn("singularity-reader", "Currency") return "AFNumber_Format(2, 0, 0, 0, \"€\", true);"
+    if label == i18n.TrIn("singularity-reader", "Percent") return "AFPercent_Format(0, 0);"
+    if label == i18n.TrIn("singularity-reader", "Date") return "AFDate_FormatEx(\"dd/mm/yyyy\");"
     return ""
 }
 
@@ -864,27 +865,18 @@ fn PrepareFormPageCalcSummary(js String) String {
     if strings.EndsWith(expr, ";") {
         expr = cells.Substring(expr, 0, cells.Length(expr) - 1)
     }
-    var failure Option<values.Fault> = .None
     while true {
         const got = platform.NewRegex("this\\.getField\\(\"([^\"]+)\"\\)\\.value", 0) else fault {
-            failure = .Some(fault)
+            discard fault
             break
         }
         const re = got.Clone()
         const got2 = re.Replace(expr, 0, "\\1") else fault {
-            failure = .Some(fault)
+            discard fault
             break
         }
         expr = strings.Copy(got2)
         break
-    }
-    match failure {
-        Some(raised): {
-            if raised.Matches("GLib.RegexError") {
-            } else {
-            }
-        }
-        None: {}
     }
     return expr
 }
@@ -975,7 +967,7 @@ fn refreshRow(found Option<formRow>, field pdfengine.FieldInfo) void {
             const options = field.Options()
             var shown = strings.Copy(now)
             for i in range(0, numeric.MinInt(options.Size(), labels.Size()), 1) { if options.At(i) == now { shown = labels.At(i) } }
-            if shown == "" || shown == "Off" { shown = i18n.Tr("None") }
+            if shown == "" || shown == "Off" { shown = i18n.TrIn("singularity-reader", "None") }
             if choice.CurrentValue() != shown { choice.SetCurrentValue(shown) }
         }
         Toggle(toggle): {

@@ -117,32 +117,32 @@ struct EditPage implements cells.Handle<EditPage> {
     fn SetPendingImage(self, value Option<String>) void { self.cell.Edit(fn(&data editPageData) void capture(value) { data.pendingImage = cells.CopyOption(value) }) }
 
     fn Build(self) void {
-        const text = self.base.AddGroup(i18n.Tr("Text"), .Some(i18n.Tr("Edited paragraphs reflow inside their own box. When the embedded font lacks a character a similar installed font is used, and you are told which one. For long rewrites, export to Write.")))
-        self.SetEditTextRow(self.base.ModeRow(i18n.Tr("Edit Text"), .Some(i18n.Tr("Click a paragraph to change it")), "insert-text-symbolic"))
+        const text = self.base.AddGroup(i18n.TrIn("singularity-reader", "Text"), .Some(i18n.TrIn("singularity-reader", "Edited paragraphs reflow inside their own box. When the embedded font lacks a character a similar installed font is used, and you are told which one. For long rewrites, export to Write.")))
+        self.SetEditTextRow(self.base.ModeRow(i18n.TrIn("singularity-reader", "Edit Text"), .Some(i18n.TrIn("singularity-reader", "Click a paragraph to change it")), "insert-text-symbolic"))
         const owner = self.Clone()
         discard self.EditTextRow().OnActivated(fn() void capture($owner) {
             owner.ApplyMode(Mode.Text)
         })
         text.AddRow(self.EditTextRow().AsWidget())
-        self.SetAddTextRow(self.base.ModeRow(i18n.Tr("Add Text"), .Some(i18n.Tr("Click where the new text starts")), "list-add-symbolic"))
+        self.SetAddTextRow(self.base.ModeRow(i18n.TrIn("singularity-reader", "Add Text"), .Some(i18n.TrIn("singularity-reader", "Click where the new text starts")), "list-add-symbolic"))
         const owner2 = self.Clone()
         discard self.AddTextRow().OnActivated(fn() void capture($owner2) {
             owner2.ApplyMode(Mode.AddText)
         })
         text.AddRow(self.AddTextRow().AsWidget())
-        self.SetFamilyRow(sinty.NewEntryRow(i18n.Tr("Font for New Text"), ""))
+        self.SetFamilyRow(sinty.NewEntryRow(i18n.TrIn("singularity-reader", "Font for New Text"), ""))
         self.FamilyRow().Entry.SetText("Sans")
         text.AddRow(self.FamilyRow().AsWidget())
-        self.SetSizeRow(sinty.NewSpinRow(i18n.Tr("Size"), "", 4.0, 144.0, 0.5, 12.0))
+        self.SetSizeRow(sinty.NewSpinRow(i18n.TrIn("singularity-reader", "Size"), "", 4.0, 144.0, 0.5, 12.0))
         text.AddRow(self.SizeRow().AsWidget())
-        const images = self.base.AddGroup(i18n.Tr("Images"), .None)
-        self.SetSelectImageRow(self.base.ModeRow(i18n.Tr("Select Image"), .Some(i18n.Tr("Click an image on the page")), "image-x-generic-symbolic"))
+        const images = self.base.AddGroup(i18n.TrIn("singularity-reader", "Images"), .None)
+        self.SetSelectImageRow(self.base.ModeRow(i18n.TrIn("singularity-reader", "Select Image"), .Some(i18n.TrIn("singularity-reader", "Click an image on the page")), "image-x-generic-symbolic"))
         const owner3 = self.Clone()
         discard self.SelectImageRow().OnActivated(fn() void capture($owner3) {
             owner3.ApplyMode(Mode.Image)
         })
         images.AddRow(self.SelectImageRow().AsWidget())
-        const row = sinty.NewActionRow(i18n.Tr("Add Image…"), i18n.Tr("Choose a picture, then drag its place"))
+        const row = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Add Image…"), i18n.TrIn("singularity-reader", "Choose a picture, then drag its place"))
         row.SetIconName("insert-object-symbolic")
         const add = row
         const owner5 = self.Clone()
@@ -153,9 +153,9 @@ struct EditPage implements cells.Handle<EditPage> {
             })
         })
         images.AddRow(add.AsWidget())
-        self.SetImageActions(self.base.AddGroup(i18n.Tr("Selected Image"), .None))
+        self.SetImageActions(self.base.AddGroup(i18n.TrIn("singularity-reader", "Selected Image"), .None))
         self.ImageActions().Root.SetVisible(false)
-        const row2 = sinty.NewActionRow(i18n.Tr("Move or Resize"), i18n.Tr("Drag the new position on the page"))
+        const row2 = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Move or Resize"), i18n.TrIn("singularity-reader", "Drag the new position on the page"))
         row2.SetIconName("view-fullscreen-symbolic")
         const move = row2
         const owner6 = self.Clone()
@@ -163,10 +163,10 @@ struct EditPage implements cells.Handle<EditPage> {
             owner6.SetMode(Mode.Image)
             owner6.base.Ctx().View().SetTool(Tool.Area)
             owner6.ConnectArea()
-            owner6.base.Ctx().Toast(i18n.Tr("Drag the new position of the image"))
+            owner6.base.Ctx().Toast(i18n.TrIn("singularity-reader", "Drag the new position of the image"))
         })
         self.ImageActions().AddRow(move.AsWidget())
-        const row3 = sinty.NewActionRow(i18n.Tr("Replace…"), "")
+        const row3 = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Replace…"), "")
         row3.SetIconName("document-open-symbolic")
         const replaceValue = row3
         const owner8 = self.Clone()
@@ -177,7 +177,7 @@ struct EditPage implements cells.Handle<EditPage> {
             })
         })
         self.ImageActions().AddRow(replaceValue.AsWidget())
-        const row4 = sinty.NewActionRow(i18n.Tr("Delete Image"), "")
+        const row4 = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Delete Image"), "")
         row4.SetIconName("user-trash-symbolic")
         const remove = row4
         const owner10 = self.Clone()
@@ -187,7 +187,7 @@ struct EditPage implements cells.Handle<EditPage> {
             if info.IsNull() return
             const owner9 = owner10.Clone()
             const info2 = info.Clone()
-            discard owner10.base.Ctx().Run(i18n.Tr("Image deleted"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture(page, $owner9, $info2) {
+            discard owner10.base.Ctx().Run(i18n.TrIn("singularity-reader", "Image deleted"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture(page, $owner9, $info2) {
                 discard pdfengine.EditorDeleteImage(e, page, owner9.FindImage(e, page, info2))
                 .Ok(true)
             }), pdfengine.NoSaveOptions())
@@ -267,16 +267,16 @@ struct EditPage implements cells.Handle<EditPage> {
                     const grow = pdfengine.RectOf(b.Box().X1 - 2.0, b.Box().Y1 - 2.0, b.Box().X2 + 2.0, b.Box().Y2 + 2.0)
                     if !grow.ContainsPoint(px.Get(), py.Get()) continue
                     if b.InForm() {
-                        self.base.Ctx().Toast(i18n.Tr("This text is inside a reusable graphic and cannot be edited here"))
+                        self.base.Ctx().Toast(i18n.TrIn("singularity-reader", "This text is inside a reusable graphic and cannot be edited here"))
                         return
                     }
                     self.EditBlock(page, b, widget, PageMapToView(e, page, b.Box()))
                     return
                 }
-                self.base.Ctx().Toast(i18n.Tr("No text here"))
+                self.base.Ctx().Toast(i18n.TrIn("singularity-reader", "No text here"))
             }
             AddText: {
-                const prompt = NewTextPrompt(i18n.Tr("New Text"), "", i18n.Tr("Add"))
+                const prompt = NewTextPrompt(i18n.TrIn("singularity-reader", "New Text"), "", i18n.TrIn("singularity-reader", "Add"))
                 const family = cells.Strip(self.FamilyRow().Entry.GetText()) if cells.Strip(self.FamilyRow().Entry.GetText()) != "" else "Sans"
                 const size = self.SizeRow().Spin.GetValue()
                 const owner = self.Clone()
@@ -292,12 +292,12 @@ struct EditPage implements cells.Handle<EditPage> {
                     const text2 = strings.Copy(text)
                     const family2 = strings.Copy(family3)
                     const color2 = color.Clone()
-                    discard owner.base.Ctx().Run(i18n.Tr("Text added"), NewEngineOp(fn(en pdfengine.Document) Result<bool, values.Fault> capture($r2, page, $px2, $py2, size, $text2, $family2, $color2) {
+                    discard owner.base.Ctx().Run(i18n.TrIn("singularity-reader", "Text added"), NewEngineOp(fn(en pdfengine.Document) Result<bool, values.Fault> capture($r2, page, $px2, $py2, size, $text2, $family2, $color2) {
                         r2.Set(pdfengine.EditorAddText(en, page, px2.Get(), py2.Get() - size, text2, family2, size, color2, 0.0))
                         .Ok(true)
                     }), pdfengine.NoSaveOptions())
                     if !r.Get().IsNull() && r.Get().FontFamily() != "" {
-                        owner.base.Ctx().Toast(i18n.Fill1(i18n.Tr("Font used: %s"), r.Get().FontFamily()))
+                        owner.base.Ctx().Toast(i18n.Fill1(i18n.TrIn("singularity-reader", "Font used: %s"), r.Get().FontFamily()))
                     }
                 })
                 self.base.Ctx().Window().ShowPopoverAt(prompt.base(), widget, GeometryRect(x, y, x + 1.0, y + 1.0))
@@ -308,13 +308,13 @@ struct EditPage implements cells.Handle<EditPage> {
                     if info.Item().Box().ContainsPoint(px.Get(), py.Get()) {
                         self.SetSelectedImage(info.Clone())
                         self.SetSelectedImagePage(page)
-                        self.base.Ctx().View().AddOverlay(page, PageMapToView(e, page, info.Item().Box()), "#e66100", false, i18n.Tr("Image"))
+                        self.base.Ctx().View().AddOverlay(page, PageMapToView(e, page, info.Item().Box()), "#e66100", false, i18n.TrIn("singularity-reader", "Image"))
                         self.ImageActions().Root.SetVisible(true)
-                        self.ImageActions().SetDescription(i18n.Fill3(i18n.Tr("%d by %d pixels, %d dpi"), format.I32(info.PixelWidth()), format.I32(info.PixelHeight()), format.I32(values.IntOfF64(numeric.Min(info.DpiX(), info.DpiY())))))
+                        self.ImageActions().SetDescription(i18n.Fill3(i18n.TrIn("singularity-reader", "%d by %d pixels, %d dpi"), format.I32(info.PixelWidth()), format.I32(info.PixelHeight()), format.I32(values.IntOfF64(numeric.Min(info.DpiX(), info.DpiY())))))
                         return
                     }
                 }
-                self.base.Ctx().Toast(i18n.Tr("No image here"))
+                self.base.Ctx().Toast(i18n.TrIn("singularity-reader", "No image here"))
             }
             _: {
             }
@@ -335,7 +335,7 @@ struct EditPage implements cells.Handle<EditPage> {
             self.base.Ctx().View().SetTool(Tool.Select)
             self.DisconnectAll()
             const path2 = cells.CopyOption(path)
-            discard self.base.Ctx().Run(i18n.Tr("Image added"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($path2, page, area) {
+            discard self.base.Ctx().Run(i18n.TrIn("singularity-reader", "Image added"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($path2, page, area) {
                 var w = 0
                 var h = 0
                 const got = pdfengine.ImagesFromFile(e, cells.OrEmpty(path2), &w, &h) else fault { return .Err(fault) }
@@ -354,7 +354,7 @@ struct EditPage implements cells.Handle<EditPage> {
         if info.IsNull() || srcPage != page return
         const owner = self.Clone()
         const info2 = info.Clone()
-        discard self.base.Ctx().Run(i18n.Tr("Image moved"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture(page, area, $owner, $info2) {
+        discard self.base.Ctx().Run(i18n.TrIn("singularity-reader", "Image moved"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture(page, area, $owner, $info2) {
             const r = PageMapToPdf(e, page, area)
             discard pdfengine.EditorMoveImage(e, page, owner.FindImage(e, page, info2), r)
             .Ok(true)
@@ -381,19 +381,19 @@ struct EditPage implements cells.Handle<EditPage> {
         const row = sit.NewBox(sit.Orientation.Horizontal, 8)
         const size = sit.NewSpinButtonWithRange(4.0, 144.0, 0.5)
         size.SetValue(numeric.Round(block.Size() * 2.0) / 2.0)
-        size.SetTooltipText(i18n.Tr("Size"))
-        row.Append(sit.NewLabel(i18n.Tr("Size")))
+        size.SetTooltipText(i18n.TrIn("singularity-reader", "Size"))
+        row.Append(sit.NewLabel(i18n.TrIn("singularity-reader", "Size")))
         row.Append(size)
         const font = sit.NewEntry()
-        font.SetPlaceholderText(i18n.Tr("Keep font"))
+        font.SetPlaceholderText(i18n.TrIn("singularity-reader", "Keep font"))
         font.SetHexpand(true)
         row.Append(font)
         box.Append(row)
         const buttons = sit.NewBox(sit.Orientation.Horizontal, 8)
         buttons.SetHalign(sit.Align.End)
-        const delete = sit.NewButtonWithLabel(i18n.Tr("Delete"))
+        const delete = sit.NewButtonWithLabel(i18n.TrIn("singularity-reader", "Delete"))
         delete.AddCssClass("destructive-action")
-        const apply = sit.NewButtonWithLabel(i18n.Tr("Apply"))
+        const apply = sit.NewButtonWithLabel(i18n.TrIn("singularity-reader", "Apply"))
         apply.AddCssClass("suggested-action")
         buttons.Append(delete)
         buttons.Append(apply)
@@ -404,7 +404,7 @@ struct EditPage implements cells.Handle<EditPage> {
         discard delete.OnClicked(fn() void capture(pop, $owner, page, $block3) {
             pop.Popdown()
             const block2 = block3.Clone()
-            discard owner.base.Ctx().Run(i18n.Tr("Text deleted"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture(page, $block2) {
+            discard owner.base.Ctx().Run(i18n.TrIn("singularity-reader", "Text deleted"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture(page, $block2) {
                 pdfengine.EditorDeleteBlock(e, page, block2)
                 .Ok(true)
             }), pdfengine.NoSaveOptions())
@@ -421,7 +421,7 @@ struct EditPage implements cells.Handle<EditPage> {
             const block4 = block5.Clone()
             const text2 = strings.Copy(text)
             const family2 = cells.CopyOption(family)
-            discard owner2.base.Ctx().Run(i18n.Tr("Text updated"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($r2, page, $block4, $text2, $family2, sz) {
+            discard owner2.base.Ctx().Run(i18n.TrIn("singularity-reader", "Text updated"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($r2, page, $block4, $text2, $family2, sz) {
                 r2.Set(pdfengine.EditorReplaceBlock(e, page, block4, text2, family2, sz))
                 if r2.Get().Message() != "" {
                     return .Err(values.NewFault("GLib.IOError.FAILED", r2.Get().Message()))
@@ -429,7 +429,7 @@ struct EditPage implements cells.Handle<EditPage> {
                 .Ok(true)
             }), pdfengine.NoSaveOptions())
             if !r.Get().IsNull() && r.Get().Substituted() && family.IsNone() {
-                owner2.base.Ctx().Toast(i18n.Fill1(i18n.Tr("The original font lacked some characters, so %s was used."), r.Get().FontFamily()))
+                owner2.base.Ctx().Toast(i18n.Fill1(i18n.TrIn("singularity-reader", "The original font lacked some characters, so %s was used."), r.Get().FontFamily()))
             }
             if owner2.Mode() == Mode.Text {
                 owner2.ShowBlocks()
@@ -439,25 +439,25 @@ struct EditPage implements cells.Handle<EditPage> {
     }
 
     fn AddImage(self) void {
-        const file = self.base.Ctx().ChooseOpen(i18n.Tr("Add Image"), .Some("image/*"), .None)
+        const file = self.base.Ctx().ChooseOpen(i18n.TrIn("singularity-reader", "Add Image"), .Some("image/*"), .None)
         if file.IsNull() return
         self.SetPendingImage(file.GetPath())
         self.DisconnectAll()
         self.base.Ctx().View().SetTool(Tool.Area)
         self.ConnectArea()
-        self.base.Ctx().Toast(i18n.Tr("Drag on the page where the image goes"))
+        self.base.Ctx().Toast(i18n.TrIn("singularity-reader", "Drag on the page where the image goes"))
     }
 
     fn ReplaceImage(self) void {
         const info = self.SelectedImage()
         const page = self.SelectedImagePage()
         if info.IsNull() return
-        const file = self.base.Ctx().ChooseOpen(i18n.Tr("Replace Image"), .Some("image/*"), .None)
+        const file = self.base.Ctx().ChooseOpen(i18n.TrIn("singularity-reader", "Replace Image"), .Some("image/*"), .None)
         if file.IsNull() return
         const file2 = file.Clone()
         const owner = self.Clone()
         const info2 = info.Clone()
-        discard self.base.Ctx().Run(i18n.Tr("Image replaced"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($file2, page, $owner, $info2) {
+        discard self.base.Ctx().Run(i18n.TrIn("singularity-reader", "Image replaced"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($file2, page, $owner, $info2) {
             var w = 0
             var h = 0
             const got = pdfengine.ImagesFromFile(e, cells.OrEmpty(file2.GetPath()), &w, &h) else fault { return .Err(fault) }
@@ -514,7 +514,7 @@ fn freshEditPage() EditPage {
 
 fn NewEditPage() EditPage {
     const made = freshEditPage()
-    const title = i18n.Tr("Edit PDF")
+    const title = i18n.TrIn("singularity-reader", "Edit PDF")
     const icon = "document-edit-symbolic"
     made.base.base().SetOrientation(sit.Orientation.Vertical)
     made.base.base().SetSpacing(18)

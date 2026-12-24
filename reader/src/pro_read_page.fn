@@ -78,7 +78,7 @@ fn ReadAloudSpeak(text String) Result<bool, values.Fault> {
     ReadAloudStop()
     const prog = ReadAloudProgram()
     if prog.IsNone() {
-        return .Err(values.NewFault("GLib.IOError.NOT_FOUND", i18n.Tr("No speech synthesizer is installed, for example speech-dispatcher or espeak-ng.")))
+        return .Err(values.NewFault("GLib.IOError.NOT_FOUND", i18n.TrIn("singularity-reader", "No speech synthesizer is installed, for example speech-dispatcher or espeak-ng.")))
     }
     const name = values.BaseName(cells.OrEmpty(prog))
     var argv = cells.NullList<String>()
@@ -259,8 +259,8 @@ struct ReadPage implements cells.Handle<ReadPage> {
     fn SetSpeakButton(self, value sit.Button) void { self.cell.Edit(fn(&data readPageData) void capture(value) { data.speakButton = .Some(value) }) }
 
     fn Build(self) void {
-        const aloud = self.base.AddGroup(i18n.Tr("Read Aloud"), .None)
-        const row = sinty.NewActionRow(i18n.Tr("Read This Page"), "")
+        const aloud = self.base.AddGroup(i18n.TrIn("singularity-reader", "Read Aloud"), .None)
+        const row = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Read This Page"), "")
         row.SetIconName("media-playback-start-symbolic")
         const page = row
         const owner = self.Clone()
@@ -268,7 +268,7 @@ struct ReadPage implements cells.Handle<ReadPage> {
             owner.Speak(owner.base.Ctx().Document().FlowingText(owner.base.Ctx().CurrentPage()))
         })
         aloud.AddRow(page.AsWidget())
-        const row2 = sinty.NewActionRow(i18n.Tr("Read from This Page to the End"), "")
+        const row2 = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Read from This Page to the End"), "")
         row2.SetIconName("media-playback-start-symbolic")
         const from = row2
         const owner2 = self.Clone()
@@ -283,7 +283,7 @@ struct ReadPage implements cells.Handle<ReadPage> {
             owner2.Speak(sb.Text())
         })
         aloud.AddRow(from.AsWidget())
-        const row3 = sinty.NewActionRow(i18n.Tr("Read the Selection"), "")
+        const row3 = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Read the Selection"), "")
         row3.SetIconName("media-playback-start-symbolic")
         const selection = row3
         const owner3 = self.Clone()
@@ -291,16 +291,16 @@ struct ReadPage implements cells.Handle<ReadPage> {
             owner3.Speak(owner3.base.Ctx().View().SelectionText())
         })
         aloud.AddRow(selection.AsWidget())
-        self.SetSpeakButton(self.base.HeaderButton(aloud, i18n.Tr("Stop"), false))
-        self.SpeakButton().SetTooltipText(i18n.Tr("Stop Reading"))
+        self.SetSpeakButton(self.base.HeaderButton(aloud, i18n.TrIn("singularity-reader", "Stop"), false))
+        self.SpeakButton().SetTooltipText(i18n.TrIn("singularity-reader", "Stop Reading"))
         const owner4 = self.Clone()
         discard self.SpeakButton().OnClicked(fn() void capture($owner4) {
             ReadAloudStop()
             owner4.SpeakButton().SetSensitive(false)
         })
         self.SpeakButton().SetSensitive(false)
-        const mode = self.base.AddGroup(i18n.Tr("Reading Mode"), .None)
-        const row4 = sinty.NewActionRow(i18n.Tr("Show as Flowing Text"), i18n.Tr("One column that adapts to the window, easier on small screens"))
+        const mode = self.base.AddGroup(i18n.TrIn("singularity-reader", "Reading Mode"), .None)
+        const row4 = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Show as Flowing Text"), i18n.TrIn("singularity-reader", "One column that adapts to the window, easier on small screens"))
         row4.SetIconName("view-paged-symbolic")
         const reflow = row4
         const owner5 = self.Clone()
@@ -308,8 +308,8 @@ struct ReadPage implements cells.Handle<ReadPage> {
             owner5.base.Ctx().Window().ShowReflow()
         })
         mode.AddRow(reflow.AsWidget())
-        const sum = self.base.AddGroup(i18n.Tr("Summary"), .Some(i18n.Tr("Picks the key sentences on this computer, nothing is sent anywhere.")))
-        const row5 = sinty.NewActionRow(i18n.Tr("Summarize the Document"), "")
+        const sum = self.base.AddGroup(i18n.TrIn("singularity-reader", "Summary"), .Some(i18n.TrIn("singularity-reader", "Picks the key sentences on this computer, nothing is sent anywhere.")))
+        const row5 = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Summarize the Document"), "")
         row5.SetIconName("view-list-symbolic")
         const make = row5
         sum.AddRow(make.AsWidget())
@@ -326,11 +326,11 @@ struct ReadPage implements cells.Handle<ReadPage> {
             }
             const n = values.IntOfF64(numeric.Max(3.0, numeric.Min(10.0, f64.From(owner6.base.Ctx().Document().NPages()) * 1.5)))
             const lines = SummarizerSummarize(sb.Text(), n)
-            owner6.Summary().SetLabel(i18n.Tr("There is not enough text to summarize.") if lines.Size() == 0 else "• " + cells.Join("\n• ", lines))
+            owner6.Summary().SetLabel(i18n.TrIn("singularity-reader", "There is not enough text to summarize.") if lines.Size() == 0 else "• " + cells.Join("\n• ", lines))
             values.Must(owner6.Summary().GetParent()).SetVisible(true)
         })
-        const review = self.base.AddGroup(i18n.Tr("Shared Review"), .None)
-        const row6 = sinty.NewActionRow(i18n.Tr("Send for Review to an Online Account…"), i18n.Tr("Nextcloud, Google Drive, OneDrive and others set up in Settings"))
+        const review = self.base.AddGroup(i18n.TrIn("singularity-reader", "Shared Review"), .None)
+        const row6 = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Send for Review to an Online Account…"), i18n.TrIn("singularity-reader", "Nextcloud, Google Drive, OneDrive and others set up in Settings"))
         row6.SetIconName("document-send-symbolic")
         const send = row6
         const owner7 = self.Clone()
@@ -338,7 +338,7 @@ struct ReadPage implements cells.Handle<ReadPage> {
             CloudActionsSaveDocument(owner7.base.Ctx().Window())
         })
         review.AddRow(send.AsWidget())
-        const row7 = sinty.NewActionRow(i18n.Tr("Merge Comments from a Reviewer's Copy…"), "")
+        const row7 = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Merge Comments from a Reviewer's Copy…"), "")
         row7.SetIconName("edit-paste-symbolic")
         const merge = row7
         const owner9 = self.Clone()
@@ -353,7 +353,7 @@ struct ReadPage implements cells.Handle<ReadPage> {
 
     fn Speak(self, text String) void {
         if cells.Strip(text) == "" {
-            self.base.Ctx().Toast(i18n.Tr("There is no text to read here"))
+            self.base.Ctx().Toast(i18n.TrIn("singularity-reader", "There is no text to read here"))
             return
         }
         var failure Option<values.Fault> = .None
@@ -368,14 +368,14 @@ struct ReadPage implements cells.Handle<ReadPage> {
         }
         match failure {
             Some(e): {
-                self.base.Ctx().ErrorDialog(i18n.Tr("The text cannot be read aloud"), e.Message)
+                self.base.Ctx().ErrorDialog(i18n.TrIn("singularity-reader", "The text cannot be read aloud"), e.Message)
             }
             None: {}
         }
     }
 
     fn MergeCopy(self) void {
-        const file = self.base.Ctx().ChooseOpen(i18n.Tr("Choose the Reviewer's Copy"), .Some("application/pdf"), .None)
+        const file = self.base.Ctx().ChooseOpen(i18n.TrIn("singularity-reader", "Choose the Reviewer's Copy"), .Some("application/pdf"), .None)
         if file.IsNull() return
         const count = values.NewIntVar(0)
         const file2 = file.Clone()
@@ -389,7 +389,7 @@ struct ReadPage implements cells.Handle<ReadPage> {
             count2.Set(got2)
             .Ok(true)
         }), pdfengine.NoSaveOptions())
-        self.base.Ctx().Toast(i18n.Fill1(i18n.TrN("%d comment merged", "%d comments merged", count.Get()), format.I32(count.Get())))
+        self.base.Ctx().Toast(i18n.Fill1(i18n.TrNIn("singularity-reader", "%d comment merged", "%d comments merged", count.Get()), format.I32(count.Get())))
     }
 
     fn Leave(self) void {
@@ -415,7 +415,7 @@ fn freshReadPage() ReadPage {
 
 fn NewReadPage() ReadPage {
     const made = freshReadPage()
-    const title = i18n.Tr("Read and Review")
+    const title = i18n.TrIn("singularity-reader", "Read and Review")
     const icon = "audio-speakers-symbolic"
     made.base.base().SetOrientation(sit.Orientation.Vertical)
     made.base.base().SetSpacing(18)

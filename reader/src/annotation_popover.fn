@@ -161,7 +161,7 @@ fn NewTextPrompt(title String, initial String, actionValue String) TextPrompt {
     box.Append(frame)
     const buttons = sit.NewBox(sit.Orientation.Horizontal, 6)
     buttons.SetHalign(sit.Align.End)
-    const cancel = sit.NewButtonWithLabel(i18n.Tr("Cancel"))
+    const cancel = sit.NewButtonWithLabel(i18n.TrIn("singularity-reader", "Cancel"))
     const owner = made.Clone()
     discard cancel.OnClicked(fn() void capture($owner) {
         owner.base().Popdown()
@@ -247,7 +247,7 @@ fn NewAnnotationPopover(document ReaderDocument, viewValue DocumentView, page i3
     if !markup.IsNull() {
         const author = cells.Or(markup.Label(), "")
         if author != "" {
-            const by = sit.NewLabel(i18n.Fill1(i18n.Tr("By %s"), author))
+            const by = sit.NewLabel(i18n.Fill1(i18n.TrIn("singularity-reader", "By %s"), author))
             by.AddCssClass("dim-label")
             by.SetXalign(0)
             box.Append(by)
@@ -263,7 +263,7 @@ fn NewAnnotationPopover(document ReaderDocument, viewValue DocumentView, page i3
         box.Append(palette.base())
     } else {
         if viewValue.AnnotationMovable(page, area) {
-            const hint = sit.NewLabel(i18n.Tr("Drag to move it, drag a corner to resize it."))
+            const hint = sit.NewLabel(i18n.TrIn("singularity-reader", "Drag to move it, drag a corner to resize it."))
             hint.AddCssClass("dim-label")
             hint.SetWrap(true)
             hint.SetMaxWidthChars(30)
@@ -283,7 +283,7 @@ fn NewAnnotationPopover(document ReaderDocument, viewValue DocumentView, page i3
         const frame = sit.NewFrame("")
         frame.SetChild(values.Must(editor.Get()))
         frame.SetSizeRequest(260, 110 if typeValue == poppler.AnnotType.Text || typeValue == poppler.AnnotType.FreeText else 64)
-        const label = sit.NewLabel(i18n.Tr("Text") if typeValue == poppler.AnnotType.FreeText else i18n.Tr("Comment"))
+        const label = sit.NewLabel(i18n.TrIn("singularity-reader", "Text") if typeValue == poppler.AnnotType.FreeText else i18n.TrIn("singularity-reader", "Comment"))
         label.SetXalign(0)
         label.AddCssClass("caption")
         box.Append(label)
@@ -291,7 +291,7 @@ fn NewAnnotationPopover(document ReaderDocument, viewValue DocumentView, page i3
     }
     const actions = sit.NewBox(sit.Orientation.Horizontal, 6)
     const deleteBtn = sit.NewButtonFromIconName("user-trash-symbolic")
-    deleteBtn.SetTooltipText(i18n.Tr("Delete"))
+    deleteBtn.SetTooltipText(i18n.TrIn("singularity-reader", "Delete"))
     deleteBtn.AddCssClass("flat")
     const owner = made.Clone()
     const viewValue2 = viewValue.Clone()
@@ -307,7 +307,7 @@ fn NewAnnotationPopover(document ReaderDocument, viewValue DocumentView, page i3
     spacer.SetHexpand(true)
     actions.Append(spacer)
     if !editor.Get().IsNone() {
-        const save = sit.NewButtonWithLabel(i18n.Tr("Done"))
+        const save = sit.NewButtonWithLabel(i18n.TrIn("singularity-reader", "Done"))
         save.AddCssClass("suggested-action")
         const owner2 = made.Clone()
         discard save.OnClicked(fn() void capture($owner2) {

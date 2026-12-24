@@ -26,14 +26,14 @@ struct PageMarksPage implements cells.Handle<PageMarksPage> {
     fn Id(self) u64 { self.cell.Id() }
 
     fn Build(self) void {
-        const hf = self.base.AddGroup(i18n.Tr("Header and Footer"), .Some(i18n.Tr("Placeholders: <<page>>, <<pages>>, <<date>>, <<time>>, <<file>> and <<bates>>.")))
-        const tl = sinty.NewEntryRow(i18n.Tr("Header Left"), "")
-        const tc = sinty.NewEntryRow(i18n.Tr("Header Center"), "")
-        const tr = sinty.NewEntryRow(i18n.Tr("Header Right"), "")
-        const bl = sinty.NewEntryRow(i18n.Tr("Footer Left"), "")
-        const bc = sinty.NewEntryRow(i18n.Tr("Footer Center"), "")
+        const hf = self.base.AddGroup(i18n.TrIn("singularity-reader", "Header and Footer"), .Some(i18n.TrIn("singularity-reader", "Placeholders: <<page>>, <<pages>>, <<date>>, <<time>>, <<file>> and <<bates>>.")))
+        const tl = sinty.NewEntryRow(i18n.TrIn("singularity-reader", "Header Left"), "")
+        const tc = sinty.NewEntryRow(i18n.TrIn("singularity-reader", "Header Center"), "")
+        const tr = sinty.NewEntryRow(i18n.TrIn("singularity-reader", "Header Right"), "")
+        const bl = sinty.NewEntryRow(i18n.TrIn("singularity-reader", "Footer Left"), "")
+        const bc = sinty.NewEntryRow(i18n.TrIn("singularity-reader", "Footer Center"), "")
         bc.Entry.SetText("<<page>> / <<pages>>")
-        const br = sinty.NewEntryRow(i18n.Tr("Footer Right"), "")
+        const br = sinty.NewEntryRow(i18n.TrIn("singularity-reader", "Footer Right"), "")
         const items = cells.NewList<sinty.EntryRow>(fn(value sinty.EntryRow) sinty.EntryRow { value }, fn(left sinty.EntryRow, right sinty.EntryRow) bool { false })
         items.Add(tl)
         items.Add(tc)
@@ -44,29 +44,29 @@ struct PageMarksPage implements cells.Handle<PageMarksPage> {
         for r in items.Items() {
             hf.AddRow(r.AsWidget())
         }
-        const size = sinty.NewSpinRow(i18n.Tr("Text Size"), "", 5.0, 36.0, 0.5, 9.0)
+        const size = sinty.NewSpinRow(i18n.TrIn("singularity-reader", "Text Size"), "", 5.0, 36.0, 0.5, 9.0)
         hf.AddRow(size.AsWidget())
-        const range = NewHintEntryRow(i18n.Tr("Pages"), i18n.Tr("For example 2-5, empty for all"))
+        const range = NewHintEntryRow(i18n.TrIn("singularity-reader", "Pages"), i18n.TrIn("singularity-reader", "For example 2-5, empty for all"))
         hf.AddRow(range.AsWidget())
-        const start = sinty.NewSpinRow(i18n.Tr("First Page Number"), "", 0.0, 100000.0, 1.0, 1.0)
+        const start = sinty.NewSpinRow(i18n.TrIn("singularity-reader", "First Page Number"), "", 0.0, 100000.0, 1.0, 1.0)
         hf.AddRow(start.AsWidget())
-        const row = sinty.NewActionRow(i18n.Tr("Remove Headers and Footers"), "")
+        const row = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Remove Headers and Footers"), "")
         row.SetIconName("edit-clear-symbolic")
         const removeHf = row
         const owner = self.Clone()
         discard removeHf.OnActivated(fn() void capture($owner) {
-            discard owner.base.Ctx().Run(i18n.Tr("Removed"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> {
+            discard owner.base.Ctx().Run(i18n.TrIn("singularity-reader", "Removed"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> {
                 discard pdfengine.StampsRemovePagination(e, "Header")
                 discard pdfengine.StampsRemovePagination(e, "Footer")
                 .Ok(true)
             }), pdfengine.NoSaveOptions())
         })
         hf.AddRow(removeHf.AsWidget())
-        const bates = self.base.AddGroup(i18n.Tr("Bates Numbering"), .Some(i18n.Tr("Fills the <<bates>> placeholder.")))
-        const prefix = sinty.NewEntryRow(i18n.Tr("Prefix"), "")
-        const suffix = sinty.NewEntryRow(i18n.Tr("Suffix"), "")
-        const digits = sinty.NewSpinRow(i18n.Tr("Digits"), "", 3.0, 12.0, 1.0, 6.0)
-        const batesStart = sinty.NewSpinRow(i18n.Tr("Start At"), "", 0.0, 99999999.0, 1.0, 1.0)
+        const bates = self.base.AddGroup(i18n.TrIn("singularity-reader", "Bates Numbering"), .Some(i18n.TrIn("singularity-reader", "Fills the <<bates>> placeholder.")))
+        const prefix = sinty.NewEntryRow(i18n.TrIn("singularity-reader", "Prefix"), "")
+        const suffix = sinty.NewEntryRow(i18n.TrIn("singularity-reader", "Suffix"), "")
+        const digits = sinty.NewSpinRow(i18n.TrIn("singularity-reader", "Digits"), "", 3.0, 12.0, 1.0, 6.0)
+        const batesStart = sinty.NewSpinRow(i18n.TrIn("singularity-reader", "Start At"), "", 0.0, 99999999.0, 1.0, 1.0)
         const items2 = cells.NewList<sit.WidgetRef>(fn(value sit.WidgetRef) sit.WidgetRef { value }, fn(left sit.WidgetRef, right sit.WidgetRef) bool { false })
         items2.Add(prefix.AsWidget())
         items2.Add(suffix.AsWidget())
@@ -75,8 +75,8 @@ struct PageMarksPage implements cells.Handle<PageMarksPage> {
         for r2 in items2.Items() {
             bates.AddRow(r2)
         }
-        const addHf = self.base.HeaderButton(hf, i18n.Tr("Add"), true)
-        addHf.SetTooltipText(i18n.Tr("Add Header and Footer"))
+        const addHf = self.base.HeaderButton(hf, i18n.TrIn("singularity-reader", "Add"), true)
+        addHf.SetTooltipText(i18n.TrIn("singularity-reader", "Add Header and Footer"))
         const owner2 = self.Clone()
         discard addHf.OnClicked(fn() void capture(tl, tc, tr, bl, bc, br, size, start, prefix, suffix, digits, batesStart, $owner2, range) {
             const h = pdfengine.NewHeaderFooter()
@@ -99,16 +99,16 @@ struct PageMarksPage implements cells.Handle<PageMarksPage> {
                 h.SetLastPage(pages.At(pages.Size() - 1))
             }
             const h2 = h.Clone()
-            discard owner2.base.Ctx().Run(i18n.Tr("Header and footer added"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($h2) {
+            discard owner2.base.Ctx().Run(i18n.TrIn("singularity-reader", "Header and footer added"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($h2) {
                 discard pdfengine.StampsApplyHeaderFooter(e, h2)
                 .Ok(true)
             }), pdfengine.NoSaveOptions())
         })
-        const wm = self.base.AddGroup(i18n.Tr("Watermark"), .None)
-        const text = sinty.NewEntryRow(i18n.Tr("Watermark Text"), "")
-        text.Entry.SetText(i18n.Tr("CONFIDENTIAL"))
+        const wm = self.base.AddGroup(i18n.TrIn("singularity-reader", "Watermark"), .None)
+        const text = sinty.NewEntryRow(i18n.TrIn("singularity-reader", "Watermark Text"), "")
+        text.Entry.SetText(i18n.TrIn("singularity-reader", "CONFIDENTIAL"))
         wm.AddRow(text.AsWidget())
-        const row2 = sinty.NewActionRow(i18n.Tr("Use an Image Instead…"), "")
+        const row2 = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Use an Image Instead…"), "")
         row2.SetIconName("image-x-generic-symbolic")
         const imageRow = row2
         const imagePath = values.NewVar<Option<String>>(.Some(""), fn(value Option<String>) Option<String> { cells.CopyOption(value) })
@@ -118,7 +118,7 @@ struct PageMarksPage implements cells.Handle<PageMarksPage> {
             const owner3 = owner4.Clone()
             const imagePath2 = imagePath3.Clone()
             fibers.Start(fn() void capture($owner3, $imagePath2, imageRow) {
-                const outcome = owner3.base.Ctx().ChooseOpen(i18n.Tr("Choose Watermark Image"), .Some("image/*"), .None)
+                const outcome = owner3.base.Ctx().ChooseOpen(i18n.TrIn("singularity-reader", "Choose Watermark Image"), .Some("image/*"), .None)
                 const f = outcome.Clone()
                 if f.IsNull() return
                 imagePath2.Set(f.GetPath())
@@ -126,11 +126,11 @@ struct PageMarksPage implements cells.Handle<PageMarksPage> {
             })
         })
         wm.AddRow(imageRow.AsWidget())
-        const wsize = sinty.NewSpinRow(i18n.Tr("Text Size"), "", 8.0, 300.0, 1.0, 72.0)
-        const opacity = sinty.NewSpinRow(i18n.Tr("Opacity (%)"), "", 5.0, 100.0, 5.0, 25.0)
-        const rotation = sinty.NewSpinRow(i18n.Tr("Rotation (degrees)"), "", -180.0, 180.0, 5.0, 45.0)
-        const behind = sinty.NewSwitchRow(i18n.Tr("Behind the Page Content"), i18n.Tr("Use it as a background"), false)
-        const wrange = NewHintEntryRow(i18n.Tr("Pages"), i18n.Tr("For example 1,3-4, empty for all"))
+        const wsize = sinty.NewSpinRow(i18n.TrIn("singularity-reader", "Text Size"), "", 8.0, 300.0, 1.0, 72.0)
+        const opacity = sinty.NewSpinRow(i18n.TrIn("singularity-reader", "Opacity (%)"), "", 5.0, 100.0, 5.0, 25.0)
+        const rotation = sinty.NewSpinRow(i18n.TrIn("singularity-reader", "Rotation (degrees)"), "", -180.0, 180.0, 5.0, 45.0)
+        const behind = sinty.NewSwitchRow(i18n.TrIn("singularity-reader", "Behind the Page Content"), i18n.TrIn("singularity-reader", "Use it as a background"), false)
+        const wrange = NewHintEntryRow(i18n.TrIn("singularity-reader", "Pages"), i18n.TrIn("singularity-reader", "For example 1,3-4, empty for all"))
         const items3 = cells.NewList<sit.WidgetRef>(fn(value sit.WidgetRef) sit.WidgetRef { value }, fn(left sit.WidgetRef, right sit.WidgetRef) bool { false })
         items3.Add(wsize.AsWidget())
         items3.Add(opacity.AsWidget())
@@ -140,19 +140,19 @@ struct PageMarksPage implements cells.Handle<PageMarksPage> {
         for r3 in items3.Items() {
             wm.AddRow(r3)
         }
-        const row3 = sinty.NewActionRow(i18n.Tr("Remove Watermarks"), "")
+        const row3 = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Remove Watermarks"), "")
         row3.SetIconName("edit-clear-symbolic")
         const removeWm = row3
         const owner5 = self.Clone()
         discard removeWm.OnActivated(fn() void capture($owner5) {
-            discard owner5.base.Ctx().Run(i18n.Tr("Removed"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> {
+            discard owner5.base.Ctx().Run(i18n.TrIn("singularity-reader", "Removed"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> {
                 discard pdfengine.StampsRemovePagination(e, "Watermark")
                 .Ok(true)
             }), pdfengine.NoSaveOptions())
         })
         wm.AddRow(removeWm.AsWidget())
-        const addWm = self.base.HeaderButton(wm, i18n.Tr("Add"), true)
-        addWm.SetTooltipText(i18n.Tr("Add Watermark"))
+        const addWm = self.base.HeaderButton(wm, i18n.TrIn("singularity-reader", "Add"), true)
+        addWm.SetTooltipText(i18n.TrIn("singularity-reader", "Add Watermark"))
         const imagePath4 = imagePath.Clone()
         const owner6 = self.Clone()
         discard addWm.OnClicked(fn() void capture(text, $imagePath4, wsize, opacity, rotation, behind, $owner6, wrange) {
@@ -170,7 +170,7 @@ struct PageMarksPage implements cells.Handle<PageMarksPage> {
                 w.SetLastPage(pages.At(pages.Size() - 1))
             }
             const w2 = w.Clone()
-            discard owner6.base.Ctx().Run(i18n.Tr("Watermark added"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($w2) {
+            discard owner6.base.Ctx().Run(i18n.TrIn("singularity-reader", "Watermark added"), NewEngineOp(fn(e pdfengine.Document) Result<bool, values.Fault> capture($w2) {
                 const got = pdfengine.StampsApplyWatermark(e, w2) else fault { return .Err(fault) }
                 .Ok(true)
             }), pdfengine.NoSaveOptions())
@@ -195,7 +195,7 @@ fn freshPageMarksPage() PageMarksPage {
 
 fn NewPageMarksPage() PageMarksPage {
     const made = freshPageMarksPage()
-    const title = i18n.Tr("Headers and Watermarks")
+    const title = i18n.TrIn("singularity-reader", "Headers and Watermarks")
     const icon = "text-x-generic-symbolic"
     made.base.base().SetOrientation(sit.Orientation.Vertical)
     made.base.base().SetSpacing(18)

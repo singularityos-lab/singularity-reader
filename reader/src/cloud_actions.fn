@@ -91,7 +91,7 @@ fn CloudActionsSave(window sinty.AppWindow, name String, write CloudFileFunc, ad
     const uploaded = cloud else { return }
     const kept = platform.FileForPath(uploaded.Local)
     adopt.Call(kept)
-    window.AddLiveToast(sinty.NewLiveToast(i18n.Fill1(i18n.Tr("Saved to %s"), CloudActionsAccountName(kept))))
+    window.AddLiveToast(sinty.NewLiveToast(i18n.Fill1(i18n.TrIn("singularity-reader", "Saved to %s"), CloudActionsAccountName(kept))))
 }
 
 fn CloudActionsSaveDocument(window ReaderWindow) void {
@@ -120,7 +120,7 @@ fn CloudActionsSaveDocument(window ReaderWindow) void {
                     failure = .Some(fault)
                     break
                 }
-                if !written { failure = .Some(values.NewFault("GLib.IOError.FAILED", i18n.Tr("Couldn't write the document."))) }
+                if !written { failure = .Some(values.NewFault("GLib.IOError.FAILED", i18n.TrIn("singularity-reader", "Couldn't write the document."))) }
                 break
             }
             match failure {
@@ -155,16 +155,16 @@ fn CloudActionsSyncBack(window sinty.AppWindow, file platform.File) void {
     const kept = file.Clone()
     services.SyncCloudFileBack(cells.OrEmpty(file.GetPath()), fn(sent bool, problem Option<services.CloudError>) void capture(window, $kept) {
         match problem {
-            Some(error): window.AddLiveToast(sinty.NewLiveToast(i18n.Fill2(i18n.Tr("Not saved to %s: %s"), CloudActionsAccountName(kept), error.Message)))
+            Some(error): window.AddLiveToast(sinty.NewLiveToast(i18n.Fill2(i18n.TrIn("singularity-reader", "Not saved to %s: %s"), CloudActionsAccountName(kept), error.Message)))
             None: {
-                if sent { window.AddLiveToast(sinty.NewLiveToast(i18n.Fill1(i18n.Tr("Saved to %s"), CloudActionsAccountName(kept)))) }
+                if sent { window.AddLiveToast(sinty.NewLiveToast(i18n.Fill1(i18n.TrIn("singularity-reader", "Saved to %s"), CloudActionsAccountName(kept)))) }
             }
         }
     })
 }
 
 fn CloudActionsAccountName(file platform.File) String {
-    const cloud = services.CloudFileFor(cells.OrEmpty(file.GetPath())) else { return i18n.Tr("Online Account") }
-    const account = sinty.AccountsManagerDefault().GetAccount(cloud.AccountId) else { return i18n.Tr("Online Account") }
+    const cloud = services.CloudFileFor(cells.OrEmpty(file.GetPath())) else { return i18n.TrIn("singularity-reader", "Online Account") }
+    const account = sinty.AccountsManagerDefault().GetAccount(cloud.AccountId) else { return i18n.TrIn("singularity-reader", "Online Account") }
     account.DisplayName()
 }

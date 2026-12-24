@@ -27,7 +27,7 @@ fn SetCertEncryptionUnlockPassword(fresh Option<String>) void {
 
 fn CertEncryptionEncryptFor(doc pdfengine.Document, certPaths cells.List<String>, permissions i32) Result<values.Octets, values.Fault> {
     if certPaths.Size() == 0 {
-        return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", i18n.Tr("Add at least one certificate")))
+        return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", i18n.TrIn("singularity-reader", "Add at least one certificate")))
     }
     const content = values.NewOctets(24)
     const seed = pdfengine.CryptoRandomBytes(20)
@@ -43,7 +43,7 @@ fn CertEncryptionEncryptFor(doc pdfengine.Document, certPaths cells.List<String>
     for path in certPaths.Items() {
         const env = EnvelopeEncrypt(path, content) else fault { return .Err(fault) }
         if env.IsNull() {
-            return .Err(values.NewFault("GLib.IOError.FAILED", i18n.Fill1(i18n.Tr("Couldn't use the certificate %s"), values.BaseName(path))))
+            return .Err(values.NewFault("GLib.IOError.FAILED", i18n.Fill1(i18n.TrIn("singularity-reader", "Couldn't use the certificate %s"), values.BaseName(path))))
         }
         envelopes.Add(env.Clone())
     }
@@ -59,7 +59,7 @@ fn CertEncryptionInstallUnlocker(p12Path String, password String) void {
     SetCertEncryptionUnlockPassword(.Some(strings.Copy(password)))
     pdfengine.SetSecurityHandlerPubsecUnlocker(pdfengine.NewPubSecUnlock(fn(recipients cells.List<values.Octets>) Result<values.Octets, values.Fault> {
         if CertEncryptionUnlockPath().IsNone() {
-            return .Err(values.NewFault("GLib.IOError.PERMISSION_DENIED", i18n.Tr("No certificate was chosen")))
+            return .Err(values.NewFault("GLib.IOError.PERMISSION_DENIED", i18n.TrIn("singularity-reader", "No certificate was chosen")))
         }
         const key = SignKeyPkcs12(cells.OrEmpty(CertEncryptionUnlockPath()), cells.OrEmpty(CertEncryptionUnlockPassword())) else fault { return .Err(fault) }
         var last = values.NoFault()
@@ -70,7 +70,7 @@ fn CertEncryptionInstallUnlocker(p12Path String, password String) void {
             }
             if !content.IsNull() return .Ok(content)
         }
-        return .Err(values.NewFault("GLib.IOError.PERMISSION_DENIED", strings.Copy(last.Message) if !last.IsNull() else i18n.Tr("This certificate cannot open the document")))
+        return .Err(values.NewFault("GLib.IOError.PERMISSION_DENIED", strings.Copy(last.Message) if !last.IsNull() else i18n.TrIn("singularity-reader", "This certificate cannot open the document")))
     }))
 }
 

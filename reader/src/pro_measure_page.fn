@@ -93,11 +93,11 @@ struct MeasurePage implements cells.Handle<MeasurePage> {
     fn SetKeepRow(self, value sinty.SwitchRow) void { self.cell.Edit(fn(&data measurePageData) void capture(value) { data.keepRow = .Some(value) }) }
 
     fn Build(self) void {
-        const scale = self.base.AddGroup(i18n.Tr("Scale"), .None)
-        self.SetPaperRow(sinty.NewSpinRow(i18n.Tr("On Paper"), "", 0.001, 100000.0, 0.1, 1.0))
-        self.SetPaperUnit(sinty.NewSelectionRow(i18n.Tr("Paper Unit"), values.PlainTexts(cells.TextsOf(["cm", "mm", "in", "pt"])), "cm"))
-        self.SetRealRow(sinty.NewSpinRow(i18n.Tr("In Reality"), "", 0.001, 1000000.0, 0.1, 1.0))
-        self.SetRealUnit(sinty.NewEntryRow(i18n.Tr("Real Unit"), ""))
+        const scale = self.base.AddGroup(i18n.TrIn("singularity-reader", "Scale"), .None)
+        self.SetPaperRow(sinty.NewSpinRow(i18n.TrIn("singularity-reader", "On Paper"), "", 0.001, 100000.0, 0.1, 1.0))
+        self.SetPaperUnit(sinty.NewSelectionRow(i18n.TrIn("singularity-reader", "Paper Unit"), values.PlainTexts(cells.TextsOf(["cm", "mm", "in", "pt"])), "cm"))
+        self.SetRealRow(sinty.NewSpinRow(i18n.TrIn("singularity-reader", "In Reality"), "", 0.001, 1000000.0, 0.1, 1.0))
+        self.SetRealUnit(sinty.NewEntryRow(i18n.TrIn("singularity-reader", "Real Unit"), ""))
         self.RealUnit().Entry.SetText("m")
         const items = cells.NewList<sit.WidgetRef>(fn(value sit.WidgetRef) sit.WidgetRef { value }, fn(left sit.WidgetRef, right sit.WidgetRef) bool { false })
         items.Add(self.PaperRow().AsWidget())
@@ -107,20 +107,20 @@ struct MeasurePage implements cells.Handle<MeasurePage> {
         for r in items.Items() {
             scale.AddRow(r)
         }
-        const tools = self.base.AddGroup(i18n.Tr("Measure"), .None)
-        const dist = self.base.ModeRow(i18n.Tr("Distance"), .Some(i18n.Tr("Click two points")), "list-remove-symbolic")
+        const tools = self.base.AddGroup(i18n.TrIn("singularity-reader", "Measure"), .None)
+        const dist = self.base.ModeRow(i18n.TrIn("singularity-reader", "Distance"), .Some(i18n.TrIn("singularity-reader", "Click two points")), "list-remove-symbolic")
         const owner = self.Clone()
         discard dist.OnActivated(fn() void capture($owner, dist) {
             owner.Start(Kind.Distance)
             owner.base.SetActiveMode(.Some(dist))
         })
-        const per = self.base.ModeRow(i18n.Tr("Perimeter"), .Some(i18n.Tr("Click each point, double-click to end")), "non-starred-symbolic")
+        const per = self.base.ModeRow(i18n.TrIn("singularity-reader", "Perimeter"), .Some(i18n.TrIn("singularity-reader", "Click each point, double-click to end")), "non-starred-symbolic")
         const owner2 = self.Clone()
         discard per.OnActivated(fn() void capture($owner2, per) {
             owner2.Start(Kind.Perimeter)
             owner2.base.SetActiveMode(.Some(per))
         })
-        const area = self.base.ModeRow(i18n.Tr("Area"), .Some(i18n.Tr("Click each corner, double-click to end")), "media-playback-stop-symbolic")
+        const area = self.base.ModeRow(i18n.TrIn("singularity-reader", "Area"), .Some(i18n.TrIn("singularity-reader", "Click each corner, double-click to end")), "media-playback-stop-symbolic")
         const owner3 = self.Clone()
         discard area.OnActivated(fn() void capture($owner3, area) {
             owner3.Start(Kind.Area)
@@ -129,9 +129,9 @@ struct MeasurePage implements cells.Handle<MeasurePage> {
         tools.AddRow(dist.AsWidget())
         tools.AddRow(per.AsWidget())
         tools.AddRow(area.AsWidget())
-        self.SetKeepRow(sinty.NewSwitchRow(i18n.Tr("Keep Measurements as Comments"), "", true))
+        self.SetKeepRow(sinty.NewSwitchRow(i18n.TrIn("singularity-reader", "Keep Measurements as Comments"), "", true))
         tools.AddRow(self.KeepRow().AsWidget())
-        self.SetResultGroup(self.base.AddGroup(i18n.Tr("Last Measurement"), .None))
+        self.SetResultGroup(self.base.AddGroup(i18n.TrIn("singularity-reader", "Last Measurement"), .None))
         self.ResultGroup().Root.SetVisible(false)
         self.SetResult(self.base.TextRow(self.ResultGroup(), ""))
         self.Result().AddCssClass("title-3")
@@ -209,7 +209,7 @@ struct MeasurePage implements cells.Handle<MeasurePage> {
         const text2 = text.Clone()
         const ratio2 = strings.Copy(ratio)
         const unit2 = strings.Copy(unit)
-        discard self.base.Ctx().Run(i18n.Tr("Measurement added"), NewEngineOp(fn(en pdfengine.Document) Result<bool, values.Fault> capture(k, page, $pts2, $owner, $text2, $ratio2, $unit2, f) {
+        discard self.base.Ctx().Run(i18n.TrIn("singularity-reader", "Measurement added"), NewEngineOp(fn(en pdfengine.Document) Result<bool, values.Fault> capture(k, page, $pts2, $owner, $text2, $ratio2, $unit2, f) {
             const shape = pdfengine.ShapeKind.Polygon if k == Kind.Area else (pdfengine.ShapeKind.Polyline if k == Kind.Perimeter else pdfengine.ShapeKind.Line)
             const r = pdfengine.AnnotationsShape(en, page, shape, pts2.Get(), cells.RealsOf([0.1, 0.45, 0.85]), cells.NullList<f64>(), 1.0, 1.0, owner.base.Ctx().Author(), cells.OrEmpty(text2.Get()))
             const a = en.Resolve(r)
@@ -279,7 +279,7 @@ fn freshMeasurePage() MeasurePage {
 
 fn NewMeasurePage() MeasurePage {
     const made = freshMeasurePage()
-    const title = i18n.Tr("Measure")
+    const title = i18n.TrIn("singularity-reader", "Measure")
     const icon = "applications-engineering-symbolic"
     made.base.base().SetOrientation(sit.Orientation.Vertical)
     made.base.base().SetSpacing(18)
@@ -295,7 +295,7 @@ fn NewMeasurePage() MeasurePage {
 }
 
 fn MeasurePageFmt(v f64) String {
-    if v >= 100.0 return values.Fixed(v, 1)
-    if v >= 1.0 return values.Fixed(v, 2)
-    return values.Fixed(v, 4)
+    if v >= 100.0 return i18n.FormatFixed(v, 1)
+    if v >= 1.0 return i18n.FormatFixed(v, 2)
+    return i18n.FormatFixed(v, 4)
 }

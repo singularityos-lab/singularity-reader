@@ -279,26 +279,26 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
     }
 
     fn RegisterTools(self) void {
-        self.ToolPanel().Register("edit", NewEditPage().base, i18n.Tr("Edit and Organize"))
-        self.ToolPanel().Register("organize", NewOrganizePage().base, i18n.Tr("Edit and Organize"))
-        self.ToolPanel().Register("marks", NewPageMarksPage().base, i18n.Tr("Edit and Organize"))
-        self.ToolPanel().Register("bookmarks", NewBookmarksPage().base, i18n.Tr("Edit and Organize"))
-        self.ToolPanel().Register("attachments", NewAttachmentsPage().base, i18n.Tr("Edit and Organize"))
-        self.ToolPanel().Register("comment", NewCommentPage().base, i18n.Tr("Review"))
-        self.ToolPanel().Register("compare", NewComparePage().base, i18n.Tr("Review"))
-        self.ToolPanel().Register("measure", NewMeasurePage().base, i18n.Tr("Review"))
-        self.ToolPanel().Register("read", NewReadPage().base, i18n.Tr("Review"))
-        self.ToolPanel().Register("fill", NewFillFormPage().base, i18n.Tr("Forms and Signatures"))
-        self.ToolPanel().Register("prepare", NewPrepareFormPage().base, i18n.Tr("Forms and Signatures"))
-        self.ToolPanel().Register("sign", NewSignPage().base, i18n.Tr("Forms and Signatures"))
-        self.ToolPanel().Register("redact", NewRedactPage().base, i18n.Tr("Protect"))
-        self.ToolPanel().Register("protect", NewProtectPage().base, i18n.Tr("Protect"))
-        self.ToolPanel().Register("ocr", NewOcrPage().base, i18n.Tr("Scan and Convert"))
-        self.ToolPanel().Register("export", NewExportPage().base, i18n.Tr("Scan and Convert"))
-        self.ToolPanel().Register("optimize", NewOptimizePage().base, i18n.Tr("Scan and Convert"))
-        self.ToolPanel().Register("standards", NewStandardsPage().base, i18n.Tr("Standards"))
-        self.ToolPanel().Register("accessibility", NewAccessibilityPage().base, i18n.Tr("Standards"))
-        self.ToolPanel().Register("batch", NewBatchPage().base, i18n.Tr("Standards"))
+        self.ToolPanel().Register("edit", NewEditPage().base, i18n.TrIn("singularity-reader", "Edit and Organize"))
+        self.ToolPanel().Register("organize", NewOrganizePage().base, i18n.TrIn("singularity-reader", "Edit and Organize"))
+        self.ToolPanel().Register("marks", NewPageMarksPage().base, i18n.TrIn("singularity-reader", "Edit and Organize"))
+        self.ToolPanel().Register("bookmarks", NewBookmarksPage().base, i18n.TrIn("singularity-reader", "Edit and Organize"))
+        self.ToolPanel().Register("attachments", NewAttachmentsPage().base, i18n.TrIn("singularity-reader", "Edit and Organize"))
+        self.ToolPanel().Register("comment", NewCommentPage().base, i18n.TrIn("singularity-reader", "Review"))
+        self.ToolPanel().Register("compare", NewComparePage().base, i18n.TrIn("singularity-reader", "Review"))
+        self.ToolPanel().Register("measure", NewMeasurePage().base, i18n.TrIn("singularity-reader", "Review"))
+        self.ToolPanel().Register("read", NewReadPage().base, i18n.TrIn("singularity-reader", "Review"))
+        self.ToolPanel().Register("fill", NewFillFormPage().base, i18n.TrIn("singularity-reader", "Forms and Signatures"))
+        self.ToolPanel().Register("prepare", NewPrepareFormPage().base, i18n.TrIn("singularity-reader", "Forms and Signatures"))
+        self.ToolPanel().Register("sign", NewSignPage().base, i18n.TrIn("singularity-reader", "Forms and Signatures"))
+        self.ToolPanel().Register("redact", NewRedactPage().base, i18n.TrIn("singularity-reader", "Protect"))
+        self.ToolPanel().Register("protect", NewProtectPage().base, i18n.TrIn("singularity-reader", "Protect"))
+        self.ToolPanel().Register("ocr", NewOcrPage().base, i18n.TrIn("singularity-reader", "Scan and Convert"))
+        self.ToolPanel().Register("export", NewExportPage().base, i18n.TrIn("singularity-reader", "Scan and Convert"))
+        self.ToolPanel().Register("optimize", NewOptimizePage().base, i18n.TrIn("singularity-reader", "Scan and Convert"))
+        self.ToolPanel().Register("standards", NewStandardsPage().base, i18n.TrIn("singularity-reader", "Standards"))
+        self.ToolPanel().Register("accessibility", NewAccessibilityPage().base, i18n.TrIn("singularity-reader", "Standards"))
+        self.ToolPanel().Register("batch", NewBatchPage().base, i18n.TrIn("singularity-reader", "Standards"))
         self.ToolPanel().FinishRegistration()
     }
 
@@ -555,7 +555,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
             }
             box.Append(values.Must(editor.Get()))
             box.Append(error)
-            const apply = sit.NewButtonWithLabel(i18n.Tr("Done"))
+            const apply = sit.NewButtonWithLabel(i18n.TrIn("singularity-reader", "Done"))
             apply.AddCssClass("suggested-action")
             apply.SetHalign(sit.Align.End)
             const check = info.Clone()
@@ -625,6 +625,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         discard pop.OnClosed(fn() void capture(pop) {
             discard sit.AddIdle(200, fn() bool capture(pop) {
                 pop.Unparent()
+                sit.ReleaseWidget(pop)
                 return false
             })
         })
@@ -634,21 +635,21 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
     fn BuildWelcome(self) sit.WidgetRef {
         const wp = sinty.NewWelcomePage("", "", "")
         wp.SetIconName("dev.sinty.reader")
-        wp.SetTitle(i18n.Tr("Reader"))
-        wp.SetSubtitle(i18n.Tr("Read, annotate and sign PDF documents"))
+        wp.SetTitle(i18n.TrIn("singularity-reader", "Reader"))
+        wp.SetSubtitle(i18n.TrIn("singularity-reader", "Read, annotate and sign PDF documents"))
         const owner = self.Clone()
-        wp.AddAction("folder-open", i18n.Tr("Open Document"), i18n.Tr("Choose a PDF from disk,\nor drop one on this window."), fn() void capture($owner) {
+        wp.AddAction("folder-open", i18n.TrIn("singularity-reader", "Open Document"), i18n.TrIn("singularity-reader", "Choose a PDF from disk,\nor drop one on this window."), fn() void capture($owner) {
             owner.App().ChooseFile(owner)
         })
         const recentWrap = sit.NewBox(sit.Orientation.Vertical, 12)
-        const recentTitle = sit.NewLabel(i18n.Tr("Recent"))
+        const recentTitle = sit.NewLabel(i18n.TrIn("singularity-reader", "Recent"))
         recentTitle.AddCssClass("title-2")
         recentTitle.SetHalign(sit.Align.Start)
         self.SetRecentList(sit.NewBox(sit.Orientation.Vertical, 0))
         self.RecentList().AddCssClass("reader-recent-list")
         recentWrap.Append(recentTitle)
         recentWrap.Append(self.RecentList())
-        self.SetRecentEmpty(sit.NewLabel(i18n.Tr("No recent documents.")))
+        self.SetRecentEmpty(sit.NewLabel(i18n.TrIn("singularity-reader", "No recent documents.")))
         self.RecentEmpty().AddCssClass("dim-label")
         self.RecentEmpty().SetHalign(sit.Align.Start)
         recentWrap.Append(self.RecentEmpty())
@@ -663,6 +664,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
             child = self.RecentList().GetFirstChild()
             if !(!child.IsNone()) break
             self.RecentList().Remove(values.Must(child))
+            sit.ReleaseWidget(values.Must(child))
         }
         var count = 0
         var items = values.Must(sit.RecentManagerGetDefault()).GetItems()
@@ -734,45 +736,45 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
 
     fn BuildBubbles(self) void {
         const owner = self.Clone()
-        discard self.Track(self.base().AddBubbleIcon("go-previous-symbolic", i18n.Tr("Close Document"), fn() void capture($owner) {
+        discard self.Track(self.base().AddBubbleIcon("go-previous-symbolic", i18n.TrIn("singularity-reader", "Close Document"), fn() void capture($owner) {
             owner.CloseDocument()
         }).AsWidget())
         const owner2 = self.Clone()
-        discard self.Track(self.base().AddBubbleIcon("sidebar-show-symbolic", i18n.Tr("Pages and Outline (F9)"), fn() void capture($owner2) {
+        discard self.Track(self.base().AddBubbleIcon("sidebar-show-symbolic", i18n.TrIn("singularity-reader", "Pages and Outline (F9)"), fn() void capture($owner2) {
             owner2.base().SetSidebarVisible(!owner2.base().SidebarVisible())
             discard owner2.App().Settings().SetBoolean("show-sidebar", owner2.base().SidebarVisible())
         }).AsWidget())
         const owner3 = self.Clone()
-        discard self.Track(self.base().AddBubbleIcon("document-open-symbolic", i18n.Tr("Open (Ctrl+O)"), fn() void capture($owner3) {
+        discard self.Track(self.base().AddBubbleIcon("document-open-symbolic", i18n.TrIn("singularity-reader", "Open (Ctrl+O)"), fn() void capture($owner3) {
             owner3.App().ChooseFile(owner3)
         }).AsWidget())
-        self.SetSaveButton(self.base().AddBubbleIcon("document-save-symbolic", i18n.Tr("Save (Ctrl+S)"), fn() void {
+        self.SetSaveButton(self.base().AddBubbleIcon("document-save-symbolic", i18n.TrIn("singularity-reader", "Save (Ctrl+S)"), fn() void {
 
         }))
         const owner10 = self.Clone()
         discard self.SaveButton().OnClicked(fn() void capture($owner10) {
             const menu = owner10.BubbleMenu(owner10.SaveButton().AsWidget())
             const owner5 = owner10.Clone()
-            menu.AddItem(i18n.Tr("Save"), "document-save-symbolic", fn() void capture($owner5) {
+            menu.AddItem(i18n.TrIn("singularity-reader", "Save"), "document-save-symbolic", fn() void capture($owner5) {
                 const owner4 = owner5.Clone()
                 fibers.Start(fn() void capture($owner4) {
                     discard owner4.Save()
                 })
             })
             const owner7 = owner10.Clone()
-            menu.AddItem(i18n.Tr("Save As"), "document-save-as-symbolic", fn() void capture($owner7) {
+            menu.AddItem(i18n.TrIn("singularity-reader", "Save As"), "document-save-as-symbolic", fn() void capture($owner7) {
                 const owner6 = owner7.Clone()
                 fibers.Start(fn() void capture($owner6) {
                     discard owner6.SaveAs(.None)
                 })
             })
             const owner8 = owner10.Clone()
-            menu.AddItem(i18n.Tr("Save to Online Account…"), "document-send-symbolic", fn() void capture($owner8) {
+            menu.AddItem(i18n.TrIn("singularity-reader", "Save to Online Account…"), "document-send-symbolic", fn() void capture($owner8) {
                 CloudActionsSaveDocument(owner8)
             })
             menu.AddSeparator()
             const owner9 = owner10.Clone()
-            menu.AddItem(i18n.Tr("Print"), "document-print-symbolic", fn() void capture($owner9) {
+            menu.AddItem(i18n.TrIn("singularity-reader", "Print"), "document-print-symbolic", fn() void capture($owner9) {
                 owner9.PrintDocument()
             })
             owner10.PopupMenu(menu)
@@ -781,25 +783,25 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         const shareBubble = values.NewVar<Option<sit.Button>>(.None, fn(value Option<sit.Button>) Option<sit.Button> { value })
         const owner11 = self.Clone()
         const shareBubble2 = shareBubble.Clone()
-        shareBubble.Set(.Some(self.base().AddBubbleIcon("singularity-share-symbolic", i18n.Tr("Share"), fn() void capture($owner11, $shareBubble2) {
+        shareBubble.Set(.Some(self.base().AddBubbleIcon("singularity-share-symbolic", i18n.TrIn("singularity-reader", "Share"), fn() void capture($owner11, $shareBubble2) {
             owner11.ShowShareMenu(values.Must(shareBubble2.Get()).AsWidget())
         })))
         discard self.Track(values.Must(shareBubble.Get()).AsWidget())
         const owner12 = self.Clone()
-        self.SetFindBubble(self.base().AddBubbleIcon("edit-find-symbolic", i18n.Tr("Find (Ctrl+F)"), fn() void capture($owner12) {
+        self.SetFindBubble(self.base().AddBubbleIcon("edit-find-symbolic", i18n.TrIn("singularity-reader", "Find (Ctrl+F)"), fn() void capture($owner12) {
             owner12.OpenFind()
         }))
         discard self.Track(self.FindBubble().AsWidget())
         const owner13 = self.Clone()
-        discard self.Track(self.base().AddBubbleIcon("applications-utilities-symbolic", i18n.Tr("All Tools"), fn() void capture($owner13) {
+        discard self.Track(self.base().AddBubbleIcon("applications-utilities-symbolic", i18n.TrIn("singularity-reader", "All Tools"), fn() void capture($owner13) {
             owner13.SetToolsVisible(!owner13.ToolsOpen())
         }).AsWidget())
         const owner14 = self.Clone()
-        self.SetToolBubble(self.base().AddBubbleIcon("reader-select-symbolic", i18n.Tr("Tool"), fn() void capture($owner14) {
+        self.SetToolBubble(self.base().AddBubbleIcon("reader-select-symbolic", i18n.TrIn("singularity-reader", "Tool"), fn() void capture($owner14) {
             owner14.ShowToolMenu()
         }))
         discard self.Track(self.ToolBubble().AsWidget())
-        self.SetSignBubble(self.base().AddBubbleIcon("reader-signature-symbolic", i18n.Tr("Sign"), fn() void {
+        self.SetSignBubble(self.base().AddBubbleIcon("reader-signature-symbolic", i18n.TrIn("singularity-reader", "Sign"), fn() void {
 
         }))
         const owner15 = self.Clone()
@@ -809,7 +811,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         discard self.Track(self.SignBubble().AsWidget())
         self.SetColorButton(sit.NewButton())
         self.ColorButton().AddCssClass("flat")
-        self.ColorButton().SetTooltipText(i18n.Tr("Color"))
+        self.ColorButton().SetTooltipText(i18n.TrIn("singularity-reader", "Color"))
         self.SetColorDot(sit.NewBox(sit.Orientation.Horizontal, 0))
         self.ColorDot().AddCssClass("reader-color-dot")
         self.ColorDot().SetHalign(sit.Align.Center)
@@ -821,12 +823,12 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         discard self.ColorButton().OnClicked(fn() void capture($owner16) { discard owner16.ShowColorPicker() })
         self.base().AddBubbleWidget(self.ColorButton())
         const owner17 = self.Clone()
-        self.SetZoomBubble(self.base().AddBubbleIcon("zoom-fit-best-symbolic", i18n.Tr("Zoom"), fn() void capture($owner17) {
+        self.SetZoomBubble(self.base().AddBubbleIcon("zoom-fit-best-symbolic", i18n.TrIn("singularity-reader", "Zoom"), fn() void capture($owner17) {
             owner17.ShowZoomMenu()
         }))
         discard self.Track(self.ZoomBubble().AsWidget())
         const owner18 = self.Clone()
-        self.SetModeBubble(self.base().AddBubbleIcon("weather-clear-night-symbolic", i18n.Tr("Page Colors"), fn() void capture($owner18) {
+        self.SetModeBubble(self.base().AddBubbleIcon("weather-clear-night-symbolic", i18n.TrIn("singularity-reader", "Page Colors"), fn() void capture($owner18) {
             owner18.ShowModeMenu()
         }))
         discard self.Track(self.ModeBubble().AsWidget())
@@ -838,9 +840,9 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
             owner19.ShowPageJump()
         })
         self.PageTotal().AddController(pageClick)
-        self.PageTotal().SetTooltipText(i18n.Tr("Go to Page"))
+        self.PageTotal().SetTooltipText(i18n.TrIn("singularity-reader", "Go to Page"))
         self.SetTogetherLabel(self.base().AddBubbleLabel("", self.base().ForceSsd()))
-        self.TogetherLabel().SetTooltipText(i18n.Tr("People Reading"))
+        self.TogetherLabel().SetTooltipText(i18n.TrIn("singularity-reader", "People Reading"))
         const togetherClick = sit.NewGestureClick()
         const owner20 = self.Clone()
         discard togetherClick.OnReleased(fn(valueValue i32, valueValue2 f64, valueValue3 f64) void capture($owner20) {
@@ -856,27 +858,27 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
     fn ShowShareMenu(self, anchor sit.WidgetRef) void {
         const menu = self.BubbleMenu(anchor)
         const owner = self.Clone()
-        menu.AddItem(i18n.Tr("Share…"), "singularity-share-symbolic", fn() void capture($owner) {
+        menu.AddItem(i18n.TrIn("singularity-reader", "Share…"), "singularity-share-symbolic", fn() void capture($owner) {
             discard owner.base().Window.ActivateActionVariant("win.share", .None)
         })
         if !self.Together().IsNull() {
             if self.Together().Hosting() {
                 const owner2 = self.Clone()
-                menu.AddItem(i18n.Tr("Invite More People…"), "system-users-symbolic", fn() void capture($owner2, anchor) {
+                menu.AddItem(i18n.TrIn("singularity-reader", "Invite More People…"), "system-users-symbolic", fn() void capture($owner2, anchor) {
                     owner2.InviteTogether(anchor)
                 })
             }
             const owner2 = self.Clone()
-            menu.AddItem(i18n.Tr("Stop Reading Together"), "process-stop-symbolic", fn() void capture($owner2) {
+            menu.AddItem(i18n.TrIn("singularity-reader", "Stop Reading Together"), "process-stop-symbolic", fn() void capture($owner2) {
                 owner2.StopTogether()
             })
         } else {
             const owner2 = self.Clone()
-            menu.AddItem(i18n.Tr("Read Together…"), "system-users-symbolic", fn() void capture($owner2, anchor) {
+            menu.AddItem(i18n.TrIn("singularity-reader", "Read Together…"), "system-users-symbolic", fn() void capture($owner2, anchor) {
                 owner2.StartTogether(anchor, false)
             })
             const owner3 = self.Clone()
-            menu.AddItem(i18n.Tr("Read Together to View…"), "system-users-symbolic", fn() void capture($owner3, anchor) {
+            menu.AddItem(i18n.TrIn("singularity-reader", "Read Together to View…"), "system-users-symbolic", fn() void capture($owner3, anchor) {
                 owner3.StartTogether(anchor, true)
             })
         }
@@ -1034,12 +1036,12 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         }
         const names = self.Together().Session().People()
         if names.Size() == 0 {
-            self.TogetherLabel().SetLabel(i18n.Tr("Waiting for People") if self.Together().Hosting() else i18n.Tr("Reading Together"))
+            self.TogetherLabel().SetLabel(i18n.TrIn("singularity-reader", "Waiting for People") if self.Together().Hosting() else i18n.TrIn("singularity-reader", "Reading Together"))
         } else {
             if names.Size() == 1 {
-                self.TogetherLabel().SetLabel(i18n.Fill1(i18n.Tr("With %s"), names.At(0)))
+                self.TogetherLabel().SetLabel(i18n.Fill1(i18n.TrIn("singularity-reader", "With %s"), names.At(0)))
             } else {
-                self.TogetherLabel().SetLabel(i18n.Fill2(i18n.Tr("With %s and %d More"), names.At(0), format.I32(names.Size() - 1)))
+                self.TogetherLabel().SetLabel(i18n.Fill2(i18n.TrIn("singularity-reader", "With %s and %d More"), names.At(0), format.I32(names.Size() - 1)))
             }
         }
         self.TogetherLabel().SetVisible(!self.Document().IsNull())
@@ -1058,13 +1060,13 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
                 continue
             }
             const owner = self.Clone()
-            menu.AddItem(i18n.Fill2(i18n.Tr("Go to %s, Page %d"), name, format.I32(page + 1)), "avatar-default-symbolic", fn() void capture($owner, page) {
+            menu.AddItem(i18n.Fill2(i18n.TrIn("singularity-reader", "Go to %s, Page %d"), name, format.I32(page + 1)), "avatar-default-symbolic", fn() void capture($owner, page) {
                 owner.View().GoTo(page, -1.0)
             })
         }
         menu.AddSeparator()
         const owner = self.Clone()
-        menu.AddItem(i18n.Tr("Stop Reading Together"), "process-stop-symbolic", fn() void capture($owner) {
+        menu.AddItem(i18n.TrIn("singularity-reader", "Stop Reading Together"), "process-stop-symbolic", fn() void capture($owner) {
             owner.StopTogether()
         })
         self.PopupMenu(menu)
@@ -1104,17 +1106,17 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
 
     fn ToolItems(self) cells.List<ToolItem> {
         const items = cells.NewList<ToolItem>(fn(value ToolItem) ToolItem { value.Clone() }, fn(left ToolItem, right ToolItem) bool { false })
-        items.Add(toolItem(i18n.Tr("Select Text"), "reader-select-symbolic", .Select, -1))
-        items.Add(toolItem(i18n.Tr("Highlight"), "reader-highlighter-symbolic", .Markup, MarkupKind.Highlight.Value()))
-        items.Add(toolItem(i18n.Tr("Underline"), "format-text-underline-symbolic", .Markup, MarkupKind.Underline.Value()))
-        items.Add(toolItem(i18n.Tr("Strikeout"), "format-text-strikethrough-symbolic", .Markup, MarkupKind.Strikeout.Value()))
-        items.Add(toolItem(i18n.Tr("Squiggly"), "format-text-underline-symbolic", .Markup, MarkupKind.Squiggly.Value()))
+        items.Add(toolItem(i18n.TrIn("singularity-reader", "Select Text"), "reader-select-symbolic", .Select, -1))
+        items.Add(toolItem(i18n.TrIn("singularity-reader", "Highlight"), "reader-highlighter-symbolic", .Markup, MarkupKind.Highlight.Value()))
+        items.Add(toolItem(i18n.TrIn("singularity-reader", "Underline"), "format-text-underline-symbolic", .Markup, MarkupKind.Underline.Value()))
+        items.Add(toolItem(i18n.TrIn("singularity-reader", "Strikeout"), "format-text-strikethrough-symbolic", .Markup, MarkupKind.Strikeout.Value()))
+        items.Add(toolItem(i18n.TrIn("singularity-reader", "Squiggly"), "format-text-underline-symbolic", .Markup, MarkupKind.Squiggly.Value()))
         if AnnotationsInkSupported() {
-            items.Add(toolItem(i18n.Tr("Pen"), "reader-pen-symbolic", .Pen, -1))
-            items.Add(toolItem(i18n.Tr("Highlighter Pen"), "reader-highlighter-symbolic", .Highlighter, -1))
+            items.Add(toolItem(i18n.TrIn("singularity-reader", "Pen"), "reader-pen-symbolic", .Pen, -1))
+            items.Add(toolItem(i18n.TrIn("singularity-reader", "Highlighter Pen"), "reader-highlighter-symbolic", .Highlighter, -1))
         }
-        items.Add(toolItem(i18n.Tr("Note"), "reader-note-symbolic", .Note, -1))
-        items.Add(toolItem(i18n.Tr("Text Box"), "insert-text-symbolic", .Text, -1))
+        items.Add(toolItem(i18n.TrIn("singularity-reader", "Note"), "reader-note-symbolic", .Note, -1))
+        items.Add(toolItem(i18n.TrIn("singularity-reader", "Text Box"), "insert-text-symbolic", .Text, -1))
         items
     }
 
@@ -1140,7 +1142,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         const menu = self.BubbleMenu(self.ModeBubble().AsWidget())
         const current = self.App().Settings().GetString("page-mode")
         const ids = cells.TextsOf(["normal", "dim", "dark", "sepia", "night"])
-        const labels = cells.TextsOf([i18n.Tr("Normal"), i18n.Tr("Dimmed"), i18n.Tr("Dark"), i18n.Tr("Sepia"), i18n.Tr("Night")])
+        const labels = cells.TextsOf([i18n.TrIn("singularity-reader", "Normal"), i18n.TrIn("singularity-reader", "Dimmed"), i18n.TrIn("singularity-reader", "Dark"), i18n.TrIn("singularity-reader", "Sepia"), i18n.TrIn("singularity-reader", "Night")])
         for i in range(0, ids.Size(), 1) {
             const id = ids.At(i)
             const owner = self.Clone()
@@ -1154,7 +1156,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
 
     fn ShowZoomMenu(self) void {
         const menu = self.BubbleMenu(self.ZoomBubble().AsWidget())
-        const current = sit.NewLabel(i18n.Fill1(i18n.Tr("Zoom %d%%"), format.I32(values.IntOfF64(numeric.Round(self.View().Zoom() * 100.0)))))
+        const current = sit.NewLabel(i18n.Fill1(i18n.TrIn("singularity-reader", "Zoom %d%%"), format.I32(values.IntOfF64(numeric.Round(self.View().Zoom() * 100.0)))))
         current.AddCssClass("dim-label")
         current.SetXalign(0.0)
         current.SetMarginStart(12)
@@ -1162,24 +1164,24 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         current.SetMarginBottom(4)
         menu.AddWidget(current)
         const owner = self.Clone()
-        menu.AddItem(i18n.Tr("Zoom In"), "zoom-in-symbolic", fn() void capture($owner) {
+        menu.AddItem(i18n.TrIn("singularity-reader", "Zoom In"), "zoom-in-symbolic", fn() void capture($owner) {
             owner.View().ZoomTo(owner.View().Zoom() * 1.2)
         })
         const owner2 = self.Clone()
-        menu.AddItem(i18n.Tr("Zoom Out"), "zoom-out-symbolic", fn() void capture($owner2) {
+        menu.AddItem(i18n.TrIn("singularity-reader", "Zoom Out"), "zoom-out-symbolic", fn() void capture($owner2) {
             owner2.View().ZoomTo(owner2.View().Zoom() / 1.2)
         })
         menu.AddSeparator()
         const owner3 = self.Clone()
-        menu.AddItem(i18n.Tr("Fit Width"), "zoom-fit-best-symbolic", fn() void capture($owner3) {
+        menu.AddItem(i18n.TrIn("singularity-reader", "Fit Width"), "zoom-fit-best-symbolic", fn() void capture($owner3) {
             owner3.View().FitWidth()
         })
         const owner4 = self.Clone()
-        menu.AddItem(i18n.Tr("Fit Page"), "view-fullscreen-symbolic", fn() void capture($owner4) {
+        menu.AddItem(i18n.TrIn("singularity-reader", "Fit Page"), "view-fullscreen-symbolic", fn() void capture($owner4) {
             owner4.View().FitPage()
         })
         const owner5 = self.Clone()
-        menu.AddItem(i18n.Tr("Actual Size"), "zoom-original-symbolic", fn() void capture($owner5) {
+        menu.AddItem(i18n.TrIn("singularity-reader", "Actual Size"), "zoom-original-symbolic", fn() void capture($owner5) {
             owner5.View().ZoomTo(1.0)
         })
         self.PopupMenu(menu)
@@ -1193,14 +1195,14 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         box.SetMarginBottom(8)
         box.SetMarginStart(10)
         box.SetMarginEnd(10)
-        box.Append(sit.NewLabel(i18n.Tr("Page")))
+        box.Append(sit.NewLabel(i18n.TrIn("singularity-reader", "Page")))
         const entry = sit.NewEntry()
         entry.SetWidthChars(5)
         entry.EditableSetAlignment(1.0)
         entry.SetInputPurpose(sit.InputPurpose.Digits)
         entry.SetText(format.I32(self.View().CurrentPage() + 1))
         box.Append(entry)
-        box.Append(sit.NewLabel(i18n.Fill1(i18n.Tr("of %d"), format.I32(self.Document().NPages()))))
+        box.Append(sit.NewLabel(i18n.Fill1(i18n.TrIn("singularity-reader", "of %d"), format.I32(self.Document().NPages()))))
         const owner = self.Clone()
         discard entry.OnActivate(fn() void capture(entry, $owner, pop) {
             const n = numeric.ParseInt(entry.GetText())
@@ -1215,6 +1217,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         discard pop.OnClosed(fn() void capture(pop) {
             discard sit.AddIdle(200, fn() bool capture(pop) {
                 pop.Unparent()
+                sit.ReleaseWidget(pop)
                 return false
             })
         })
@@ -1239,7 +1242,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         box.SetMarginEnd(10)
         const entry = sit.NewSearchEntry()
         entry.SetWidthChars(24)
-        entry.SetPlaceholderText(i18n.Tr("Find in Document"))
+        entry.SetPlaceholderText(i18n.TrIn("singularity-reader", "Find in Document"))
         const owner = self.Clone()
         discard entry.OnSearchChanged(fn() void capture($owner, entry) {
             owner.View().Search(entry.GetText())
@@ -1256,7 +1259,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         box.Append(self.SearchStatus())
         const prev = sit.NewButtonFromIconName("go-up-symbolic")
         prev.AddCssClass("flat")
-        prev.SetTooltipText(i18n.Tr("Previous (Shift+F3)"))
+        prev.SetTooltipText(i18n.TrIn("singularity-reader", "Previous (Shift+F3)"))
         const owner3 = self.Clone()
         discard prev.OnClicked(fn() void capture($owner3) {
             owner3.View().PreviousHit()
@@ -1264,7 +1267,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         box.Append(prev)
         const next = sit.NewButtonFromIconName("go-down-symbolic")
         next.AddCssClass("flat")
-        next.SetTooltipText(i18n.Tr("Next (F3)"))
+        next.SetTooltipText(i18n.TrIn("singularity-reader", "Next (F3)"))
         const owner4 = self.Clone()
         discard next.OnClicked(fn() void capture($owner4) {
             owner4.View().NextHit()
@@ -1294,6 +1297,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
                 c = results.GetFirstChild()
                 if !(!c.IsNone()) break
                 results.Remove(values.Must(c))
+                sit.ReleaseWidget(values.Must(c))
             }
             var n = 0
             for hit in hits.Items() {
@@ -1302,7 +1306,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
                 row.SetMarginEnd(10)
                 row.SetMarginTop(4)
                 row.SetMarginBottom(4)
-                const pageLabel = sit.NewLabel(i18n.Fill1(i18n.Tr("Page %d"), format.I32(hit.Page() + 1)))
+                const pageLabel = sit.NewLabel(i18n.Fill1(i18n.TrIn("singularity-reader", "Page %d"), format.I32(hit.Page() + 1)))
                 pageLabel.AddCssClass("caption")
                 pageLabel.AddCssClass("dim-label")
                 pageLabel.SetXalign(0.0)
@@ -1326,8 +1330,8 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
 
     fn CloseDocument(self) void {
         if !self.Document().IsNull() && self.Document().Modified() {
-            const dlg = sinty.NewConfirmDialog(self.base().Window, i18n.Tr("Save Changes?"), "application-pdf", i18n.Fill1(i18n.Tr("Unsaved annotations to \"%s\" will be lost."), self.Document().Title()), i18n.Tr("Save"), sinty.ConfirmActionStyle.Suggested)
-            dlg.SetSecondary(i18n.Tr("Discard"), sinty.ConfirmActionStyle.Destructive)
+            const dlg = sinty.NewConfirmDialog(self.base().Window, i18n.TrIn("singularity-reader", "Save Changes?"), "application-pdf", i18n.Fill1(i18n.TrIn("singularity-reader", "Unsaved annotations to \"%s\" will be lost."), self.Document().Title()), i18n.TrIn("singularity-reader", "Save"), sinty.ConfirmActionStyle.Suggested)
+            dlg.SetSecondary(i18n.TrIn("singularity-reader", "Discard"), sinty.ConfirmActionStyle.Destructive)
             const owner2 = self.Clone()
             discard dlg.OnResponse(fn(r sinty.ConfirmResponse) void capture($owner2) {
                 if r == sinty.ConfirmResponse.Secondary {
@@ -1359,6 +1363,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         self.View().Unload()
         if !self.FindPopover().IsNone() {
             values.Must(self.FindPopover()).Unparent()
+            sit.ReleaseWidget(values.Must(self.FindPopover()))
             self.SetFindPopover(.None)
         }
         self.FillRecent()
@@ -1393,29 +1398,29 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
     fn SyncColor(self) void {
         const hex = self.App().Settings().GetString(self.ColorKey())
         self.ColorProvider().LoadFromString("box { background-color: " + hex + "; }")
-        self.ColorButton().SetTooltipText(i18n.Fill1(i18n.Tr("Color for %s"), self.ToolName()))
+        self.ColorButton().SetTooltipText(i18n.Fill1(i18n.TrIn("singularity-reader", "Color for %s"), self.ToolName()))
     }
 
     fn ToolName(self) String {
         const subject = self.View().Tool()
         match subject {
             Pen: {
-                return i18n.Tr("Pen")
+                return i18n.TrIn("singularity-reader", "Pen")
             }
             Note: {
-                return i18n.Tr("Notes")
+                return i18n.TrIn("singularity-reader", "Notes")
             }
             Text: {
-                return i18n.Tr("Text Boxes")
+                return i18n.TrIn("singularity-reader", "Text Boxes")
             }
             Markup: {
-                return i18n.Tr("Highlights") if self.View().MarkupKind() == MarkupKind.Highlight else i18n.Tr("Marks")
+                return i18n.TrIn("singularity-reader", "Highlights") if self.View().MarkupKind() == MarkupKind.Highlight else i18n.TrIn("singularity-reader", "Marks")
             }
             Highlighter: {
-                return i18n.Tr("Highlighter Pen")
+                return i18n.TrIn("singularity-reader", "Highlighter Pen")
             }
             _: {
-                return i18n.Tr("Highlights")
+                return i18n.TrIn("singularity-reader", "Highlights")
             }
         }
     }
@@ -1427,7 +1432,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         box.SetMarginBottom(10)
         box.SetMarginStart(10)
         box.SetMarginEnd(10)
-        const title = sit.NewLabel(i18n.Fill1(i18n.Tr("Default color for %s"), self.ToolName()))
+        const title = sit.NewLabel(i18n.Fill1(i18n.TrIn("singularity-reader", "Default color for %s"), self.ToolName()))
         title.AddCssClass("heading")
         title.SetXalign(0.0)
         box.Append(title)
@@ -1456,7 +1461,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
             owner2.SyncColor()
         })
         const customRow = sit.NewBox(sit.Orientation.Horizontal, 8)
-        const customLabel = sit.NewLabel(i18n.Tr("Custom"))
+        const customLabel = sit.NewLabel(i18n.TrIn("singularity-reader", "Custom"))
         customLabel.SetHexpand(true)
         customLabel.SetXalign(0.0)
         customRow.Append(customLabel)
@@ -1467,6 +1472,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         discard pop.OnClosed(fn() void capture(pop) {
             discard sit.AddIdle(200, fn() bool capture(pop) {
                 pop.Unparent()
+                sit.ReleaseWidget(pop)
                 return false
             })
         })
@@ -1487,7 +1493,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
             if item.Tool != self.View().Tool().Value() continue
             if item.Kind >= 0 && self.View().MarkupKind() != MarkupKindOf(item.Kind) continue
             self.ToolBubble().SetIconName(item.Icon)
-            self.ToolBubble().SetTooltipText(i18n.Fill1(i18n.Tr("Tool: %s"), item.Label))
+            self.ToolBubble().SetTooltipText(i18n.Fill1(i18n.TrIn("singularity-reader", "Tool: %s"), item.Label))
             break
         }
         self.ColorButton().SetVisible(!self.Document().IsNull() && self.View().Tool() != Tool.Select && self.View().Tool() != Tool.Signature)
@@ -1501,13 +1507,13 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         box.SetMarginBottom(10)
         box.SetMarginStart(10)
         box.SetMarginEnd(10)
-        const title = sit.NewLabel(i18n.Tr("Signatures"))
+        const title = sit.NewLabel(i18n.TrIn("singularity-reader", "Signatures"))
         title.AddCssClass("heading")
         title.SetXalign(0.0)
         box.Append(title)
         const list = self.Signatures().List()
         if list.Size() == 0 {
-            const empty = sit.NewLabel(i18n.Tr("Create a signature, then click where it goes."))
+            const empty = sit.NewLabel(i18n.TrIn("singularity-reader", "Create a signature, then click where it goes."))
             empty.AddCssClass("dim-label")
             empty.SetWrap(true)
             empty.SetMaxWidthChars(28)
@@ -1524,7 +1530,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
             picture.SetContentFit(sit.ContentFit.Contain)
             picture.SetSizeRequest(220, 64)
             pick.SetChild(picture)
-            pick.SetTooltipText(i18n.Tr("Click on the page to place this signature"))
+            pick.SetTooltipText(i18n.TrIn("singularity-reader", "Click on the page to place this signature"))
             const chosen = strings.Copy(path)
             const chosen2 = strings.Copy(chosen)
             const owner = self.Clone()
@@ -1538,7 +1544,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
             const remove = sit.NewButtonFromIconName("user-trash-symbolic")
             remove.AddCssClass("flat")
             remove.SetValign(sit.Align.Center)
-            remove.SetTooltipText(i18n.Tr("Delete Signature"))
+            remove.SetTooltipText(i18n.TrIn("singularity-reader", "Delete Signature"))
             const owner2 = self.Clone()
             const chosen3 = strings.Copy(chosen)
             discard remove.OnClicked(fn() void capture(pop, $owner2, $chosen3) {
@@ -1549,7 +1555,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
             row.Append(remove)
             box.Append(row)
         }
-        const create = sit.NewButtonWithLabel(i18n.Tr("New Signature"))
+        const create = sit.NewButtonWithLabel(i18n.TrIn("singularity-reader", "New Signature"))
         const owner2 = self.Clone()
         discard create.OnClicked(fn() void capture(pop, $owner2) {
             pop.Popdown()
@@ -1569,6 +1575,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         discard pop.OnClosed(fn() void capture(pop) {
             discard sit.AddIdle(200, fn() bool capture(pop) {
                 pop.Unparent()
+                sit.ReleaseWidget(pop)
                 return false
             })
         })
@@ -1611,7 +1618,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         row.SetMarginStart(2)
         row.SetMarginEnd(2)
         const icons = cells.TextsOf(["edit-copy-symbolic", "reader-highlighter-symbolic", "format-text-underline-symbolic", "format-text-strikethrough-symbolic", "reader-note-symbolic"])
-        const tips = cells.TextsOf([i18n.Tr("Copy"), i18n.Tr("Highlight"), i18n.Tr("Underline"), i18n.Tr("Strikeout"), i18n.Tr("Highlight and Comment")])
+        const tips = cells.TextsOf([i18n.TrIn("singularity-reader", "Copy"), i18n.TrIn("singularity-reader", "Highlight"), i18n.TrIn("singularity-reader", "Underline"), i18n.TrIn("singularity-reader", "Strikeout"), i18n.TrIn("singularity-reader", "Highlight and Comment")])
         for i in range(0, icons.Size(), 1) {
             const btn = sit.NewButtonFromIconName(icons.At(i))
             btn.AddCssClass("flat")
@@ -1642,7 +1649,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
     fn CommentSelection(self, page i32, area poppler.Rectangle, widget sit.WidgetRef) void {
         const lineStarts = cells.Ints()
         const glyphs = AnnotationsSelectedGlyphs(self.View().Document(), page, area, poppler.SelectionStyle.Glyph, lineStarts)
-        const prompt = NewTextPrompt(i18n.Tr("Comment"), "", i18n.Tr("Add"))
+        const prompt = NewTextPrompt(i18n.TrIn("singularity-reader", "Comment"), "", i18n.TrIn("singularity-reader", "Add"))
         const owner = self.Clone()
         const glyphs2 = glyphs.Clone()
         const lineStarts2 = lineStarts.Clone()
@@ -1936,7 +1943,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
     fn UpdateTitle(self) void {
         self.SyncActions()
         if self.Document().IsNull() {
-            self.base().SetTitle(i18n.Tr("Reader"))
+            self.base().SetTitle(i18n.TrIn("singularity-reader", "Reader"))
             return
         }
         self.base().SetTitle(("• " if self.Document().Modified() else "") + self.Document().Title())
@@ -1950,9 +1957,9 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
     fn Save(self) bool {
         if self.Document().IsNull() return true
         if !self.Document().File().QueryExists() return self.SaveAs(.None)
-        if !self.Document().CanOverwrite() return self.SaveAs(.Some(i18n.Fill1(i18n.Tr("\"%s\" is read-only here. Choose where to save your copy."), self.Document().Title())))
+        if !self.Document().CanOverwrite() return self.SaveAs(.Some(i18n.Fill1(i18n.TrIn("singularity-reader", "\"%s\" is read-only here. Choose where to save your copy."), self.Document().Title())))
         const done = self.Document().Save(self.Document().File()) else fault {
-            self.ShowError(i18n.Tr("Couldn't save the document"), fault.Message)
+            self.ShowError(i18n.TrIn("singularity-reader", "Couldn't save the document"), fault.Message)
             return false
         }
         discard done
@@ -1966,21 +1973,21 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
         if self.Document().IsNull() return true
         const file = self.Document().File()
         const dialog = sit.NewFileDialog()
-        dialog.SetTitle(cells.Or(reason, i18n.Tr("Save Document")))
+        dialog.SetTitle(cells.Or(reason, i18n.TrIn("singularity-reader", "Save Document")))
         const folder = file.GetParent()
         if !folder.IsNull() && folder.QueryExists() { dialog.SetInitialFolder(cells.OrEmpty(folder.GetPath())) }
         var name = cells.Or(file.GetBasename(), "document.pdf")
         if !reason.IsNone() && strings.EndsWith(values.Down(name), ".pdf") {
-            name = i18n.Fill1(i18n.Tr("%s (annotated).pdf"), cells.Substring(name, 0, cells.Length(name) - 4))
+            name = i18n.Fill1(i18n.TrIn("singularity-reader", "%s (annotated).pdf"), cells.Substring(name, 0, cells.Length(name) - 4))
         }
         dialog.SetInitialName(name)
         const target = appcore.ChooseSave(.Some(self.base().Window), dialog) else fault {
-            if !fault.Matches("Sit.DialogError.DISMISSED") { self.ShowError(i18n.Tr("Couldn't save the document"), fault.Message) }
+            if !fault.Matches("Sit.DialogError.DISMISSED") { self.ShowError(i18n.TrIn("singularity-reader", "Couldn't save the document"), fault.Message) }
             return false
         }
         if target.IsNull() return false
         const done = self.Document().Save(target) else fault {
-            self.ShowError(i18n.Tr("Couldn't save the document"), fault.Message)
+            self.ShowError(i18n.TrIn("singularity-reader", "Couldn't save the document"), fault.Message)
             return false
         }
         discard done
@@ -1991,7 +1998,7 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
     }
 
     fn ShowError(self, title String, detail String) void {
-        const dlg = sinty.NewMessageDialog(self.base().Window, title, "dialog-error", detail, i18n.Tr("Close"))
+        const dlg = sinty.NewMessageDialog(self.base().Window, title, "dialog-error", detail, i18n.TrIn("singularity-reader", "Close"))
         dlg.Present()
     }
 
@@ -2022,8 +2029,8 @@ struct ReaderWindow implements cells.Handle<ReaderWindow> {
 
     fn OnCloseRequest(self) bool {
         if self.ClosingConfirmed() || self.Document().IsNull() || !self.Document().Modified() return false
-        const dlg = sinty.NewConfirmDialog(self.base().Window, i18n.Tr("Save Changes?"), "application-pdf", i18n.Fill1(i18n.Tr("Unsaved annotations to \"%s\" will be lost."), self.Document().Title()), i18n.Tr("Save"), sinty.ConfirmActionStyle.Suggested)
-        dlg.SetSecondary(i18n.Tr("Discard"), sinty.ConfirmActionStyle.Destructive)
+        const dlg = sinty.NewConfirmDialog(self.base().Window, i18n.TrIn("singularity-reader", "Save Changes?"), "application-pdf", i18n.Fill1(i18n.TrIn("singularity-reader", "Unsaved annotations to \"%s\" will be lost."), self.Document().Title()), i18n.TrIn("singularity-reader", "Save"), sinty.ConfirmActionStyle.Suggested)
+        dlg.SetSecondary(i18n.TrIn("singularity-reader", "Discard"), sinty.ConfirmActionStyle.Destructive)
         const owner2 = self.Clone()
         discard dlg.OnResponse(fn(r sinty.ConfirmResponse) void capture($owner2) {
             if r == sinty.ConfirmResponse.Secondary {
@@ -2137,10 +2144,10 @@ fn freshReaderWindow(base sinty.AppWindow) ReaderWindow {
 }
 
 fn NewReaderWindow(app ReaderApp) ReaderWindow {
-    const made = freshReaderWindow(app.Host().NewWindow(i18n.Tr("Reader"), 1180, 860))
+    const made = freshReaderWindow(app.Host().NewWindow(i18n.TrIn("singularity-reader", "Reader"), 1180, 860))
     rememberReaderWindow(made)
     made.SetApp(app.Clone())
-    made.base().SetTitle(i18n.Tr("Reader"))
+    made.base().SetTitle(i18n.TrIn("singularity-reader", "Reader"))
     made.SetSignatures(app.Signatures())
     made.SetView(NewDocumentView(app.Settings()))
     made.SetSidebar(NewReaderSidebar(made.View()))
@@ -2206,12 +2213,12 @@ fn NewReaderWindow(app ReaderApp) ReaderWindow {
     })
     const owner6 = made.Clone()
     discard made.View().OnZoomChanged(fn() void capture($owner6) {
-        owner6.ZoomBubble().SetTooltipText(i18n.Fill1(i18n.Tr("Zoom %d%%"), format.I32(values.IntOfF64(numeric.Round(owner6.View().Zoom() * 100.0)))))
+        owner6.ZoomBubble().SetTooltipText(i18n.Fill1(i18n.TrIn("singularity-reader", "Zoom %d%%"), format.I32(values.IntOfF64(numeric.Round(owner6.View().Zoom() * 100.0)))))
     })
     const owner7 = made.Clone()
     discard made.View().OnSearchUpdated(fn(count i32, current i32) void capture($owner7) {
         owner7.SearchStatus().SetVisible(true)
-        owner7.SearchStatus().SetLabel(i18n.Tr("No results") if count == 0 else format.I32(current + 1) + " / " + format.I32(count))
+        owner7.SearchStatus().SetLabel(i18n.TrIn("singularity-reader", "No results") if count == 0 else format.I32(current + 1) + " / " + format.I32(count))
     })
     const owner9 = made.Clone()
     discard made.View().OnLinkActivated(fn(uri String) void capture($owner9) {
@@ -2231,7 +2238,7 @@ fn NewReaderWindow(app ReaderApp) ReaderWindow {
     const app3 = app.Clone()
     const owner14 = made.Clone()
     discard made.View().OnNoteRequested(fn(page i32, x f64, y f64, widget sit.WidgetRef) void capture($app3, $owner14) {
-        const prompt = NewTextPrompt(i18n.Tr("New Note"), "", i18n.Tr("Add"))
+        const prompt = NewTextPrompt(i18n.TrIn("singularity-reader", "New Note"), "", i18n.TrIn("singularity-reader", "Add"))
         const owner13 = owner14.Clone()
         const app2 = app3.Clone()
         discard prompt.OnSubmitted(fn(text String) void capture($owner13, page, x, y, $app2) {
@@ -2242,7 +2249,7 @@ fn NewReaderWindow(app ReaderApp) ReaderWindow {
     const app5 = app.Clone()
     const owner17 = made.Clone()
     discard made.View().OnTextRequested(fn(page i32, area poppler.Rectangle, widget sit.WidgetRef) void capture($app5, $owner17) {
-        const prompt = NewTextPrompt(i18n.Tr("Text"), "", i18n.Tr("Add"))
+        const prompt = NewTextPrompt(i18n.TrIn("singularity-reader", "Text"), "", i18n.TrIn("singularity-reader", "Add"))
         const owner15 = owner17.Clone()
         const app4 = app5.Clone()
         discard prompt.OnSubmitted(fn(text String) void capture(area, $owner15, page, $app4) {
@@ -2297,8 +2304,8 @@ fn ReaderWindowFriendlyFolder(file platform.File) String {
 fn ReaderWindowRecentDate(dt platform.DateTime) String {
     const now = platform.DateTimeNowLocal()
     const diff = now.Difference(dt)
-    if diff < 86400000000 && now.GetDayOfMonth() == dt.GetDayOfMonth() return i18n.Tr("Today")
-    if diff < i64.From(2) * 86400000000 return i18n.Tr("Yesterday")
+    if diff < 86400000000 && now.GetDayOfMonth() == dt.GetDayOfMonth() return i18n.TrIn("singularity-reader", "Today")
+    if diff < i64.From(2) * 86400000000 return i18n.TrIn("singularity-reader", "Yesterday")
     if diff < i64.From(7) * 86400000000 return dt.Format("%A")
     return dt.Format("%d %b %Y")
 }
@@ -2306,6 +2313,6 @@ fn ReaderWindowRecentDate(dt platform.DateTime) String {
 fn ReaderWindowAddRecent(file platform.File, page i32) void {
     var entry = sit.NewRecentData("application/pdf", "Reader", "singularity-reader %u")
     entry.DisplayName = file.GetBasename()
-    entry.Description = .Some(i18n.Fill1(i18n.Tr("page %d"), format.I32(page + 1)))
+    entry.Description = .Some(i18n.Fill1(i18n.TrIn("singularity-reader", "page %d"), format.I32(page + 1)))
     discard values.Must(sit.RecentManagerGetDefault()).AddFull(file.GetUri(), entry)
 }

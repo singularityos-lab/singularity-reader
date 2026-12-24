@@ -193,7 +193,7 @@ struct ProContext implements cells.Handle<ProContext> {
         }
         match failure {
             Some(e): {
-                self.ErrorDialog(i18n.Tr("Couldn't read the document"), e.Message)
+                self.ErrorDialog(i18n.TrIn("singularity-reader", "Couldn't read the document"), e.Message)
                 return pdfengine.NoDocument()
             }
             None: {}
@@ -231,7 +231,7 @@ struct ProContext implements cells.Handle<ProContext> {
         }
         match failure {
             Some(e): {
-                self.ErrorDialog(i18n.Tr("The operation could not be completed"), e.Message)
+                self.ErrorDialog(i18n.TrIn("singularity-reader", "The operation could not be completed"), e.Message)
                 return false
             }
             None: {}
@@ -244,7 +244,7 @@ struct ProContext implements cells.Handle<ProContext> {
     }
 
     fn ErrorDialog(self, title String, detail String) void {
-        messageDialog(self.Window().base().Window, title, "dialog-error", detail, i18n.Tr("Close")).Present()
+        messageDialog(self.Window().base().Window, title, "dialog-error", detail, i18n.TrIn("singularity-reader", "Close")).Present()
     }
 
     fn BaseName(self) String {
@@ -302,7 +302,7 @@ struct ProContext implements cells.Handle<ProContext> {
         discard done
         if values.RenameFile(tmp, cells.OrEmpty(path)) != 0 {
             discard values.RemoveFile(tmp)
-            return .Err(values.NewFault("GLib.IOError.FAILED", i18n.Tr("Couldn't write the file")))
+            return .Err(values.NewFault("GLib.IOError.FAILED", i18n.TrIn("singularity-reader", "Couldn't write the file")))
         }
         .Ok(true)
     }
@@ -314,7 +314,7 @@ struct ProContext implements cells.Handle<ProContext> {
     fn ParsePages(self, text String, total i32) cells.List<i32> {
         var result = cells.Ints()
         const t = cells.Strip(text)
-        if t == "" || values.Down(t) == values.Down(i18n.Tr("all")) {
+        if t == "" || values.Down(t) == values.Down(i18n.TrIn("singularity-reader", "all")) {
             for i in range(0, total, 1) {
                 result.Add(i)
             }

@@ -126,7 +126,7 @@ struct ToolPanel implements cells.Handle<ToolPanel> {
             self.SetActive(NoToolPage())
         }
         self.Stack().SetVisibleChildName("hub")
-        self.TitleLabel().SetLabel(i18n.Tr("Tools"))
+        self.TitleLabel().SetLabel(i18n.TrIn("singularity-reader", "Tools"))
         self.BackButton().SetVisible(false)
         self.base.Footer().SetVisible(false)
         self.base.Scroller().GetVadjustment().SetValue(0.0)
@@ -156,7 +156,7 @@ struct ToolPanel implements cells.Handle<ToolPanel> {
 
     fn Current(self) String {
         const found = self.Stack().GetVisibleChildName()
-        return strings.Copy(found) if !false else "hub"
+        return strings.Copy(found) if found != "" else "hub"
     }
 
     fn LeaveActive(self) void {
@@ -201,13 +201,13 @@ fn NewToolPanel(ctx ProContext) ToolPanel {
     made.SetBackButton(sit.NewButtonFromIconName("go-previous-symbolic"))
     made.BackButton().AddCssClass("sx-inspector-more")
     made.BackButton().SetValign(sit.Align.Center)
-    made.BackButton().SetTooltipText(i18n.Tr("All Tools"))
+    made.BackButton().SetTooltipText(i18n.TrIn("singularity-reader", "All Tools"))
     const owner = made.Clone()
     discard made.BackButton().OnClicked(fn() void capture($owner) {
         owner.ShowHub()
     })
     made.base.Header().Append(made.BackButton())
-    made.SetTitleLabel(sit.NewLabel(i18n.Tr("Tools")))
+    made.SetTitleLabel(sit.NewLabel(i18n.TrIn("singularity-reader", "Tools")))
     made.TitleLabel().AddCssClass("title-4")
     made.TitleLabel().SetHexpand(true)
     made.TitleLabel().SetXalign(0.0)
@@ -216,7 +216,7 @@ fn NewToolPanel(ctx ProContext) ToolPanel {
     const close = sit.NewButtonFromIconName("window-close-symbolic")
     close.AddCssClass("sx-inspector-more")
     close.SetValign(sit.Align.Center)
-    close.SetTooltipText(i18n.Tr("Close Tools"))
+    close.SetTooltipText(i18n.TrIn("singularity-reader", "Close Tools"))
     const owner2 = made.Clone()
     discard close.OnClicked(fn() void capture($owner2) {
         owner2.EmitCloseRequested()

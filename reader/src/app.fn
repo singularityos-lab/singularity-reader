@@ -60,21 +60,12 @@ struct DocumentHistory implements cells.Handle<DocumentHistory> {
         self.Keyfile().SetInt64(file.GetUri(), "time", platform.DateTimeNowUtc().ToUnix())
         const groups = self.Keyfile().GetGroups()
         if groups.Size() > 300 {
-            var failure Option<values.Fault> = .None
-            while true {
-                const done = self.Keyfile().RemoveGroup(groups.At(0)) else fault {
-                    failure = .Some(fault)
-                    break
-                }
-                discard done
-                break
-            }
+            discard self.Keyfile().RemoveGroup(groups.At(0))
         }
-        var failure Option<values.Fault> = .None
         while true {
-            discard values.MakeDirectories(values.DirectoryName(self.Path()))
+            discard values.MakePrivateDirectories(values.DirectoryName(self.Path()))
             const got = self.Keyfile().SaveToFile(self.Path()) else fault {
-                failure = .Some(fault)
+                discard fault
                 break
             }
             break
@@ -100,14 +91,7 @@ fn freshDocumentHistory() DocumentHistory {
 fn NewDocumentHistory() DocumentHistory {
     const made = freshDocumentHistory()
     made.SetPath(values.JoinPath([xdg.StateHome(), "singularity-reader", "history.ini"]))
-    var failure Option<values.Fault> = .None
-    while true {
-        const got = made.Keyfile().LoadFromFile(made.Path(), 0) else fault {
-            failure = .Some(fault)
-            break
-        }
-        break
-    }
+    discard made.Keyfile().LoadFromFile(made.Path(), 0)
     made
 }
 
@@ -267,88 +251,88 @@ struct ReaderApp implements cells.Handle<ReaderApp> {
         const menu = sit.NewMenu()
         const fileMenu = sit.NewMenu()
         const f1 = sit.NewMenu()
-        f1.Append(.Some(i18n.Tr("Open…")), .Some("app.open"))
-        f1.Append(.Some(i18n.Tr("Open from Online Account…")), .Some("app.open-online"))
+        f1.Append(.Some(i18n.TrIn("singularity-reader", "Open…")), .Some("app.open"))
+        f1.Append(.Some(i18n.TrIn("singularity-reader", "Open from Online Account…")), .Some("app.open-online"))
         fileMenu.AppendSection(.None, f1)
         const f2 = sit.NewMenu()
-        f2.Append(.Some(i18n.Tr("Save")), .Some("win.save"))
-        f2.Append(.Some(i18n.Tr("Save As…")), .Some("win.save-as"))
-        f2.Append(.Some(i18n.Tr("Save to Online Account…")), .Some("win.save-online"))
-        f2.Append(.Some(i18n.Tr("Print…")), .Some("win.print"))
-        f2.Append(.Some(i18n.Tr("Share…")), .Some("win.share"))
+        f2.Append(.Some(i18n.TrIn("singularity-reader", "Save")), .Some("win.save"))
+        f2.Append(.Some(i18n.TrIn("singularity-reader", "Save As…")), .Some("win.save-as"))
+        f2.Append(.Some(i18n.TrIn("singularity-reader", "Save to Online Account…")), .Some("win.save-online"))
+        f2.Append(.Some(i18n.TrIn("singularity-reader", "Print…")), .Some("win.print"))
+        f2.Append(.Some(i18n.TrIn("singularity-reader", "Share…")), .Some("win.share"))
         fileMenu.AppendSection(.None, f2)
         const f3 = sit.NewMenu()
-        f3.Append(.Some(i18n.Tr("Close Document")), .Some("win.close-document"))
+        f3.Append(.Some(i18n.TrIn("singularity-reader", "Close Document")), .Some("win.close-document"))
         fileMenu.AppendSection(.None, f3)
         const f4 = sit.NewMenu()
-        f4.Append(.Some(i18n.Tr("Close Window")), .Some("win.close"))
-        f4.Append(.Some(i18n.Tr("Quit")), .Some("app.quit"))
+        f4.Append(.Some(i18n.TrIn("singularity-reader", "Close Window")), .Some("win.close"))
+        f4.Append(.Some(i18n.TrIn("singularity-reader", "Quit")), .Some("app.quit"))
         fileMenu.AppendSection(.None, f4)
-        menu.AppendSubmenu(.Some(i18n.Tr("File")), fileMenu)
+        menu.AppendSubmenu(.Some(i18n.TrIn("singularity-reader", "File")), fileMenu)
         const editMenu = sit.NewMenu()
         const e1 = sit.NewMenu()
-        e1.Append(.Some(i18n.Tr("Copy")), .Some("win.copy"))
+        e1.Append(.Some(i18n.TrIn("singularity-reader", "Copy")), .Some("win.copy"))
         editMenu.AppendSection(.None, e1)
         const e2 = sit.NewMenu()
-        e2.Append(.Some(i18n.Tr("Find")), .Some("win.find"))
-        e2.Append(.Some(i18n.Tr("Find Next")), .Some("win.find-next"))
-        e2.Append(.Some(i18n.Tr("Find Previous")), .Some("win.find-previous"))
+        e2.Append(.Some(i18n.TrIn("singularity-reader", "Find")), .Some("win.find"))
+        e2.Append(.Some(i18n.TrIn("singularity-reader", "Find Next")), .Some("win.find-next"))
+        e2.Append(.Some(i18n.TrIn("singularity-reader", "Find Previous")), .Some("win.find-previous"))
         editMenu.AppendSection(.None, e2)
         const e3 = sit.NewMenu()
-        e3.Append(.Some(i18n.Tr("Settings")), .Some("app.settings"))
+        e3.Append(.Some(i18n.TrIn("singularity-reader", "Settings")), .Some("app.settings"))
         editMenu.AppendSection(.None, e3)
-        menu.AppendSubmenu(.Some(i18n.Tr("Edit")), editMenu)
+        menu.AppendSubmenu(.Some(i18n.TrIn("singularity-reader", "Edit")), editMenu)
         const viewMenu = sit.NewMenu()
         const v1 = sit.NewMenu()
-        v1.Append(.Some(i18n.Tr("Show Sidebar")), .Some("win.sidebar"))
+        v1.Append(.Some(i18n.TrIn("singularity-reader", "Show Sidebar")), .Some("win.sidebar"))
         viewMenu.AppendSection(.None, v1)
         const v2 = sit.NewMenu()
-        v2.Append(.Some(i18n.Tr("Zoom In")), .Some("win.zoom-in"))
-        v2.Append(.Some(i18n.Tr("Zoom Out")), .Some("win.zoom-out"))
-        v2.Append(.Some(i18n.Tr("Actual Size")), .Some("win.zoom-reset"))
-        v2.Append(.Some(i18n.Tr("Fit Width")), .Some("win.zoom-fit"))
-        v2.Append(.Some(i18n.Tr("Fit Page")), .Some("win.zoom-page"))
+        v2.Append(.Some(i18n.TrIn("singularity-reader", "Zoom In")), .Some("win.zoom-in"))
+        v2.Append(.Some(i18n.TrIn("singularity-reader", "Zoom Out")), .Some("win.zoom-out"))
+        v2.Append(.Some(i18n.TrIn("singularity-reader", "Actual Size")), .Some("win.zoom-reset"))
+        v2.Append(.Some(i18n.TrIn("singularity-reader", "Fit Width")), .Some("win.zoom-fit"))
+        v2.Append(.Some(i18n.TrIn("singularity-reader", "Fit Page")), .Some("win.zoom-page"))
         viewMenu.AppendSection(.None, v2)
-        menu.AppendSubmenu(.Some(i18n.Tr("View")), viewMenu)
+        menu.AppendSubmenu(.Some(i18n.TrIn("singularity-reader", "View")), viewMenu)
         const goMenu = sit.NewMenu()
         const g1 = sit.NewMenu()
-        g1.Append(.Some(i18n.Tr("Previous Page")), .Some("win.previous-page"))
-        g1.Append(.Some(i18n.Tr("Next Page")), .Some("win.next-page"))
+        g1.Append(.Some(i18n.TrIn("singularity-reader", "Previous Page")), .Some("win.previous-page"))
+        g1.Append(.Some(i18n.TrIn("singularity-reader", "Next Page")), .Some("win.next-page"))
         goMenu.AppendSection(.None, g1)
         const g2 = sit.NewMenu()
-        g2.Append(.Some(i18n.Tr("First Page")), .Some("win.first-page"))
-        g2.Append(.Some(i18n.Tr("Last Page")), .Some("win.last-page"))
-        g2.Append(.Some(i18n.Tr("Go to Page…")), .Some("win.go-to-page"))
+        g2.Append(.Some(i18n.TrIn("singularity-reader", "First Page")), .Some("win.first-page"))
+        g2.Append(.Some(i18n.TrIn("singularity-reader", "Last Page")), .Some("win.last-page"))
+        g2.Append(.Some(i18n.TrIn("singularity-reader", "Go to Page…")), .Some("win.go-to-page"))
         goMenu.AppendSection(.None, g2)
-        menu.AppendSubmenu(.Some(i18n.Tr("Go")), goMenu)
+        menu.AppendSubmenu(.Some(i18n.TrIn("singularity-reader", "Go")), goMenu)
         const toolsMenu = sit.NewMenu()
         const t1 = sit.NewMenu()
-        t1.Append(.Some(i18n.Tr("Select Text")), .Some("win.tool-select"))
+        t1.Append(.Some(i18n.TrIn("singularity-reader", "Select Text")), .Some("win.tool-select"))
         toolsMenu.AppendSection(.None, t1)
         const t2 = sit.NewMenu()
-        t2.Append(.Some(i18n.Tr("Highlight")), .Some("win.tool-highlight"))
-        t2.Append(.Some(i18n.Tr("Underline")), .Some("win.tool-underline"))
-        t2.Append(.Some(i18n.Tr("Strikeout")), .Some("win.tool-strikeout"))
-        t2.Append(.Some(i18n.Tr("Squiggly")), .Some("win.tool-squiggly"))
+        t2.Append(.Some(i18n.TrIn("singularity-reader", "Highlight")), .Some("win.tool-highlight"))
+        t2.Append(.Some(i18n.TrIn("singularity-reader", "Underline")), .Some("win.tool-underline"))
+        t2.Append(.Some(i18n.TrIn("singularity-reader", "Strikeout")), .Some("win.tool-strikeout"))
+        t2.Append(.Some(i18n.TrIn("singularity-reader", "Squiggly")), .Some("win.tool-squiggly"))
         toolsMenu.AppendSection(.None, t2)
         const t3 = sit.NewMenu()
-        t3.Append(.Some(i18n.Tr("Pen")), .Some("win.tool-pen"))
-        t3.Append(.Some(i18n.Tr("Highlighter Pen")), .Some("win.tool-highlighter-pen"))
-        t3.Append(.Some(i18n.Tr("Note")), .Some("win.tool-note"))
-        t3.Append(.Some(i18n.Tr("Text Box")), .Some("win.tool-text"))
+        t3.Append(.Some(i18n.TrIn("singularity-reader", "Pen")), .Some("win.tool-pen"))
+        t3.Append(.Some(i18n.TrIn("singularity-reader", "Highlighter Pen")), .Some("win.tool-highlighter-pen"))
+        t3.Append(.Some(i18n.TrIn("singularity-reader", "Note")), .Some("win.tool-note"))
+        t3.Append(.Some(i18n.TrIn("singularity-reader", "Text Box")), .Some("win.tool-text"))
         toolsMenu.AppendSection(.None, t3)
         const t4 = sit.NewMenu()
-        t4.Append(.Some(i18n.Tr("Sign…")), .Some("win.sign"))
+        t4.Append(.Some(i18n.TrIn("singularity-reader", "Sign…")), .Some("win.sign"))
         toolsMenu.AppendSection(.None, t4)
         const t5 = sit.NewMenu()
-        t5.Append(.Some(i18n.Tr("All Tools")), .Some("win.tools"))
+        t5.Append(.Some(i18n.TrIn("singularity-reader", "All Tools")), .Some("win.tools"))
         const ids = cells.TextsOf(["edit", "organize", "comment", "fill", "prepare", "sign", "redact", "protect", "ocr", "export", "optimize", "standards", "accessibility", "compare"])
-        const labels = cells.TextsOf([i18n.Tr("Edit PDF"), i18n.Tr("Organize Pages"), i18n.Tr("Comment"), i18n.Tr("Fill and Sign"), i18n.Tr("Prepare Form"), i18n.Tr("Digital Signature"), i18n.Tr("Redact"), i18n.Tr("Protect"), i18n.Tr("Recognize Text"), i18n.Tr("Export and Create"), i18n.Tr("Optimize"), i18n.Tr("Standards and Preflight"), i18n.Tr("Accessibility"), i18n.Tr("Compare Files")])
+        const labels = cells.TextsOf([i18n.TrIn("singularity-reader", "Edit PDF"), i18n.TrIn("singularity-reader", "Organize Pages"), i18n.TrIn("singularity-reader", "Comment"), i18n.TrIn("singularity-reader", "Fill and Sign"), i18n.TrIn("singularity-reader", "Prepare Form"), i18n.TrIn("singularity-reader", "Digital Signature"), i18n.TrIn("singularity-reader", "Redact"), i18n.TrIn("singularity-reader", "Protect"), i18n.TrIn("singularity-reader", "Recognize Text"), i18n.TrIn("singularity-reader", "Export and Create"), i18n.TrIn("singularity-reader", "Optimize"), i18n.TrIn("singularity-reader", "Standards and Preflight"), i18n.TrIn("singularity-reader", "Accessibility"), i18n.TrIn("singularity-reader", "Compare Files")])
         for i in range(0, ids.Size(), 1) {
             t5.Append(.Some(labels.At(i)), .Some("app.tool::" + ids.At(i)))
         }
         toolsMenu.AppendSection(.None, t5)
-        menu.AppendSubmenu(.Some(i18n.Tr("Tools")), toolsMenu)
+        menu.AppendSubmenu(.Some(i18n.TrIn("singularity-reader", "Tools")), toolsMenu)
         self.base().SetMenubar(menu)
     }
 
@@ -405,9 +389,9 @@ struct ReaderApp implements cells.Handle<ReaderApp> {
 
     fn ChooseFile(self, parent ReaderWindow) void {
         const dialog = sit.NewFileDialog()
-        dialog.SetTitle(i18n.Tr("Open Document"))
+        dialog.SetTitle(i18n.TrIn("singularity-reader", "Open Document"))
         const filter = sit.NewFileFilter()
-        filter.SetName(i18n.Tr("PDF Documents"))
+        filter.SetName(i18n.TrIn("singularity-reader", "PDF Documents"))
         filter.AddMimeType("application/pdf")
         filter.AddSuffix("pdf")
         dialog.SetFilters([filter])
@@ -443,10 +427,9 @@ struct ReaderApp implements cells.Handle<ReaderApp> {
                 if target.IsNull() { target = NewReaderWindow(self) }
                 target.base().Present()
                 var raw = values.NewOctets(0)
-                var failure2 Option<values.Fault> = .None
                 while true {
                     const got = values.ReadFile(cells.OrEmpty(file.GetPath())) else fault {
-                        failure2 = .Some(fault)
+                        discard fault
                         break
                     }
                     raw = got.Clone()
@@ -458,7 +441,7 @@ struct ReaderApp implements cells.Handle<ReaderApp> {
                     if e.Matches("Poppler.Error.ENCRYPTED") {
                         self.AskPassword(file, target, !password.IsNone())
                     } else {
-                        const dlg = messageDialog(target.base().Window, i18n.Tr("Cannot Open Document"), "dialog-error", i18n.Fill2(i18n.Tr("Can't open \"%s\": %s"), cells.OrEmpty(file.GetBasename()), e.Message), i18n.Tr("Close"))
+                        const dlg = messageDialog(target.base().Window, i18n.TrIn("singularity-reader", "Cannot Open Document"), "dialog-error", i18n.Fill2(i18n.TrIn("singularity-reader", "Can't open \"%s\": %s"), cells.OrEmpty(file.GetBasename()), e.Message), i18n.TrIn("singularity-reader", "Close"))
                         dlg.Present()
                     }
                 }
@@ -478,24 +461,24 @@ struct ReaderApp implements cells.Handle<ReaderApp> {
     }
 
     fn AskCertificate(self, file platform.File, raw values.Octets, parent ReaderWindow, problem Option<String>) void {
-        var text Option<String> = .Some(i18n.Fill1(i18n.Tr("\"%s\" is encrypted for specific people. Choose your certificate file to open it."), cells.OrEmpty(file.GetBasename())))
+        var text Option<String> = .Some(i18n.Fill1(i18n.TrIn("singularity-reader", "\"%s\" is encrypted for specific people. Choose your certificate file to open it."), cells.OrEmpty(file.GetBasename())))
         if !problem.IsNone() {
             text = cells.CopyOption(problem)
         }
-        const dlg = sinty.NewConfirmDialog(parent.base().Window, i18n.Tr("Certificate Required"), "dialog-password", cells.OrEmpty(text), i18n.Tr("Open"), sinty.ConfirmActionStyle.Suggested)
+        const dlg = sinty.NewConfirmDialog(parent.base().Window, i18n.TrIn("singularity-reader", "Certificate Required"), "dialog-password", cells.OrEmpty(text), i18n.TrIn("singularity-reader", "Open"), sinty.ConfirmActionStyle.Suggested)
         const chosen = values.NewVar<Option<String>>(.None, fn(value Option<String>) Option<String> { cells.CopyOption(value) })
-        const pick = sit.NewButtonWithLabel(i18n.Tr("Choose Certificate…"))
+        const pick = sit.NewButtonWithLabel(i18n.TrIn("singularity-reader", "Choose Certificate…"))
         dlg.CustomArea().Append(pick)
         const entry = sit.NewPasswordEntry()
         entry.SetShowPeekIcon(true)
-        entry.SetPlaceholderText(i18n.Tr("Certificate password"))
+        entry.SetPlaceholderText(i18n.TrIn("singularity-reader", "Certificate password"))
         dlg.CustomArea().Append(entry)
         const chosen3 = chosen.Clone()
         discard pick.OnClicked(fn() void capture(dlg, $chosen3, pick) {
             const fd = sit.NewFileDialog()
-            fd.SetTitle(i18n.Tr("Choose Certificate"))
+            fd.SetTitle(i18n.TrIn("singularity-reader", "Choose Certificate"))
             const filter = sit.NewFileFilter()
-            filter.SetName(i18n.Tr("Certificates"))
+            filter.SetName(i18n.TrIn("singularity-reader", "Certificates"))
             filter.AddSuffix("p12")
             filter.AddSuffix("pfx")
             fd.SetFilters([filter])
@@ -533,7 +516,7 @@ struct ReaderApp implements cells.Handle<ReaderApp> {
                     name = cells.Substring(name, 0, cells.Length(name) - 4)
                 }
                 const parentDir = file2.GetParent()
-                const copy = parentDir.GetChild(i18n.Fill1(i18n.Tr("%s (decrypted).pdf"), name)) if !parentDir.IsNull() else platform.FileForPath(i18n.Fill1(i18n.Tr("%s (decrypted).pdf"), name))
+                const copy = parentDir.GetChild(i18n.Fill1(i18n.TrIn("singularity-reader", "%s (decrypted).pdf"), name)) if !parentDir.IsNull() else platform.FileForPath(i18n.Fill1(i18n.TrIn("singularity-reader", "%s (decrypted).pdf"), name))
                 const got3 = NewReaderDocumentFromBytes(copy, plain) else fault {
                     failure = .Some(fault)
                     break
@@ -554,7 +537,7 @@ struct ReaderApp implements cells.Handle<ReaderApp> {
     }
 
     fn AskPassword(self, file platform.File, parent ReaderWindow, retry bool) void {
-        const dlg = sinty.NewConfirmDialog(parent.base().Window, i18n.Tr("Password Required"), "dialog-password", i18n.Tr("The password was not correct. Try again.") if retry else i18n.Fill1(i18n.Tr("\"%s\" is protected with a password."), cells.OrEmpty(file.GetBasename())), i18n.Tr("Unlock"), sinty.ConfirmActionStyle.Suggested)
+        const dlg = sinty.NewConfirmDialog(parent.base().Window, i18n.TrIn("singularity-reader", "Password Required"), "dialog-password", i18n.TrIn("singularity-reader", "The password was not correct. Try again.") if retry else i18n.Fill1(i18n.TrIn("singularity-reader", "\"%s\" is protected with a password."), cells.OrEmpty(file.GetBasename())), i18n.TrIn("singularity-reader", "Unlock"), sinty.ConfirmActionStyle.Suggested)
         const entry = sit.NewPasswordEntry()
         entry.SetShowPeekIcon(true)
         dlg.CustomArea().Append(entry)
@@ -685,7 +668,7 @@ fn exportCollab(host sinty.AppHost) Option<own sinty.Export> {
 /// Runs the application to its end.
 fn Main(args [String]) i32 {
     i18n.SetLocale("singularity-reader", i18n.ProgramLocaleDirectory())
-    sinty.RunApp<ReaderState>("dev.sinty.reader", "singularity-reader", i18n.Tr("Reader"), true, args, fn(host sinty.AppHost) ReaderState {
+    sinty.RunApp<ReaderState>("dev.sinty.reader", "singularity-reader", i18n.TrIn("singularity-reader", "Reader"), true, args, fn(host sinty.AppHost) ReaderState {
         ReaderState { app = NewReaderApp(host) collab = .None }
     })
 }

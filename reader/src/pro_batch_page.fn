@@ -136,15 +136,15 @@ struct BatchPage implements cells.Handle<BatchPage> {
     fn SetCancellable(self, value streams.Cancellable) void { self.cell.Edit(fn(&data batchPageData) void capture(value) { data.cancellable = value.Clone() }) }
 
     fn Build(self) void {
-        const folders = self.base.AddGroup(i18n.Tr("Folders"), .None)
-        const row = sinty.NewActionRow(i18n.Tr("PDF Files From…"), i18n.Tr("Choose a folder"))
+        const folders = self.base.AddGroup(i18n.TrIn("singularity-reader", "Folders"), .None)
+        const row = sinty.NewActionRow(i18n.TrIn("singularity-reader", "PDF Files From…"), i18n.TrIn("singularity-reader", "Choose a folder"))
         row.SetIconName("folder-open-symbolic")
         const inRow = row
         const owner2 = self.Clone()
         discard inRow.OnActivated(fn() void capture(inRow, $owner2) {
             const owner = owner2.Clone()
             fibers.Start(fn() void capture($owner, inRow) {
-                const outcome = owner.base.Ctx().ChooseFolder(i18n.Tr("Folder with PDF Files"))
+                const outcome = owner.base.Ctx().ChooseFolder(i18n.TrIn("singularity-reader", "Folder with PDF Files"))
                 owner.SetInput(outcome.Clone())
                 if !owner.Input().IsNull() {
                     inRow.SetSubtitle(owner.Input().GetParseName())
@@ -152,14 +152,14 @@ struct BatchPage implements cells.Handle<BatchPage> {
             })
         })
         folders.AddRow(inRow.AsWidget())
-        const row2 = sinty.NewActionRow(i18n.Tr("Save Results To…"), i18n.Tr("Choose a folder"))
+        const row2 = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Save Results To…"), i18n.TrIn("singularity-reader", "Choose a folder"))
         row2.SetIconName("folder-symbolic")
         const outRow = row2
         const owner4 = self.Clone()
         discard outRow.OnActivated(fn() void capture(outRow, $owner4) {
             const owner3 = owner4.Clone()
             fibers.Start(fn() void capture($owner3, outRow) {
-                const outcome = owner3.base.Ctx().ChooseFolder(i18n.Tr("Folder for the Results"))
+                const outcome = owner3.base.Ctx().ChooseFolder(i18n.TrIn("singularity-reader", "Folder for the Results"))
                 owner3.SetOutput(outcome.Clone())
                 if !owner3.Output().IsNull() {
                     outRow.SetSubtitle(owner3.Output().GetParseName())
@@ -167,18 +167,18 @@ struct BatchPage implements cells.Handle<BatchPage> {
             })
         })
         folders.AddRow(outRow.AsWidget())
-        const steps = self.base.AddGroup(i18n.Tr("Steps"), .Some(i18n.Tr("Applied to every file, in this order.")))
-        self.SetOcrRow(sinty.NewSwitchRow(i18n.Tr("Recognize Text"), "", false))
-        self.SetSanitizeRow(sinty.NewSwitchRow(i18n.Tr("Remove Hidden Information"), "", false))
-        self.SetNumberRow(sinty.NewSwitchRow(i18n.Tr("Number Pages"), "", false))
-        self.SetWatermarkRow(sinty.NewSwitchRow(i18n.Tr("Add Watermark"), "", false))
-        self.SetWatermarkText(sinty.NewEntryRow(i18n.Tr("Watermark Text"), ""))
-        self.WatermarkText().Entry.SetText(i18n.Tr("DRAFT"))
-        self.SetTagRow(sinty.NewSwitchRow(i18n.Tr("Add Accessibility Tags"), "", false))
-        self.SetPdfaRow(sinty.NewSwitchRow(i18n.Tr("Convert to PDF/A-2b"), "", false))
-        self.SetOptimizeRow(sinty.NewSwitchRow(i18n.Tr("Optimize"), "", true))
-        self.SetProtectRow(sinty.NewSwitchRow(i18n.Tr("Protect with Password"), "", false))
-        self.SetPasswordRow(sinty.NewPasswordRow(i18n.Tr("Password"), ""))
+        const steps = self.base.AddGroup(i18n.TrIn("singularity-reader", "Steps"), .Some(i18n.TrIn("singularity-reader", "Applied to every file, in this order.")))
+        self.SetOcrRow(sinty.NewSwitchRow(i18n.TrIn("singularity-reader", "Recognize Text"), "", false))
+        self.SetSanitizeRow(sinty.NewSwitchRow(i18n.TrIn("singularity-reader", "Remove Hidden Information"), "", false))
+        self.SetNumberRow(sinty.NewSwitchRow(i18n.TrIn("singularity-reader", "Number Pages"), "", false))
+        self.SetWatermarkRow(sinty.NewSwitchRow(i18n.TrIn("singularity-reader", "Add Watermark"), "", false))
+        self.SetWatermarkText(sinty.NewEntryRow(i18n.TrIn("singularity-reader", "Watermark Text"), ""))
+        self.WatermarkText().Entry.SetText(i18n.TrIn("singularity-reader", "DRAFT"))
+        self.SetTagRow(sinty.NewSwitchRow(i18n.TrIn("singularity-reader", "Add Accessibility Tags"), "", false))
+        self.SetPdfaRow(sinty.NewSwitchRow(i18n.TrIn("singularity-reader", "Convert to PDF/A-2b"), "", false))
+        self.SetOptimizeRow(sinty.NewSwitchRow(i18n.TrIn("singularity-reader", "Optimize"), "", true))
+        self.SetProtectRow(sinty.NewSwitchRow(i18n.TrIn("singularity-reader", "Protect with Password"), "", false))
+        self.SetPasswordRow(sinty.NewPasswordRow(i18n.TrIn("singularity-reader", "Password"), ""))
         const items = cells.NewList<sit.WidgetRef>(fn(value sit.WidgetRef) sit.WidgetRef { value }, fn(left sit.WidgetRef, right sit.WidgetRef) bool { false })
         items.Add(self.OcrRow().AsWidget())
         items.Add(self.SanitizeRow().AsWidget())
@@ -195,7 +195,7 @@ struct BatchPage implements cells.Handle<BatchPage> {
         }
         followSwitch(self.WatermarkRow(), self.WatermarkText().AsWidget())
         followSwitch(self.ProtectRow(), self.PasswordRow().AsWidget())
-        self.SetResultGroup(self.base.AddGroup(i18n.Tr("Progress"), .None))
+        self.SetResultGroup(self.base.AddGroup(i18n.TrIn("singularity-reader", "Progress"), .None))
         self.ResultGroup().Root.SetVisible(false)
         self.SetProgress(sit.NewProgressBar())
         self.Progress().SetShowText(true)
@@ -212,7 +212,7 @@ struct BatchPage implements cells.Handle<BatchPage> {
         self.ResultGroup().AddRow(progressRow.AsWidget())
         self.SetLog(self.base.TextRow(self.ResultGroup(), ""))
         values.Must(self.Log().GetParent()).SetVisible(false)
-        self.SetRunButton(self.base.FooterButton(i18n.Tr("Run"), true))
+        self.SetRunButton(self.base.FooterButton(i18n.TrIn("singularity-reader", "Run"), true))
         const owner6 = self.Clone()
         discard self.RunButton().OnClicked(fn() void capture($owner6) {
             if !owner6.Cancellable().IsNull() {
@@ -228,7 +228,7 @@ struct BatchPage implements cells.Handle<BatchPage> {
 
     fn Run(self) void {
         if self.Input().IsNull() || self.Output().IsNull() {
-            self.base.Ctx().Toast(i18n.Tr("Choose both folders first"))
+            self.base.Ctx().Toast(i18n.TrIn("singularity-reader", "Choose both folders first"))
             return
         }
         const files = cells.NewList<platform.File>(fn(value platform.File) platform.File { value.Clone() }, fn(left platform.File, right platform.File) bool { false })
@@ -251,7 +251,7 @@ struct BatchPage implements cells.Handle<BatchPage> {
         }
         match failure {
             Some(err): {
-                self.base.Ctx().ErrorDialog(i18n.Tr("Couldn't read the folder"), err.Message)
+                self.base.Ctx().ErrorDialog(i18n.TrIn("singularity-reader", "Couldn't read the folder"), err.Message)
                 return
             }
             None: {}
@@ -260,7 +260,7 @@ struct BatchPage implements cells.Handle<BatchPage> {
             strings.Compare(cells.OrEmpty(a.GetBasename()), cells.OrEmpty(b.GetBasename()))
         })
         self.SetCancellable(streams.NewCancellable())
-        self.RunButton().SetLabel(i18n.Tr("Stop"))
+        self.RunButton().SetLabel(i18n.TrIn("singularity-reader", "Stop"))
         self.ResultGroup().Root.SetVisible(true)
         self.Progress().SetVisible(true)
         const report = cells.NewWriter()
@@ -322,7 +322,7 @@ struct BatchPage implements cells.Handle<BatchPage> {
                     }
                     data = got2.Clone()
                     if remaining > 0 {
-                        report.Append(i18n.Fill2(i18n.Tr("%s: %d PDF/A problems left\n"), cells.OrEmpty(f.GetBasename()), format.I32(remaining)))
+                        report.Append(i18n.Fill2(i18n.TrIn("singularity-reader", "%s: %d PDF/A problems left\n"), cells.OrEmpty(f.GetBasename()), format.I32(remaining)))
                     }
                 }
                 if self.OptimizeRow().GetActive() {
@@ -362,11 +362,11 @@ struct BatchPage implements cells.Handle<BatchPage> {
             discard sit.AddIdle(200, fn() bool capture($resume) { resume.Call() })
             fibers.Pause()
         }
-        report.Prepend(i18n.Fill2(i18n.Tr("%d of %d files processed.\n"), format.I32(ok), format.I32(files.Size())))
+        report.Prepend(i18n.Fill2(i18n.TrIn("singularity-reader", "%d of %d files processed.\n"), format.I32(ok), format.I32(files.Size())))
         self.Log().SetLabel(cells.Strip(report.Text()))
         values.Must(self.Log().GetParent()).SetVisible(true)
         self.Progress().SetVisible(false)
-        self.RunButton().SetLabel(i18n.Tr("Run"))
+        self.RunButton().SetLabel(i18n.TrIn("singularity-reader", "Run"))
         self.SetCancellable(streams.NoCancellable())
     }
 }
@@ -404,7 +404,7 @@ fn freshBatchPage() BatchPage {
 
 fn NewBatchPage() BatchPage {
     const made = freshBatchPage()
-    const title = i18n.Tr("Batch Actions")
+    const title = i18n.TrIn("singularity-reader", "Batch Actions")
     const icon = "system-run-symbolic"
     made.base.base().SetOrientation(sit.Orientation.Vertical)
     made.base.base().SetSpacing(18)

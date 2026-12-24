@@ -211,7 +211,7 @@ fn OperationsRedactPattern(data values.Octets, password String, pattern String, 
         count += areas.Size()
         const report = pdfengine.RedactionApply(engine, p, areas, cells.NullList<f64>(), "")
         if !report.Verified() {
-            return .Err(values.NewFault("GLib.IOError.FAILED", i18n.Fill1(i18n.Tr("Redaction on page %d could not be verified"), format.I32(p + 1))))
+            return .Err(values.NewFault("GLib.IOError.FAILED", i18n.Fill1(i18n.TrIn("singularity-reader", "Redaction on page %d could not be verified"), format.I32(p + 1))))
         }
         p += 1
     }

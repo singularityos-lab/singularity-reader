@@ -32,21 +32,21 @@ struct OptimizePage implements cells.Handle<OptimizePage> {
     fn SetResult(self, value sit.Label) void { self.cell.Edit(fn(&data optimizePageData) void capture(value) { data.result = .Some(value) }) }
 
     fn Build(self) void {
-        const preset = self.base.AddGroup(i18n.Tr("Size"), .None)
-        const quality = sinty.NewSelectionRow(i18n.Tr("Target"), values.PlainTexts(cells.TextsOf([i18n.Tr("Smallest File"), i18n.Tr("Balanced"), i18n.Tr("High Quality")])), i18n.Tr("Balanced"))
+        const preset = self.base.AddGroup(i18n.TrIn("singularity-reader", "Size"), .None)
+        const quality = sinty.NewSelectionRow(i18n.TrIn("singularity-reader", "Target"), values.PlainTexts(cells.TextsOf([i18n.TrIn("singularity-reader", "Smallest File"), i18n.TrIn("singularity-reader", "Balanced"), i18n.TrIn("singularity-reader", "High Quality")])), i18n.TrIn("singularity-reader", "Balanced"))
         preset.AddRow(quality.AsWidget())
-        const downsample = sinty.NewSwitchRow(i18n.Tr("Reduce Image Resolution"), "", true)
+        const downsample = sinty.NewSwitchRow(i18n.TrIn("singularity-reader", "Reduce Image Resolution"), "", true)
         preset.AddRow(downsample.AsWidget())
-        const dpi = sinty.NewSpinRow(i18n.Tr("Image Resolution (dpi)"), "", 50.0, 600.0, 10.0, 150.0)
+        const dpi = sinty.NewSpinRow(i18n.TrIn("singularity-reader", "Image Resolution (dpi)"), "", 50.0, 600.0, 10.0, 150.0)
         preset.AddRow(dpi.AsWidget())
-        const jpeg = sinty.NewSpinRow(i18n.Tr("Photo Quality"), "", 20.0, 100.0, 5.0, 75.0)
+        const jpeg = sinty.NewSpinRow(i18n.TrIn("singularity-reader", "Photo Quality"), "", 20.0, 100.0, 5.0, 75.0)
         preset.AddRow(jpeg.AsWidget())
         discard quality.OnSelected(fn(v String) void capture(dpi, jpeg) {
-            if strings.Equal(v, i18n.Tr("Smallest File")) {
+            if strings.Equal(v, i18n.TrIn("singularity-reader", "Smallest File")) {
                 dpi.Spin.SetValue(96.0)
                 jpeg.Spin.SetValue(55.0)
             } else {
-                if strings.Equal(v, i18n.Tr("High Quality")) {
+                if strings.Equal(v, i18n.TrIn("singularity-reader", "High Quality")) {
                     dpi.Spin.SetValue(300.0)
                     jpeg.Spin.SetValue(90.0)
                 } else {
@@ -55,11 +55,11 @@ struct OptimizePage implements cells.Handle<OptimizePage> {
                 }
             }
         })
-        const cleanup = self.base.AddGroup(i18n.Tr("Cleanup"), .None)
-        const dedupe = sinty.NewSwitchRow(i18n.Tr("Merge Duplicate Images and Fonts"), "", true)
-        const objstm = sinty.NewSwitchRow(i18n.Tr("Compress Document Structure"), i18n.Tr("Needs PDF 1.5 or later to open"), true)
-        const meta = sinty.NewSwitchRow(i18n.Tr("Remove Metadata and Private Data"), "", false)
-        const thumbs = sinty.NewSwitchRow(i18n.Tr("Remove Embedded Thumbnails"), "", true)
+        const cleanup = self.base.AddGroup(i18n.TrIn("singularity-reader", "Cleanup"), .None)
+        const dedupe = sinty.NewSwitchRow(i18n.TrIn("singularity-reader", "Merge Duplicate Images and Fonts"), "", true)
+        const objstm = sinty.NewSwitchRow(i18n.TrIn("singularity-reader", "Compress Document Structure"), i18n.TrIn("singularity-reader", "Needs PDF 1.5 or later to open"), true)
+        const meta = sinty.NewSwitchRow(i18n.TrIn("singularity-reader", "Remove Metadata and Private Data"), "", false)
+        const thumbs = sinty.NewSwitchRow(i18n.TrIn("singularity-reader", "Remove Embedded Thumbnails"), "", true)
         const items = cells.NewList<sinty.SwitchRow>(fn(value sinty.SwitchRow) sinty.SwitchRow { value }, fn(left sinty.SwitchRow, right sinty.SwitchRow) bool { false })
         items.Add(dedupe)
         items.Add(objstm)
@@ -68,8 +68,8 @@ struct OptimizePage implements cells.Handle<OptimizePage> {
         for r in items.Items() {
             cleanup.AddRow(r.AsWidget())
         }
-        const web = self.base.AddGroup(i18n.Tr("Fast Web View"), .Some(i18n.Tr("Writes the file so its first page shows before the rest has downloaded.")))
-        const row = sinty.NewActionRow(i18n.Tr("Save for Fast Web View…"), "")
+        const web = self.base.AddGroup(i18n.TrIn("singularity-reader", "Fast Web View"), .Some(i18n.TrIn("singularity-reader", "Writes the file so its first page shows before the rest has downloaded.")))
+        const row = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Save for Fast Web View…"), "")
         row.SetIconName("document-save-as-symbolic")
         const webRow = row
         const owner2 = self.Clone()
@@ -80,10 +80,10 @@ struct OptimizePage implements cells.Handle<OptimizePage> {
             })
         })
         web.AddRow(webRow.AsWidget())
-        const outcome = self.base.AddGroup(i18n.Tr("Result"), .None)
+        const outcome = self.base.AddGroup(i18n.TrIn("singularity-reader", "Result"), .None)
         outcome.Root.SetVisible(false)
         self.SetResult(self.base.TextRow(outcome, ""))
-        const go = self.base.FooterButton(i18n.Tr("Optimize"), true)
+        const go = self.base.FooterButton(i18n.TrIn("singularity-reader", "Optimize"), true)
         const owner3 = self.Clone()
         discard go.OnClicked(fn() void capture($owner3, downsample, dpi, jpeg, dedupe, objstm, meta, thumbs, outcome) {
             const engine = owner3.base.Ctx().Engine()
@@ -115,13 +115,13 @@ struct OptimizePage implements cells.Handle<OptimizePage> {
                 }
                 discard done
                 outcome.Root.SetVisible(true)
-                owner3.Result().SetLabel(i18n.Fill(i18n.Tr("%s before, %s after. %d images resampled, %d duplicates merged, %d streams compressed."), values.PlainTexts(values.TextList([gio.FormatSize(values.UlongOfI64(before)), gio.FormatSize(values.UlongOfI32(bytes.Size())), format.I32(report.ImagesResampled()), format.I32(report.DuplicatesMerged()), format.I32(report.StreamsCompressed())]))))
-                owner3.base.Ctx().Toast(i18n.Tr("Document optimized"))
+                owner3.Result().SetLabel(i18n.Fill(i18n.TrIn("singularity-reader", "%s before, %s after. %d images resampled, %d duplicates merged, %d streams compressed."), values.PlainTexts(values.TextList([gio.FormatSize(values.UlongOfI64(before)), gio.FormatSize(values.UlongOfI32(bytes.Size())), format.I32(report.ImagesResampled()), format.I32(report.DuplicatesMerged()), format.I32(report.StreamsCompressed())]))))
+                owner3.base.Ctx().Toast(i18n.TrIn("singularity-reader", "Document optimized"))
                 break
             }
             match failure {
                 Some(e): {
-                    owner3.base.Ctx().ErrorDialog(i18n.Tr("The document could not be optimized"), e.Message)
+                    owner3.base.Ctx().ErrorDialog(i18n.TrIn("singularity-reader", "The document could not be optimized"), e.Message)
                 }
                 None: {}
             }
@@ -129,7 +129,7 @@ struct OptimizePage implements cells.Handle<OptimizePage> {
     }
 
     fn SaveLinearized(self) void {
-        const file = self.base.Ctx().ChooseSave(i18n.Tr("Save for Fast Web View"), i18n.Fill1(i18n.Tr("%s (web).pdf"), self.base.Ctx().BaseName()), .Some("application/pdf"), .None)
+        const file = self.base.Ctx().ChooseSave(i18n.TrIn("singularity-reader", "Save for Fast Web View"), i18n.Fill1(i18n.TrIn("singularity-reader", "%s (web).pdf"), self.base.Ctx().BaseName()), .Some("application/pdf"), .None)
         if file.IsNull() return
         var failure Option<values.Fault> = .None
         while true {
@@ -147,12 +147,12 @@ struct OptimizePage implements cells.Handle<OptimizePage> {
                 break
             }
             discard done
-            self.base.Ctx().Toast(i18n.Tr("Saved for fast web view"))
+            self.base.Ctx().Toast(i18n.TrIn("singularity-reader", "Saved for fast web view"))
             break
         }
         match failure {
             Some(e): {
-                self.base.Ctx().ErrorDialog(i18n.Tr("Couldn't save the document"), e.Message)
+                self.base.Ctx().ErrorDialog(i18n.TrIn("singularity-reader", "Couldn't save the document"), e.Message)
             }
             None: {}
         }
@@ -176,7 +176,7 @@ fn freshOptimizePage() OptimizePage {
 
 fn NewOptimizePage() OptimizePage {
     const made = freshOptimizePage()
-    const title = i18n.Tr("Optimize")
+    const title = i18n.TrIn("singularity-reader", "Optimize")
     const icon = "package-x-generic-symbolic"
     made.base.base().SetOrientation(sit.Orientation.Vertical)
     made.base.base().SetSpacing(18)

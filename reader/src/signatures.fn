@@ -39,10 +39,9 @@ struct SignatureStore implements cells.Handle<SignatureStore> {
 
     fn List(self) cells.List<String> {
         const result = cells.Texts()
-        var failure Option<values.Fault> = .None
         while true {
             const got = values.OpenFolder(SignatureStoreDirectory()) else fault {
-                failure = .Some(fault)
+                discard fault
                 break
             }
             const dir = got.Clone()
@@ -56,14 +55,6 @@ struct SignatureStore implements cells.Handle<SignatureStore> {
             }
             break
         }
-        match failure {
-            Some(raised): {
-                if raised.Matches("GLib.FileError") {
-                } else {
-                }
-            }
-            None: {}
-        }
         result.Sort(fn(a String, b String) i32 {
             strings.Compare(strings.Copy(b), strings.Copy(a))
         })
@@ -71,7 +62,7 @@ struct SignatureStore implements cells.Handle<SignatureStore> {
     }
 
     fn Save(self, surface drawing.Picture) Result<String, values.Fault> {
-        discard values.MakeDirectories(SignatureStoreDirectory())
+        discard values.MakePrivateDirectories(SignatureStoreDirectory())
         const path = values.JoinPath([SignatureStoreDirectory(), "signature-" + platform.DateTimeNowUtc().Format("%Y%m%d%H%M%S") + ".png"])
         if !surface.WritePng(path) return .Err(values.NewFault("GLib.IOError.FAILED", "error while writing to output stream"))
         self.EmitChanged()
@@ -426,9 +417,9 @@ struct SignatureDialog implements cells.Handle<SignatureDialog> {
 
     fn ImportImage(self) void {
         const dialog = sit.NewFileDialog()
-        dialog.SetTitle(i18n.Tr("Import Signature"))
+        dialog.SetTitle(i18n.TrIn("singularity-reader", "Import Signature"))
         const filter = sit.NewFileFilter()
-        filter.SetName(i18n.Tr("Images"))
+        filter.SetName(i18n.TrIn("singularity-reader", "Images"))
         filter.AddMimeType("image/png")
         filter.AddMimeType("image/jpeg")
         filter.AddMimeType("image/svg+xml")
@@ -459,7 +450,7 @@ fn signatureDialogFields() signatureDialogData {
 }
 
 fn NewSignatureDialog(parent sit.Window, store SignatureStore) SignatureDialog {
-    const made = SignatureDialog { native = .Some(sinty.NewAppDialog(parent, i18n.Tr("New Signature"), 520, true)) cell = cells.NewCell(signatureDialogFields()) }
+    const made = SignatureDialog { native = .Some(sinty.NewAppDialog(parent, i18n.TrIn("singularity-reader", "New Signature"), 520, true)) cell = cells.NewCell(signatureDialogFields()) }
     made.SetStore(store.Clone())
     made.base().Window.SetDefaultSize(520, -1)
     const body = sit.NewBox(sit.Orientation.Vertical, 12)
@@ -467,7 +458,7 @@ fn NewSignatureDialog(parent sit.Window, store SignatureStore) SignatureDialog {
     body.SetMarginBottom(16)
     body.SetMarginStart(20)
     body.SetMarginEnd(20)
-    const hint = sit.NewLabel(i18n.Tr("Sign with the mouse, a touchpad or a pen, or import a picture of your signature."))
+    const hint = sit.NewLabel(i18n.TrIn("singularity-reader", "Sign with the mouse, a touchpad or a pen, or import a picture of your signature."))
     hint.SetWrap(true)
     hint.SetXalign(0.0)
     hint.AddCssClass("dim-label")
@@ -478,29 +469,29 @@ fn NewSignatureDialog(parent sit.Window, store SignatureStore) SignatureDialog {
     frame.SetChild(made.Pad().base())
     body.Append(frame)
     const actions = sit.NewBox(sit.Orientation.Horizontal, 8)
-    const importBtn = sit.NewButtonWithLabel(i18n.Tr("Import Image"))
+    const importBtn = sit.NewButtonWithLabel(i18n.TrIn("singularity-reader", "Import Image"))
     const owner = made.Clone()
     discard importBtn.OnClicked(fn() void capture($owner) { discard owner.ImportImage() })
     const undo = sit.NewButtonFromIconName("edit-undo-symbolic")
-    undo.SetTooltipText(i18n.Tr("Undo"))
+    undo.SetTooltipText(i18n.TrIn("singularity-reader", "Undo"))
     const owner2 = made.Clone()
     discard undo.OnClicked(fn() void capture($owner2) {
         owner2.Pad().Undo()
     })
-    const clear = sit.NewButtonWithLabel(i18n.Tr("Clear"))
+    const clear = sit.NewButtonWithLabel(i18n.TrIn("singularity-reader", "Clear"))
     const owner3 = made.Clone()
     discard clear.OnClicked(fn() void capture($owner3) {
         owner3.Pad().Clear()
     })
     const spacer = sit.NewBox(sit.Orientation.Horizontal, 0)
     spacer.SetHexpand(true)
-    const cancel = sit.NewButtonWithLabel(i18n.Tr("Cancel"))
+    const cancel = sit.NewButtonWithLabel(i18n.TrIn("singularity-reader", "Cancel"))
     const owner4 = made.Clone()
     discard cancel.OnClicked(fn() void capture($owner4) {
         owner4.base().CloseDialog()
     })
     made.base().SetCancelButton(cancel)
-    made.SetSaveBtn(sit.NewButtonWithLabel(i18n.Tr("Save")))
+    made.SetSaveBtn(sit.NewButtonWithLabel(i18n.TrIn("singularity-reader", "Save")))
     made.SaveBtn().AddCssClass("suggested-action")
     made.SaveBtn().SetSensitive(false)
     const store2 = store.Clone()
@@ -519,7 +510,7 @@ fn NewSignatureDialog(parent sit.Window, store SignatureStore) SignatureDialog {
         }
         match failure {
             Some(e): {
-                hint.SetLabel(i18n.Fill1(i18n.Tr("The signature could not be saved: %s"), e.Message))
+                hint.SetLabel(i18n.Fill1(i18n.TrIn("singularity-reader", "The signature could not be saved: %s"), e.Message))
             }
             None: {}
         }

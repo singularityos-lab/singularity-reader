@@ -128,7 +128,7 @@ fn AnnotationsSelectedGlyphs(document ReaderDocument, index i32, selection poppl
 
 fn AnnotationsSelectedText(document ReaderDocument, index i32, selection poppler.Rectangle, style poppler.SelectionStyle) String {
     const found = document.Page(index).GetSelectedText(style, selection)
-    return strings.Copy(found) if !false else ""
+    return strings.Copy(found)
 }
 
 fn AnnotationsMarkup(document ReaderDocument, index i32, glyphs cells.List<poppler.Rectangle>, kind MarkupKind, hex String, opacity f64, author String, lineStarts cells.List<i32>) poppler.Annot {
@@ -340,16 +340,16 @@ fn AnnotationsSetText(document ReaderDocument, index i32, annot poppler.Annot, t
 
 fn AnnotationsDescribe(annot poppler.Annot) String {
     const subject = annot.Type()
-    if subject == poppler.AnnotType.Highlight return i18n.Tr("Highlight")
-    if subject == poppler.AnnotType.Underline return i18n.Tr("Underline")
-    if subject == poppler.AnnotType.StrikeOut return i18n.Tr("Strikeout")
-    if subject == poppler.AnnotType.Squiggly return i18n.Tr("Squiggly")
-    if subject == poppler.AnnotType.Text return i18n.Tr("Note")
-    if subject == poppler.AnnotType.FreeText return i18n.Tr("Text")
-    if subject == poppler.AnnotType.Ink return i18n.Tr("Drawing")
-    if subject == poppler.AnnotType.Stamp return i18n.Tr("Signature or Stamp")
-    if subject == poppler.AnnotType.Square return i18n.Tr("Rectangle")
-    if subject == poppler.AnnotType.Circle return i18n.Tr("Ellipse")
-    if subject == poppler.AnnotType.Line return i18n.Tr("Line")
-    return i18n.Tr("Annotation")
+    if subject == poppler.AnnotType.Highlight return i18n.TrIn("singularity-reader", "Highlight")
+    if subject == poppler.AnnotType.Underline return i18n.TrIn("singularity-reader", "Underline")
+    if subject == poppler.AnnotType.StrikeOut return i18n.TrIn("singularity-reader", "Strikeout")
+    if subject == poppler.AnnotType.Squiggly return i18n.TrIn("singularity-reader", "Squiggly")
+    if subject == poppler.AnnotType.Text return i18n.TrIn("singularity-reader", "Note")
+    if subject == poppler.AnnotType.FreeText return i18n.TrIn("singularity-reader", "Text")
+    if subject == poppler.AnnotType.Ink return i18n.TrIn("singularity-reader", "Drawing")
+    if subject == poppler.AnnotType.Stamp return i18n.TrIn("singularity-reader", "Signature or Stamp")
+    if subject == poppler.AnnotType.Square return i18n.TrIn("singularity-reader", "Rectangle")
+    if subject == poppler.AnnotType.Circle return i18n.TrIn("singularity-reader", "Ellipse")
+    if subject == poppler.AnnotType.Line return i18n.TrIn("singularity-reader", "Line")
+    return i18n.TrIn("singularity-reader", "Annotation")
 }

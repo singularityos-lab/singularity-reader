@@ -46,8 +46,8 @@ struct ProtectPage implements cells.Handle<ProtectPage> {
     fn SetRecipientRows(self, value cells.List<sit.WidgetRef>) void { self.cell.Edit(fn(&data protectPageData) void capture(value) { data.recipientRows = value.Clone() }) }
 
     fn Build(self) void {
-        self.SetState(self.base.AddGroup(i18n.Tr("Current Protection"), .None))
-        const row = sinty.NewActionRow(i18n.Tr("Remove Passwords and Restrictions"), i18n.Tr("Needs the permissions password when one is set"))
+        self.SetState(self.base.AddGroup(i18n.TrIn("singularity-reader", "Current Protection"), .None))
+        const row = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Remove Passwords and Restrictions"), i18n.TrIn("singularity-reader", "Needs the permissions password when one is set"))
         row.SetIconName("changes-allow-symbolic")
         const removeRow = row
         const owner = self.Clone()
@@ -55,7 +55,7 @@ struct ProtectPage implements cells.Handle<ProtectPage> {
             const engine = owner.base.Ctx().Engine()
             if engine.IsNull() return
             if engine.Security().IsNull() {
-                owner.base.Ctx().Toast(i18n.Tr("The document is not protected"))
+                owner.base.Ctx().Toast(i18n.TrIn("singularity-reader", "The document is not protected"))
                 return
             }
             if !engine.Security().OwnerAccess() && (engine.Security().P() & pdfengine.PermissionsModify()) == 0 {
@@ -65,22 +65,22 @@ struct ProtectPage implements cells.Handle<ProtectPage> {
             owner.Strip(engine)
         })
         self.State().AddRow(removeRow.AsWidget())
-        const open = self.base.AddGroup(i18n.Tr("Password to Open"), .None)
-        const userPw = sinty.NewPasswordRow(i18n.Tr("Password"), "")
+        const open = self.base.AddGroup(i18n.TrIn("singularity-reader", "Password to Open"), .None)
+        const userPw = sinty.NewPasswordRow(i18n.TrIn("singularity-reader", "Password"), "")
         open.AddRow(userPw.AsWidget())
-        const userPw2 = sinty.NewPasswordRow(i18n.Tr("Repeat Password"), "")
+        const userPw2 = sinty.NewPasswordRow(i18n.TrIn("singularity-reader", "Repeat Password"), "")
         open.AddRow(userPw2.AsWidget())
-        const perms = self.base.AddGroup(i18n.Tr("Permissions"), .Some(i18n.Tr("Encryption uses AES with 256-bit keys. Permissions are honored by well-behaved readers only; the open password is what really keeps content private.")))
-        const ownerPw = sinty.NewPasswordRow(i18n.Tr("Password to Change Permissions"), "")
+        const perms = self.base.AddGroup(i18n.TrIn("singularity-reader", "Permissions"), .Some(i18n.TrIn("singularity-reader", "Encryption uses AES with 256-bit keys. Permissions are honored by well-behaved readers only; the open password is what really keeps content private.")))
+        const ownerPw = sinty.NewPasswordRow(i18n.TrIn("singularity-reader", "Password to Change Permissions"), "")
         perms.AddRow(ownerPw.AsWidget())
-        const printValue = sinty.NewSwitchRow(i18n.Tr("Allow Printing"), "", true)
-        const printHq = sinty.NewSwitchRow(i18n.Tr("Allow High Quality Printing"), "", true)
-        const copy = sinty.NewSwitchRow(i18n.Tr("Allow Copying Text and Images"), "", true)
-        const modify = sinty.NewSwitchRow(i18n.Tr("Allow Editing"), "", false)
-        const annotate = sinty.NewSwitchRow(i18n.Tr("Allow Comments"), "", true)
-        const fill = sinty.NewSwitchRow(i18n.Tr("Allow Filling Forms"), "", true)
-        const assemble = sinty.NewSwitchRow(i18n.Tr("Allow Organizing Pages"), "", false)
-        const access = sinty.NewSwitchRow(i18n.Tr("Allow Screen Readers"), "", true)
+        const printValue = sinty.NewSwitchRow(i18n.TrIn("singularity-reader", "Allow Printing"), "", true)
+        const printHq = sinty.NewSwitchRow(i18n.TrIn("singularity-reader", "Allow High Quality Printing"), "", true)
+        const copy = sinty.NewSwitchRow(i18n.TrIn("singularity-reader", "Allow Copying Text and Images"), "", true)
+        const modify = sinty.NewSwitchRow(i18n.TrIn("singularity-reader", "Allow Editing"), "", false)
+        const annotate = sinty.NewSwitchRow(i18n.TrIn("singularity-reader", "Allow Comments"), "", true)
+        const fill = sinty.NewSwitchRow(i18n.TrIn("singularity-reader", "Allow Filling Forms"), "", true)
+        const assemble = sinty.NewSwitchRow(i18n.TrIn("singularity-reader", "Allow Organizing Pages"), "", false)
+        const access = sinty.NewSwitchRow(i18n.TrIn("singularity-reader", "Allow Screen Readers"), "", true)
         const items = cells.NewList<sinty.SwitchRow>(fn(value sinty.SwitchRow) sinty.SwitchRow { value }, fn(left sinty.SwitchRow, right sinty.SwitchRow) bool { false })
         items.Add(printValue)
         items.Add(printHq)
@@ -93,15 +93,15 @@ struct ProtectPage implements cells.Handle<ProtectPage> {
         for r in items.Items() {
             perms.AddRow(r.AsWidget())
         }
-        const apply = self.base.FooterButton(i18n.Tr("Protect Document"), true)
+        const apply = self.base.FooterButton(i18n.TrIn("singularity-reader", "Protect Document"), true)
         const owner2 = self.Clone()
         discard apply.OnClicked(fn() void capture(userPw, userPw2, $owner2, ownerPw, printValue, printHq, copy, modify, annotate, fill, assemble, access) {
             if !strings.Equal(userPw.Entry.GetText(), userPw2.Entry.GetText()) {
-                owner2.base.Ctx().ErrorDialog(i18n.Tr("The passwords do not match"), i18n.Tr("Type the same password twice."))
+                owner2.base.Ctx().ErrorDialog(i18n.TrIn("singularity-reader", "The passwords do not match"), i18n.TrIn("singularity-reader", "Type the same password twice."))
                 return
             }
             if userPw.Entry.GetText() == "" && ownerPw.Entry.GetText() == "" {
-                owner2.base.Ctx().ErrorDialog(i18n.Tr("No password set"), i18n.Tr("Set a password to open the document, a password for permissions, or both."))
+                owner2.base.Ctx().ErrorDialog(i18n.TrIn("singularity-reader", "No password set"), i18n.TrIn("singularity-reader", "Set a password to open the document, a password for permissions, or both."))
                 return
             }
             var flags = 0
@@ -146,7 +146,7 @@ struct ProtectPage implements cells.Handle<ProtectPage> {
                     break
                 }
                 discard done
-                owner2.base.Ctx().Toast(i18n.Tr("Document protected"))
+                owner2.base.Ctx().Toast(i18n.TrIn("singularity-reader", "Document protected"))
                 userPw.Entry.SetText("")
                 userPw2.Entry.SetText("")
                 ownerPw.Entry.SetText("")
@@ -155,20 +155,20 @@ struct ProtectPage implements cells.Handle<ProtectPage> {
             }
             match failure {
                 Some(e): {
-                    owner2.base.Ctx().ErrorDialog(i18n.Tr("The document could not be protected"), e.Message)
+                    owner2.base.Ctx().ErrorDialog(i18n.TrIn("singularity-reader", "The document could not be protected"), e.Message)
                 }
                 None: {}
             }
         })
-        self.SetRecipientsGroup(self.base.AddGroup(i18n.Tr("Encrypt for Certificates"), .Some(i18n.Tr("Only the people whose certificates you add can open the file. Add your own certificate too, or you will not be able to open it again."))))
-        const row2 = sinty.NewActionRow(i18n.Tr("Add Recipient Certificate…"), i18n.Tr("PEM, CRT or CER file of each person who may open it"))
+        self.SetRecipientsGroup(self.base.AddGroup(i18n.TrIn("singularity-reader", "Encrypt for Certificates"), .Some(i18n.TrIn("singularity-reader", "Only the people whose certificates you add can open the file. Add your own certificate too, or you will not be able to open it again."))))
+        const row2 = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Add Recipient Certificate…"), i18n.TrIn("singularity-reader", "PEM, CRT or CER file of each person who may open it"))
         row2.SetIconName("list-add-symbolic")
         const addCert = row2
         const owner4 = self.Clone()
         discard addCert.OnActivated(fn() void capture($owner4) {
             const owner3 = owner4.Clone()
             fibers.Start(fn() void capture($owner3) {
-                const outcome = owner3.base.Ctx().ChooseOpen(i18n.Tr("Choose a Certificate"), .None, .None)
+                const outcome = owner3.base.Ctx().ChooseOpen(i18n.TrIn("singularity-reader", "Choose a Certificate"), .None, .None)
                 const f = outcome.Clone()
                 if f.IsNull() || owner3.Recipients().Contains(cells.OrEmpty(f.GetPath())) return
                 owner3.Recipients().Add(cells.OrEmpty(f.GetPath()))
@@ -176,8 +176,8 @@ struct ProtectPage implements cells.Handle<ProtectPage> {
             })
         })
         self.RecipientsGroup().AddRow(addCert.AsWidget())
-        const encrypt = self.base.HeaderButton(self.RecipientsGroup(), i18n.Tr("Encrypt…"), false)
-        encrypt.SetTooltipText(i18n.Tr("Encrypt and Save As…"))
+        const encrypt = self.base.HeaderButton(self.RecipientsGroup(), i18n.TrIn("singularity-reader", "Encrypt…"), false)
+        encrypt.SetTooltipText(i18n.TrIn("singularity-reader", "Encrypt and Save As…"))
         const owner6 = self.Clone()
         discard encrypt.OnClicked(fn() void capture($owner6) {
             const owner5 = owner6.Clone()
@@ -190,6 +190,7 @@ struct ProtectPage implements cells.Handle<ProtectPage> {
     fn RefreshRecipients(self) void {
         for w in self.RecipientRows().Items() {
             self.RecipientsGroup().RemoveRow(w)
+            sit.ReleaseWidget(w)
         }
         self.RecipientRows().Clear()
         for path in self.Recipients().Items() {
@@ -199,7 +200,7 @@ struct ProtectPage implements cells.Handle<ProtectPage> {
             const remove = sit.NewButtonFromIconName("user-trash-symbolic")
             remove.AddCssClass("flat")
             remove.SetValign(sit.Align.Center)
-            remove.SetTooltipText(i18n.Tr("Remove"))
+            remove.SetTooltipText(i18n.TrIn("singularity-reader", "Remove"))
             const p = strings.Copy(path)
             const owner = self.Clone()
             const p2 = strings.Copy(p)
@@ -215,10 +216,10 @@ struct ProtectPage implements cells.Handle<ProtectPage> {
 
     fn EncryptForCertificates(self) void {
         if self.Recipients().Size() == 0 {
-            self.base.Ctx().Toast(i18n.Tr("Add at least one certificate"))
+            self.base.Ctx().Toast(i18n.TrIn("singularity-reader", "Add at least one certificate"))
             return
         }
-        const file = self.base.Ctx().ChooseSave(i18n.Tr("Save Encrypted Copy"), i18n.Fill1(i18n.Tr("%s (encrypted).pdf"), self.base.Ctx().BaseName()), .Some("application/pdf"), .None)
+        const file = self.base.Ctx().ChooseSave(i18n.TrIn("singularity-reader", "Save Encrypted Copy"), i18n.Fill1(i18n.TrIn("singularity-reader", "%s (encrypted).pdf"), self.base.Ctx().BaseName()), .Some("application/pdf"), .None)
         if file.IsNull() return
         var failure Option<values.Fault> = .None
         while true {
@@ -237,12 +238,12 @@ struct ProtectPage implements cells.Handle<ProtectPage> {
                 break
             }
             discard done
-            self.base.Ctx().Toast(i18n.Fill1(i18n.TrN("Encrypted for %d certificate", "Encrypted for %d certificates", self.Recipients().Size()), format.I32(self.Recipients().Size())))
+            self.base.Ctx().Toast(i18n.Fill1(i18n.TrNIn("singularity-reader", "Encrypted for %d certificate", "Encrypted for %d certificates", self.Recipients().Size()), format.I32(self.Recipients().Size())))
             break
         }
         match failure {
             Some(e): {
-                self.base.Ctx().ErrorDialog(i18n.Tr("Couldn't encrypt the document"), e.Message)
+                self.base.Ctx().ErrorDialog(i18n.TrIn("singularity-reader", "Couldn't encrypt the document"), e.Message)
             }
             None: {}
         }
@@ -262,20 +263,20 @@ struct ProtectPage implements cells.Handle<ProtectPage> {
                 break
             }
             discard done
-            self.base.Ctx().Toast(i18n.Tr("Protection removed"))
+            self.base.Ctx().Toast(i18n.TrIn("singularity-reader", "Protection removed"))
             self.Refresh()
             break
         }
         match failure {
             Some(e): {
-                self.base.Ctx().ErrorDialog(i18n.Tr("Couldn't remove the protection"), e.Message)
+                self.base.Ctx().ErrorDialog(i18n.TrIn("singularity-reader", "Couldn't remove the protection"), e.Message)
             }
             None: {}
         }
     }
 
     fn AskOwnerPassword(self) void {
-        const dlg = sinty.NewConfirmDialog(self.base.Ctx().Window().base().Window, i18n.Tr("Permissions Password"), "dialog-password", i18n.Tr("Enter the password that protects the permissions of this document."), i18n.Tr("Remove"), sinty.ConfirmActionStyle.Suggested)
+        const dlg = sinty.NewConfirmDialog(self.base.Ctx().Window().base().Window, i18n.TrIn("singularity-reader", "Permissions Password"), "dialog-password", i18n.TrIn("singularity-reader", "Enter the password that protects the permissions of this document."), i18n.TrIn("singularity-reader", "Remove"), sinty.ConfirmActionStyle.Suggested)
         const entry = sit.NewPasswordEntry()
         entry.SetShowPeekIcon(true)
         dlg.CustomArea().Append(entry)
@@ -294,7 +295,7 @@ struct ProtectPage implements cells.Handle<ProtectPage> {
                 }
                 const engine = got2.Clone()
                 if !engine.Security().OwnerAccess() {
-                    failure = .Some(values.NewFault("GLib.IOError.PERMISSION_DENIED", i18n.Tr("The password is not the permissions password")))
+                    failure = .Some(values.NewFault("GLib.IOError.PERMISSION_DENIED", i18n.TrIn("singularity-reader", "The password is not the permissions password")))
                     break
                 }
                 owner.Strip(engine)
@@ -302,7 +303,7 @@ struct ProtectPage implements cells.Handle<ProtectPage> {
             }
             match failure {
                 Some(e): {
-                    owner.base.Ctx().ErrorDialog(i18n.Tr("Couldn't remove the protection"), e.Message)
+                    owner.base.Ctx().ErrorDialog(i18n.TrIn("singularity-reader", "Couldn't remove the protection"), e.Message)
                 }
                 None: {}
             }
@@ -322,11 +323,11 @@ struct ProtectPage implements cells.Handle<ProtectPage> {
         const e = self.base.Ctx().Engine()
         if e.IsNull() || !cells.Read(self.cell, fn(data protectPageData) bool { data.stateValue.IsSome() }) return
         if e.Security().IsNull() {
-            self.State().SetDescription(i18n.Tr("This document is not protected."))
+            self.State().SetDescription(i18n.TrIn("singularity-reader", "This document is not protected."))
             return
         }
         const algo = "AES-256" if e.Security().Revision() >= 5 else ("AES-128" if e.Security().StreamMethod() == pdfengine.CryptMethod.Aesv2 else "RC4")
-        self.State().SetDescription(i18n.Fill1(i18n.Tr("This document is encrypted with %s."), algo))
+        self.State().SetDescription(i18n.Fill1(i18n.TrIn("singularity-reader", "This document is encrypted with %s."), algo))
     }
 }
 
@@ -350,7 +351,7 @@ fn freshProtectPage() ProtectPage {
 
 fn NewProtectPage() ProtectPage {
     const made = freshProtectPage()
-    const title = i18n.Tr("Protect")
+    const title = i18n.TrIn("singularity-reader", "Protect")
     const icon = "channel-secure-symbolic"
     made.base.base().SetOrientation(sit.Orientation.Vertical)
     made.base.base().SetSpacing(18)

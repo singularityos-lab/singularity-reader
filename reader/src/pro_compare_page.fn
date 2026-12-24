@@ -45,15 +45,15 @@ struct ComparePage implements cells.Handle<ComparePage> {
     fn SetVisual(self, value sinty.SwitchRow) void { self.cell.Edit(fn(&data comparePageData) void capture(value) { data.visual = .Some(value) }) }
 
     fn Build(self) void {
-        const group = self.base.AddGroup(i18n.Tr("Older Version"), .Some(i18n.Tr("Compares this document with an older version: changed words are highlighted here, removed words are listed below.")))
-        const row = sinty.NewActionRow(i18n.Tr("Choose File…"), "")
+        const group = self.base.AddGroup(i18n.TrIn("singularity-reader", "Older Version"), .Some(i18n.TrIn("singularity-reader", "Compares this document with an older version: changed words are highlighted here, removed words are listed below.")))
+        const row = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Choose File…"), "")
         row.SetIconName("document-open-symbolic")
         const pick = row
         const owner2 = self.Clone()
         discard pick.OnActivated(fn() void capture(pick, $owner2) {
             const owner = owner2.Clone()
             fibers.Start(fn() void capture($owner, pick) {
-                const outcome = owner.base.Ctx().ChooseOpen(i18n.Tr("Choose the Older Version"), .Some("application/pdf"), .None)
+                const outcome = owner.base.Ctx().ChooseOpen(i18n.TrIn("singularity-reader", "Choose the Older Version"), .Some("application/pdf"), .None)
                 const f = outcome.Clone()
                 if f.IsNull() return
                 owner.SetOther(f.Clone())
@@ -62,9 +62,9 @@ struct ComparePage implements cells.Handle<ComparePage> {
             })
         })
         group.AddRow(pick.AsWidget())
-        self.SetVisual(sinty.NewSwitchRow(i18n.Tr("Also Compare Appearance"), i18n.Tr("Marks areas that look different, like moved pictures"), true))
+        self.SetVisual(sinty.NewSwitchRow(i18n.TrIn("singularity-reader", "Also Compare Appearance"), i18n.TrIn("singularity-reader", "Marks areas that look different, like moved pictures"), true))
         group.AddRow(self.Visual().AsWidget())
-        self.SetChanges(self.base.AddGroup(i18n.Tr("Changes"), .None))
+        self.SetChanges(self.base.AddGroup(i18n.TrIn("singularity-reader", "Changes"), .None))
         self.Changes().Root.SetVisible(false)
     }
 
@@ -91,7 +91,7 @@ struct ComparePage implements cells.Handle<ComparePage> {
                 visualRegions = got2
             }
             self.Changes().Root.SetVisible(true)
-            self.Changes().SetDescription(i18n.Tr("The documents are identical.") if result.Identical() && visualRegions == 0 else i18n.Fill(i18n.Tr("%d words added, %d words removed, %d passages changed, %d pages added, %d pages removed, %d areas look different."), values.PlainTexts(values.TextList([format.I32(result.InsertedWords()), format.I32(result.DeletedWords()), format.I32(result.Replaced()), format.I32(result.PagesAdded()), format.I32(result.PagesRemoved()), format.I32(visualRegions)]))))
+            self.Changes().SetDescription(i18n.TrIn("singularity-reader", "The documents are identical.") if result.Identical() && visualRegions == 0 else i18n.Fill(i18n.TrIn("singularity-reader", "%d words added, %d words removed, %d passages changed, %d pages added, %d pages removed, %d areas look different."), values.PlainTexts(values.TextList([format.I32(result.InsertedWords()), format.I32(result.DeletedWords()), format.I32(result.Replaced()), format.I32(result.PagesAdded()), format.I32(result.PagesRemoved()), format.I32(visualRegions)]))))
             const group = self.Changes()
             var shown = 0
             for c in result.Changes().Items() {
@@ -104,30 +104,30 @@ struct ComparePage implements cells.Handle<ComparePage> {
                 match subject {
                     Inserted: {
                         title = .Some(c.NewText())
-                        sub = .Some(i18n.Tr("Added"))
+                        sub = .Some(i18n.TrIn("singularity-reader", "Added"))
                     }
                     Deleted: {
                         title = .Some(c.OldText())
-                        sub = .Some(i18n.Tr("Removed"))
+                        sub = .Some(i18n.TrIn("singularity-reader", "Removed"))
                     }
                     Replaced: {
-                        title = .Some(i18n.Fill2(i18n.Tr("\"%s\" became \"%s\""), c.OldText(), c.NewText()))
-                        sub = .Some(i18n.Tr("Changed"))
+                        title = .Some(i18n.Fill2(i18n.TrIn("singularity-reader", "\"%s\" became \"%s\""), c.OldText(), c.NewText()))
+                        sub = .Some(i18n.TrIn("singularity-reader", "Changed"))
                     }
                     PageAdded: {
                         title = .Some(c.NewText())
-                        sub = .Some(i18n.Tr("Page added"))
+                        sub = .Some(i18n.TrIn("singularity-reader", "Page added"))
                     }
                     _: {
                         title = .Some(c.OldText())
-                        sub = .Some(i18n.Tr("Page removed"))
+                        sub = .Some(i18n.TrIn("singularity-reader", "Page removed"))
                     }
                 }
                 if cells.CharCount(cells.OrEmpty(title)) > 90 {
                     title = .Some(cells.Substring(cells.OrEmpty(title), 0, cells.CharOffset(cells.OrEmpty(title), 90)) + "…")
                 }
                 const page = c.PageB() if c.PageB() >= 0 else numeric.MaxInt(0, numeric.MinInt(c.PageA(), self.base.Ctx().Document().NPages() - 1))
-                const row = sinty.NewActionRow(cells.OrEmpty(title), cells.OrEmpty(sub) + ", " + i18n.Fill1(i18n.Tr("page %d"), format.I32(page + 1)))
+                const row = sinty.NewActionRow(cells.OrEmpty(title), cells.OrEmpty(sub) + ", " + i18n.Fill1(i18n.TrIn("singularity-reader", "page %d"), format.I32(page + 1)))
                 const y = PageMapToView(current, page, c.BoxesB().At(0)).Y1 if c.BoxesB().Size() > 0 else -1.0
                 const owner = self.Clone()
                 discard row.OnActivated(fn() void capture($owner, page, y) {
@@ -141,7 +141,7 @@ struct ComparePage implements cells.Handle<ComparePage> {
         }
         match failure {
             Some(e): {
-                self.base.Ctx().ErrorDialog(i18n.Tr("The files could not be compared"), e.Message)
+                self.base.Ctx().ErrorDialog(i18n.TrIn("singularity-reader", "The files could not be compared"), e.Message)
             }
             None: {}
         }
@@ -235,7 +235,7 @@ fn freshComparePage() ComparePage {
 
 fn NewComparePage() ComparePage {
     const made = freshComparePage()
-    const title = i18n.Tr("Compare Files")
+    const title = i18n.TrIn("singularity-reader", "Compare Files")
     const icon = "edit-copy-symbolic"
     made.base.base().SetOrientation(sit.Orientation.Vertical)
     made.base.base().SetSpacing(18)

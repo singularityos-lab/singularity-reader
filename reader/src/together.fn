@@ -196,7 +196,7 @@ struct ReadTogether implements cells.Handle<ReadTogether> {
 
     fn WriteCopy(self, doc ReaderDocument, name String) Result<platform.File, values.Fault> {
         const dir = values.JoinPath([ReadTogetherCacheDir(), "hosted-" + cells.Substring(values.NewUuid(), 0, 8)])
-        discard values.MakeDirectories(dir)
+        discard values.MakePrivateDirectories(dir)
         const copy = platform.FileForPath(values.JoinPath([strings.Copy(dir), strings.Copy(name)]))
         const got = doc.CurrentBytes() else fault { return .Err(fault) }
         const done = values.WriteFile(cells.OrEmpty(copy.GetPath()), got) else fault { return .Err(fault) }
@@ -213,10 +213,10 @@ struct ReadTogether implements cells.Handle<ReadTogether> {
 
     fn FetchBase(self) Result<platform.File, values.Fault> {
         if !collab.FileShareValidPath(self.FileName()) || strings.Contains(self.FileName(), "/") {
-            return .Err(values.NewFault("GLib.IOError.INVALID_FILENAME", i18n.Tr("The shared document has an invalid name")))
+            return .Err(values.NewFault("GLib.IOError.INVALID_FILENAME", i18n.TrIn("singularity-reader", "The shared document has an invalid name")))
         }
         const dir = values.JoinPath([ReadTogetherCacheDir(), self.Session().IdValue()])
-        discard values.MakeDirectories(dir)
+        discard values.MakePrivateDirectories(dir)
         const target = platform.FileForPath(values.JoinPath([strings.Copy(dir), self.FileName()]))
         const part = platform.FileForPath(values.JoinPath([strings.Copy(dir), "." + self.FileName() + ".part"]))
         const done = self.Files().Fetch(self.FileName(), part, streams.NoCancellable()) else fault { return .Err(fault) }

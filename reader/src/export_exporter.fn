@@ -60,17 +60,17 @@ fn ExporterExtension(formatValue String) String {
 }
 
 fn ExporterLabel(formatValue String) String {
-    if formatValue == "docx" return i18n.Tr("Word Document")
-    if formatValue == "odt" return i18n.Tr("OpenDocument Text")
-    if formatValue == "xlsx" return i18n.Tr("Excel Workbook")
-    if formatValue == "ods" return i18n.Tr("OpenDocument Spreadsheet")
-    if formatValue == "pptx" return i18n.Tr("PowerPoint Presentation")
-    if formatValue == "odp" return i18n.Tr("OpenDocument Presentation")
-    if formatValue == "png" return i18n.Tr("PNG Images")
-    if formatValue == "jpeg" return i18n.Tr("JPEG Images")
-    if formatValue == "tiff" return i18n.Tr("TIFF Images")
-    if formatValue == "txt" return i18n.Tr("Plain Text")
-    if formatValue == "html" return i18n.Tr("Web Page")
+    if formatValue == "docx" return i18n.TrIn("singularity-reader", "Word Document")
+    if formatValue == "odt" return i18n.TrIn("singularity-reader", "OpenDocument Text")
+    if formatValue == "xlsx" return i18n.TrIn("singularity-reader", "Excel Workbook")
+    if formatValue == "ods" return i18n.TrIn("singularity-reader", "OpenDocument Spreadsheet")
+    if formatValue == "pptx" return i18n.TrIn("singularity-reader", "PowerPoint Presentation")
+    if formatValue == "odp" return i18n.TrIn("singularity-reader", "OpenDocument Presentation")
+    if formatValue == "png" return i18n.TrIn("singularity-reader", "PNG Images")
+    if formatValue == "jpeg" return i18n.TrIn("singularity-reader", "JPEG Images")
+    if formatValue == "tiff" return i18n.TrIn("singularity-reader", "TIFF Images")
+    if formatValue == "txt" return i18n.TrIn("singularity-reader", "Plain Text")
+    if formatValue == "html" return i18n.TrIn("singularity-reader", "Web Page")
     return strings.Copy(formatValue)
 }
 
@@ -79,7 +79,7 @@ fn ExporterExport(doc poppler.Document, formatValue String, target platform.File
     const first = numeric.ClampInt(firstPage, 0, numeric.MaxInt(0, n - 1))
     const last = n - 1 if lastPage < 0 else numeric.MinInt(lastPage, n - 1)
     if n == 0 || last < first {
-        return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", i18n.Tr("There are no pages to export")))
+        return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", i18n.TrIn("singularity-reader", "There are no pages to export")))
     }
     if formatValue == "docx" || formatValue == "odt" {
         const layouts = ExporterLayoutsFor(doc, first, last, true)
@@ -124,7 +124,7 @@ fn ExporterExport(doc poppler.Document, formatValue String, target platform.File
                 b.AppendChar(12)
             }
             const pageText = doc.GetPage(i).Text()
-            b.Append(strings.Copy(pageText) if !false else "")
+            b.Append(strings.Copy(pageText))
             b.AppendChar(10)
         }
         const done = ExporterWrite(target, values.OctetsOfText(b.Text())) else fault { return .Err(fault) }
@@ -132,11 +132,11 @@ fn ExporterExport(doc poppler.Document, formatValue String, target platform.File
     }
     if formatValue == "html" {
         const docTitle = doc.Title()
-        const done = ExporterWrite(target, values.OctetsOfText(TextExportHtml(ExporterLayoutsFor(doc, first, last, true), strings.Copy(docTitle) if !false else ""))) else fault { return .Err(fault) }
+        const done = ExporterWrite(target, values.OctetsOfText(TextExportHtml(ExporterLayoutsFor(doc, first, last, true), strings.Copy(docTitle)))) else fault { return .Err(fault) }
         discard done
     }
     if formatValue != "docx" && formatValue != "odt" && formatValue != "xlsx" && formatValue != "ods" && formatValue != "pptx" && formatValue != "odp" && formatValue != "png" && formatValue != "jpeg" && formatValue != "tiff" && formatValue != "txt" && formatValue != "html" {
-        return .Err(values.NewFault("GLib.IOError.NOT_SUPPORTED", i18n.Fill1(i18n.Tr("The format %s is not supported"), formatValue)))
+        return .Err(values.NewFault("GLib.IOError.NOT_SUPPORTED", i18n.Fill1(i18n.TrIn("singularity-reader", "The format %s is not supported"), formatValue)))
     }
     .Ok(true)
 }
@@ -193,7 +193,7 @@ fn ExporterSaverAvailable(typeValue String) bool { typeValue == "png" || typeVal
 
 fn ExporterExportImages(doc poppler.Document, formatValue String, target platform.File, first i32, last i32, dpi f64) Result<bool, values.Fault> {
     if !ExporterSaverAvailable(formatValue) {
-        return .Err(values.NewFault("GLib.IOError.NOT_SUPPORTED", i18n.Fill1(i18n.Tr("This system cannot write %s images"), values.Up(formatValue))))
+        return .Err(values.NewFault("GLib.IOError.NOT_SUPPORTED", i18n.Fill1(i18n.TrIn("singularity-reader", "This system cannot write %s images"), values.Up(formatValue))))
     }
     for i in range(first, last + 1, 1) {
         const pb = ExporterRender(doc.GetPage(i), dpi)

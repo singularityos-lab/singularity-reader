@@ -36,12 +36,12 @@ struct ExportPage implements cells.Handle<ExportPage> {
     fn SetRange(self, value sinty.EntryRow) void { self.cell.Edit(fn(&data exportPageData) void capture(value) { data.range = .Some(value) }) }
 
     fn Build(self) void {
-        const options = self.base.AddGroup(i18n.Tr("Options"), .None)
-        self.SetRange(NewHintEntryRow(i18n.Tr("Pages"), i18n.Tr("For example 1-3, empty for all")))
+        const options = self.base.AddGroup(i18n.TrIn("singularity-reader", "Options"), .None)
+        self.SetRange(NewHintEntryRow(i18n.TrIn("singularity-reader", "Pages"), i18n.TrIn("singularity-reader", "For example 1-3, empty for all")))
         options.AddRow(self.Range().AsWidget())
-        self.SetDpi(sinty.NewSpinRow(i18n.Tr("Image Resolution (dpi)"), i18n.Tr("For pictures and slides"), 36.0, 600.0, 12.0, 150.0))
+        self.SetDpi(sinty.NewSpinRow(i18n.TrIn("singularity-reader", "Image Resolution (dpi)"), i18n.TrIn("singularity-reader", "For pictures and slides"), 36.0, 600.0, 12.0, 150.0))
         options.AddRow(self.Dpi().AsWidget())
-        const export = self.base.AddGroup(i18n.Tr("Export To"), .Some(i18n.Tr("Office exports rebuild paragraphs, headings, simple tables and pictures. Complex layouts are approximated; for faithful copies export pages as images.")))
+        const export = self.base.AddGroup(i18n.TrIn("singularity-reader", "Export To"), .Some(i18n.TrIn("singularity-reader", "Office exports rebuild paragraphs, headings, simple tables and pictures. Complex layouts are approximated; for faithful copies export pages as images.")))
         for formatValue in ExporterFormats().Items() {
             const f = strings.Copy(formatValue)
             const row = sinty.NewActionRow(ExporterLabel(f), "." + ExporterExtension(f))
@@ -58,8 +58,8 @@ struct ExportPage implements cells.Handle<ExportPage> {
             })
             export.AddRow(row2.AsWidget())
         }
-        const create = self.base.AddGroup(i18n.Tr("Create PDF"), .None)
-        const row = sinty.NewActionRow(i18n.Tr("From Images…"), "")
+        const create = self.base.AddGroup(i18n.TrIn("singularity-reader", "Create PDF"), .None)
+        const row = sinty.NewActionRow(i18n.TrIn("singularity-reader", "From Images…"), "")
         row.SetIconName("image-x-generic-symbolic")
         const images = row
         const owner2 = self.Clone()
@@ -70,7 +70,7 @@ struct ExportPage implements cells.Handle<ExportPage> {
             })
         })
         create.AddRow(images.AsWidget())
-        const row2 = sinty.NewActionRow(i18n.Tr("From a Text File…"), i18n.Tr("Opens the print dialog, choose Save as PDF"))
+        const row2 = sinty.NewActionRow(i18n.TrIn("singularity-reader", "From a Text File…"), i18n.TrIn("singularity-reader", "Opens the print dialog, choose Save as PDF"))
         row2.SetIconName("text-x-generic-symbolic")
         const text = row2
         const owner4 = self.Clone()
@@ -81,7 +81,7 @@ struct ExportPage implements cells.Handle<ExportPage> {
             })
         })
         create.AddRow(text.AsWidget())
-        const row3 = sinty.NewActionRow(i18n.Tr("From an Office Document…"), i18n.Tr("Opens it in its app, then use Print and Save as PDF"))
+        const row3 = sinty.NewActionRow(i18n.TrIn("singularity-reader", "From an Office Document…"), i18n.TrIn("singularity-reader", "Opens it in its app, then use Print and Save as PDF"))
         row3.SetIconName("x-office-document-symbolic")
         const office = row3
         const owner6 = self.Clone()
@@ -92,7 +92,7 @@ struct ExportPage implements cells.Handle<ExportPage> {
             })
         })
         create.AddRow(office.AsWidget())
-        const row4 = sinty.NewActionRow(i18n.Tr("Combine Several Files…"), "")
+        const row4 = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Combine Several Files…"), "")
         row4.SetIconName("folder-documents-symbolic")
         const combine = row4
         const owner7 = self.Clone()
@@ -103,7 +103,7 @@ struct ExportPage implements cells.Handle<ExportPage> {
     }
 
     fn Run(self, formatValue String) void {
-        const file = self.base.Ctx().ChooseSave(i18n.Fill1(i18n.Tr("Export as %s"), ExporterLabel(formatValue)), self.base.Ctx().BaseName() + "." + ExporterExtension(formatValue), .None, .None)
+        const file = self.base.Ctx().ChooseSave(i18n.Fill1(i18n.TrIn("singularity-reader", "Export as %s"), ExporterLabel(formatValue)), self.base.Ctx().BaseName() + "." + ExporterExtension(formatValue), .None, .None)
         if file.IsNull() return
         const pages = self.base.Ctx().ParsePages(self.Range().Entry.GetText(), self.base.Ctx().Document().NPages())
         const first = pages.At(0) if pages.Size() > 0 else 0
@@ -115,12 +115,12 @@ struct ExportPage implements cells.Handle<ExportPage> {
                 break
             }
             discard done
-            self.base.Ctx().Toast(i18n.Fill1(i18n.Tr("Exported to %s"), cells.OrEmpty(file.GetBasename())))
+            self.base.Ctx().Toast(i18n.Fill1(i18n.TrIn("singularity-reader", "Exported to %s"), cells.OrEmpty(file.GetBasename())))
             break
         }
         match failure {
             Some(e): {
-                self.base.Ctx().ErrorDialog(i18n.Tr("Couldn't export the document"), e.Message)
+                self.base.Ctx().ErrorDialog(i18n.TrIn("singularity-reader", "Couldn't export the document"), e.Message)
             }
             None: {}
         }
@@ -145,7 +145,7 @@ fn freshExportPage() ExportPage {
 
 fn NewExportPage() ExportPage {
     const made = freshExportPage()
-    const title = i18n.Tr("Export and Create")
+    const title = i18n.TrIn("singularity-reader", "Export and Create")
     const icon = "document-send-symbolic"
     made.base.base().SetOrientation(sit.Orientation.Vertical)
     made.base.base().SetSpacing(18)
@@ -204,9 +204,9 @@ fn NewCreatePdf() CreatePdf {
 }
 
 fn CreatePdfFromImages(ctx ProContext) void {
-    const files = ctx.ChooseMany(i18n.Tr("Choose Images"), cells.TextsOf(["image/png", "image/jpeg", "image/tiff", "image/webp", "image/bmp", "image/gif"]))
+    const files = ctx.ChooseMany(i18n.TrIn("singularity-reader", "Choose Images"), cells.TextsOf(["image/png", "image/jpeg", "image/tiff", "image/webp", "image/bmp", "image/gif"]))
     if files.Size() == 0 return
-    const target = ctx.ChooseSave(i18n.Tr("Save PDF"), i18n.Tr("Images.pdf"), .Some("application/pdf"), .None)
+    const target = ctx.ChooseSave(i18n.TrIn("singularity-reader", "Save PDF"), i18n.TrIn("singularity-reader", "Images.pdf"), .Some("application/pdf"), .None)
     if target.IsNull() return
     var failure Option<values.Fault> = .None
     while true {
@@ -232,14 +232,14 @@ fn CreatePdfFromImages(ctx ProContext) void {
     }
     match failure {
         Some(e): {
-            ctx.ErrorDialog(i18n.Tr("Couldn't create the PDF"), e.Message)
+            ctx.ErrorDialog(i18n.TrIn("singularity-reader", "Couldn't create the PDF"), e.Message)
         }
         None: {}
     }
 }
 
 fn CreatePdfFromText(ctx ProContext) void {
-    const file = ctx.ChooseOpen(i18n.Tr("Choose a Text File"), .Some("text/plain"), .None)
+    const file = ctx.ChooseOpen(i18n.TrIn("singularity-reader", "Choose a Text File"), .Some("text/plain"), .None)
     if file.IsNull() return
     var failure Option<values.Fault> = .None
     while true {
@@ -251,38 +251,38 @@ fn CreatePdfFromText(ctx ProContext) void {
         data = got.Clone()
         const copy = values.NewOctets(data.Size() + 1)
         copy.Write(0, data, 0, data.Size())
-        var text = copy.Text()
+        var text = values.TextFrom(copy, 0)
         if !values.IsUtf8(text) {
             text = values.ValidText(text)
         }
         const buffer = sit.NewTextBuffer(.None)
         buffer.SetText(strings.Copy(text), -1)
         const baseName = file.GetBasename()
-        const source = printing.NewTextBufferSource(buffer, cells.Or(baseName, i18n.Tr("Text")))
+        const source = printing.NewTextBufferSource(buffer, cells.Or(baseName, i18n.TrIn("singularity-reader", "Text")))
         discard printing.RunSource(.Some(ctx.Window().base().Window), source.Base(), printing.NoJobOptions())
         break
     }
     match failure {
         Some(e): {
-            ctx.ErrorDialog(i18n.Tr("Couldn't read the file"), e.Message)
+            ctx.ErrorDialog(i18n.TrIn("singularity-reader", "Couldn't read the file"), e.Message)
         }
         None: {}
     }
 }
 
 fn CreatePdfFromOther(ctx ProContext) void {
-    const file = ctx.ChooseOpen(i18n.Tr("Choose a Document"), .None, .None)
+    const file = ctx.ChooseOpen(i18n.TrIn("singularity-reader", "Choose a Document"), .None, .None)
     if file.IsNull() return
     const launcher = sit.NewFileLauncherFor(cells.OrEmpty(file.GetPath()))
     var failure Option<values.Fault> = .None
     while true {
         discard launcher.Launch(.Some(ctx.Window().base().Window), .None)
-        ctx.Toast(i18n.Tr("In the app that opened, choose Print, then Save as PDF"))
+        ctx.Toast(i18n.TrIn("singularity-reader", "In the app that opened, choose Print, then Save as PDF"))
         break
     }
     match failure {
         Some(e): {
-            ctx.ErrorDialog(i18n.Tr("Couldn't open the document"), e.Message)
+            ctx.ErrorDialog(i18n.TrIn("singularity-reader", "Couldn't open the document"), e.Message)
         }
         None: {}
     }

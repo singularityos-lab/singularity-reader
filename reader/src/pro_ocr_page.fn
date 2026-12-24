@@ -59,12 +59,12 @@ struct OcrPage implements cells.Handle<OcrPage> {
 
     fn Build(self) void {
         const recognizer = textrecognition.DefaultRecognizer()
-        const group = self.base.AddGroup(i18n.Tr("Text Recognition"), .None)
-        self.SetPagesRow(sinty.NewSelectionRow(i18n.Tr("Pages"), values.PlainTexts(cells.TextsOf([i18n.Tr("All Pages"), i18n.Tr("Current Page")])), i18n.Tr("All Pages")))
+        const group = self.base.AddGroup(i18n.TrIn("singularity-reader", "Text Recognition"), .None)
+        self.SetPagesRow(sinty.NewSelectionRow(i18n.TrIn("singularity-reader", "Pages"), values.PlainTexts(cells.TextsOf([i18n.TrIn("singularity-reader", "All Pages"), i18n.TrIn("singularity-reader", "Current Page")])), i18n.TrIn("singularity-reader", "All Pages")))
         group.AddRow(self.PagesRow().AsWidget())
-        self.SetSkipRow(sinty.NewSwitchRow(i18n.Tr("Skip Pages That Already Have Text"), "", true))
+        self.SetSkipRow(sinty.NewSwitchRow(i18n.TrIn("singularity-reader", "Skip Pages That Already Have Text"), "", true))
         group.AddRow(self.SkipRow().AsWidget())
-        const row = sinty.NewActionRow(i18n.Tr("Languages"), texts.Join(recognizer.ChosenLanguages(), ", ") if recognizer.ChosenLanguages().Len() > 0 else i18n.Tr("Automatic, from your system language"))
+        const row = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Languages"), texts.Join(recognizer.ChosenLanguages(), ", ") if recognizer.ChosenLanguages().Len() > 0 else i18n.TrIn("singularity-reader", "Automatic, from your system language"))
         row.SetIconName("preferences-desktop-locale-symbolic")
         const langs = row
         langs.Row.SetActivatable(false)
@@ -84,7 +84,7 @@ struct OcrPage implements cells.Handle<OcrPage> {
         discard self.Progress().OnNotify("visible", fn() void capture(shownRow, bar) { shownRow.Row.SetVisible(bar.GetVisible()) })
         group.AddRow(progressRow.AsWidget())
         self.Progress().SetVisible(false)
-        self.SetRunButton(self.base.FooterButton(i18n.Tr("Recognize Text"), true))
+        self.SetRunButton(self.base.FooterButton(i18n.TrIn("singularity-reader", "Recognize Text"), true))
         const owner2 = self.Clone()
         discard self.RunButton().OnClicked(fn() void capture($owner2) {
             if !owner2.Cancellable().IsNull() {
@@ -100,16 +100,16 @@ struct OcrPage implements cells.Handle<OcrPage> {
             group.SetDescription(recognizer.InstallHint())
             self.RunButton().SetSensitive(false)
         } else {
-            group.SetDescription(i18n.Fill1(i18n.Tr("The recognized text is placed invisibly under the page, so it can be searched, selected and read aloud. Recognition runs on this computer with %s."), recognizer.EngineName()))
+            group.SetDescription(i18n.Fill1(i18n.TrIn("singularity-reader", "The recognized text is placed invisibly under the page, so it can be searched, selected and read aloud. Recognition runs on this computer with %s."), recognizer.EngineName()))
         }
-        const clean = self.base.AddGroup(i18n.Tr("Improve Scans"), .None)
-        const deskew = sinty.NewSwitchRow(i18n.Tr("Straighten"), "", true)
-        const whiten = sinty.NewSwitchRow(i18n.Tr("Clean Background"), "", true)
-        const borders = sinty.NewSwitchRow(i18n.Tr("Remove Dark Borders"), "", true)
+        const clean = self.base.AddGroup(i18n.TrIn("singularity-reader", "Improve Scans"), .None)
+        const deskew = sinty.NewSwitchRow(i18n.TrIn("singularity-reader", "Straighten"), "", true)
+        const whiten = sinty.NewSwitchRow(i18n.TrIn("singularity-reader", "Clean Background"), "", true)
+        const borders = sinty.NewSwitchRow(i18n.TrIn("singularity-reader", "Remove Dark Borders"), "", true)
         clean.AddRow(deskew.AsWidget())
         clean.AddRow(whiten.AsWidget())
         clean.AddRow(borders.AsWidget())
-        const row2 = sinty.NewActionRow(i18n.Tr("Improve Scanned Pages"), i18n.Tr("Only pages made of one scanned image"))
+        const row2 = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Improve Scanned Pages"), i18n.TrIn("singularity-reader", "Only pages made of one scanned image"))
         row2.SetIconName("image-x-generic-symbolic")
         const apply = row2
         const owner3 = self.Clone()
@@ -120,7 +120,7 @@ struct OcrPage implements cells.Handle<OcrPage> {
             opts.SetRemoveBorders(borders.GetActive())
             const count = values.NewIntVar(0)
             const maxAngle = values.NewRealVar(0.0)
-            const current = strings.Equal(owner3.PagesRow().CurrentValue(), i18n.Tr("Current Page"))
+            const current = strings.Equal(owner3.PagesRow().CurrentValue(), i18n.TrIn("singularity-reader", "Current Page"))
             const page = owner3.base.Ctx().CurrentPage()
             const opts2 = opts.Clone()
             const maxAngle2 = maxAngle.Clone()
@@ -144,11 +144,11 @@ struct OcrPage implements cells.Handle<OcrPage> {
                 }
                 .Ok(true)
             }), pdfengine.NoSaveOptions())
-            owner3.base.Ctx().Toast(i18n.Tr("No scanned pages found") if count.Get() == 0 else i18n.Fill1(i18n.TrN("%d page improved", "%d pages improved", count.Get()), format.I32(count.Get())) + (", " + i18n.Fill1(i18n.Tr("straightened up to %.1f degrees"), values.Fixed(maxAngle.Get(), 1)) if maxAngle.Get() > 0.0 else ""))
+            owner3.base.Ctx().Toast(i18n.TrIn("singularity-reader", "No scanned pages found") if count.Get() == 0 else i18n.Fill1(i18n.TrNIn("singularity-reader", "%d page improved", "%d pages improved", count.Get()), format.I32(count.Get())) + (", " + i18n.Fill1(i18n.TrIn("singularity-reader", "straightened up to %.1f degrees"), i18n.FormatFixed(maxAngle.Get(), 1)) if maxAngle.Get() > 0.0 else ""))
         })
         clean.AddRow(apply.AsWidget())
-        const create = self.base.AddGroup(i18n.Tr("Create PDF from Scans"), .None)
-        const row3 = sinty.NewActionRow(i18n.Tr("From Images or Photos…"), "")
+        const create = self.base.AddGroup(i18n.TrIn("singularity-reader", "Create PDF from Scans"), .None)
+        const row3 = sinty.NewActionRow(i18n.TrIn("singularity-reader", "From Images or Photos…"), "")
         row3.SetIconName("camera-photo-symbolic")
         const fromImages = row3
         const owner5 = self.Clone()
@@ -159,7 +159,7 @@ struct OcrPage implements cells.Handle<OcrPage> {
             })
         })
         create.AddRow(fromImages.AsWidget())
-        const row4 = sinty.NewActionRow(i18n.Tr("From the Scanner…"), i18n.Tr("Opens Scanner; open the saved PDF here to recognize its text"))
+        const row4 = sinty.NewActionRow(i18n.TrIn("singularity-reader", "From the Scanner…"), i18n.TrIn("singularity-reader", "Opens Scanner; open the saved PDF here to recognize its text"))
         row4.SetIconName("edit-find-replace-symbolic")
         const fromScanner = row4
         const owner6 = self.Clone()
@@ -172,11 +172,11 @@ struct OcrPage implements cells.Handle<OcrPage> {
                         Err(problem): { failure = .Some(values.NewFault("GLib.IOError.FAILED", problem.Message)) }
                     }
                 }
-                None: { failure = .Some(values.NewFault("GLib.IOError.NOT_FOUND", i18n.Tr("Scanner is not installed"))) }
+                None: { failure = .Some(values.NewFault("GLib.IOError.NOT_FOUND", i18n.TrIn("singularity-reader", "Scanner is not installed"))) }
             }
             match failure {
                 Some(e): {
-                    owner6.base.Ctx().ErrorDialog(i18n.Tr("Scanner could not be opened"), e.Message)
+                    owner6.base.Ctx().ErrorDialog(i18n.TrIn("singularity-reader", "Scanner could not be opened"), e.Message)
                 }
                 None: {}
             }
@@ -185,9 +185,9 @@ struct OcrPage implements cells.Handle<OcrPage> {
     }
 
     fn ImagesToPdf(self) void {
-        const files = self.base.Ctx().ChooseMany(i18n.Tr("Choose Images"), cells.TextsOf(["image/png", "image/jpeg", "image/tiff", "image/webp", "image/bmp"]))
+        const files = self.base.Ctx().ChooseMany(i18n.TrIn("singularity-reader", "Choose Images"), cells.TextsOf(["image/png", "image/jpeg", "image/tiff", "image/webp", "image/bmp"]))
         if files.Size() == 0 return
-        const target = self.base.Ctx().ChooseSave(i18n.Tr("Save PDF"), i18n.Tr("Scan.pdf"), .Some("application/pdf"), .None)
+        const target = self.base.Ctx().ChooseSave(i18n.TrIn("singularity-reader", "Save PDF"), i18n.TrIn("singularity-reader", "Scan.pdf"), .Some("application/pdf"), .None)
         if target.IsNull() return
         var failure Option<values.Fault> = .None
         while true {
@@ -214,7 +214,7 @@ struct OcrPage implements cells.Handle<OcrPage> {
         }
         match failure {
             Some(e): {
-                self.base.Ctx().ErrorDialog(i18n.Tr("Couldn't create the PDF"), e.Message)
+                self.base.Ctx().ErrorDialog(i18n.TrIn("singularity-reader", "Couldn't create the PDF"), e.Message)
             }
             None: {}
         }
@@ -239,12 +239,12 @@ struct OcrPage implements cells.Handle<OcrPage> {
         const engine = self.base.Ctx().Engine()
         if engine.IsNull() return
         self.SetCancellable(streams.NewCancellable())
-        self.RunButton().SetLabel(i18n.Tr("Stop"))
+        self.RunButton().SetLabel(i18n.TrIn("singularity-reader", "Stop"))
         self.Progress().SetVisible(true)
         self.Progress().SetFraction(0.0)
         var first = 0
         var last = self.base.Ctx().Document().NPages() - 1
-        if self.PagesRow().CurrentValue() == i18n.Tr("Current Page") {
+        if self.PagesRow().CurrentValue() == i18n.TrIn("singularity-reader", "Current Page") {
             last = self.base.Ctx().CurrentPage()
             first = last
         }
@@ -255,7 +255,7 @@ struct OcrPage implements cells.Handle<OcrPage> {
         while true {
             for p in range(first, last + 1, 1) {
                 if self.Cancellable().IsCancelled() break
-                self.Progress().SetText(i18n.Fill2(i18n.Tr("Page %d of %d"), format.I32(p - first + 1), format.I32(last - first + 1)))
+                self.Progress().SetText(i18n.Fill2(i18n.TrIn("singularity-reader", "Page %d of %d"), format.I32(p - first + 1), format.I32(last - first + 1)))
                 self.Progress().SetShowText(true)
                 if self.SkipRow().GetActive() && pdfengine.ScansHasTextLayer(engine, p) && !pdfengine.ScansIsScanned(engine, p) {
                     done += 1
@@ -291,19 +291,19 @@ struct OcrPage implements cells.Handle<OcrPage> {
                     .Ok(true)
                 }), pdfengine.NoSaveOptions())
             }
-            self.base.Ctx().Toast(i18n.Fill1(i18n.TrN("%d word recognized", "%d words recognized", wordsTotal), format.I32(wordsTotal)))
+            self.base.Ctx().Toast(i18n.Fill1(i18n.TrNIn("singularity-reader", "%d word recognized", "%d words recognized", wordsTotal), format.I32(wordsTotal)))
             break
         }
         match failure {
             Some(e): {
                 if !e.Matches("GLib.IOError.CANCELLED") {
-                    self.base.Ctx().ErrorDialog(i18n.Tr("Text recognition failed"), e.Message)
+                    self.base.Ctx().ErrorDialog(i18n.TrIn("singularity-reader", "Text recognition failed"), e.Message)
                 }
             }
             None: {}
         }
         self.SetCancellable(streams.NoCancellable())
-        self.RunButton().SetLabel(i18n.Tr("Recognize Text"))
+        self.RunButton().SetLabel(i18n.TrIn("singularity-reader", "Recognize Text"))
         self.Progress().SetVisible(false)
     }
 }
@@ -329,7 +329,7 @@ fn freshOcrPage() OcrPage {
 
 fn NewOcrPage() OcrPage {
     const made = freshOcrPage()
-    const title = i18n.Tr("Recognize Text")
+    const title = i18n.TrIn("singularity-reader", "Recognize Text")
     const icon = "edit-find-replace-symbolic"
     made.base.base().SetOrientation(sit.Orientation.Vertical)
     made.base.base().SetSpacing(18)

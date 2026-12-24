@@ -742,6 +742,7 @@ struct DocumentView implements cells.Handle<DocumentView> {
             child = self.Column().GetFirstChild()
             if !(!child.IsNone()) break
             self.Column().Remove(values.Must(child))
+            sit.ReleaseWidget(values.Must(child))
         }
         self.Pending().Clear()
         self.SetPages(cells.Handles<PageWidget>())
@@ -758,6 +759,7 @@ struct DocumentView implements cells.Handle<DocumentView> {
             child = self.Column().GetFirstChild()
             if !(!child.IsNone()) break
             self.Column().Remove(values.Must(child))
+            sit.ReleaseWidget(values.Must(child))
         }
         self.Pending().Clear()
         self.SetDocument(doc.Clone())
@@ -1606,7 +1608,7 @@ struct DocumentView implements cells.Handle<DocumentView> {
             const typeValue = field.Type()
             if typeValue == poppler.FieldType.Text || typeValue == poppler.FieldType.Choice || typeValue == poppler.FieldType.Button {
                 const fname = field.Name()
-                const fieldName = strings.Copy(fname) if !false else ""
+                const fieldName = strings.Copy(fname)
                 const fieldPage = pw.Index()
                 const owner = self.Clone()
                 const fieldName2 = strings.Copy(fieldName)
@@ -1747,13 +1749,13 @@ struct DocumentView implements cells.Handle<DocumentView> {
             self.GoToDest(actionValue.Dest)
         }
         if actionValue.Type == poppler.ActionType.Uri {
-            if !false {
+            if actionValue.Target != "" {
                 self.EmitLinkActivated(actionValue.Target)
             }
         }
         if actionValue.Type == poppler.ActionType.Named {
             const found = strings.Copy(actionValue.Target)
-            const name = strings.Copy(found) if !false else ""
+            const name = strings.Copy(found)
             if name == "NextPage" {
                 self.GoTo(self.CurrentPage() + 1, -1.0)
             } else {
@@ -1775,7 +1777,7 @@ struct DocumentView implements cells.Handle<DocumentView> {
     fn GoToDest(self, dest poppler.Dest) void {
         if dest.IsNull() || self.Document().IsNull() return
         var target = dest.Clone()
-        if dest.Type == poppler.DestType.Named && !false {
+        if dest.Type == poppler.DestType.Named && dest.NamedDest != "" {
             target = self.Document().Doc().FindDest(dest.NamedDest)
         }
         if target.IsNull() return
@@ -1893,7 +1895,7 @@ struct DocumentView implements cells.Handle<DocumentView> {
 
     fn HitContext(self, hit SearchHit) String {
         const found = self.Document().Page(hit.Page()).GetSelectedText(poppler.SelectionStyle.Line, hit.Rect())
-        const line = strings.Copy(found) if !false else ""
+        const line = strings.Copy(found)
         return cells.Strip(values.Replaced(line, "\n", " "))
     }
 
@@ -1989,9 +1991,11 @@ fn NewDocumentView(settings appcore.Settings) DocumentView {
     made.base().SetSpacing(0)
     made.SetSettings(settings.Clone())
     const owner = made.Clone()
-    discard settings.OnChanged("page-mode", fn(key String) void capture($owner) {
+    const pageMode = settings.OnChanged("page-mode", fn(key String) void capture($owner) {
         owner.ApplyPageMode()
     })
+    const watched = settings.Clone()
+    discard made.base().OnDestroy(fn() void capture($watched, pageMode) { watched.Disconnect(pageMode) })
     made.ApplyPageMode()
     made.base().AddCssClass("reader-view")
     made.SetScroll(sit.NewScrolledWindow())

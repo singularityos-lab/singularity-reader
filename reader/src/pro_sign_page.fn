@@ -127,52 +127,52 @@ struct SignPage implements cells.Handle<SignPage> {
     fn SetFieldRow(self, value sinty.SelectionRow) void { self.cell.Edit(fn(&data signPageData) void capture(value) { data.fieldRow = .Some(value) }) }
 
     fn Build(self) void {
-        self.SetVerify(.Some(self.base.AddGroup(i18n.Tr("Signatures in This Document"), .None)))
-        self.SetRevocationRow(sinty.NewSwitchRow(i18n.Tr("Check Revocation Online"), i18n.Tr("Asks the certificate authority whether the certificate was revoked"), false))
+        self.SetVerify(.Some(self.base.AddGroup(i18n.TrIn("singularity-reader", "Signatures in This Document"), .None)))
+        self.SetRevocationRow(sinty.NewSwitchRow(i18n.TrIn("singularity-reader", "Check Revocation Online"), i18n.TrIn("singularity-reader", "Asks the certificate authority whether the certificate was revoked"), false))
         const owner = self.Clone()
         discard self.RevocationRow().Switch.OnNotify("active", fn() void capture($owner) { discard owner.Refresh() })
         values.Must(self.Verify()).AddRow(self.RevocationRow().AsWidget())
-        const cert = self.base.AddGroup(i18n.Tr("Sign with a Certificate"), .None)
-        const row = sinty.NewActionRow(i18n.Tr("Certificate File…"), i18n.Tr("PKCS#12, .p12 or .pfx"))
+        const cert = self.base.AddGroup(i18n.TrIn("singularity-reader", "Sign with a Certificate"), .None)
+        const row = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Certificate File…"), i18n.TrIn("singularity-reader", "PKCS#12, .p12 or .pfx"))
         row.SetIconName("dialog-password-symbolic")
         self.SetCertRow(row)
         const owner3 = self.Clone()
         discard self.CertRow().OnActivated(fn() void capture($owner3) {
             const owner2 = owner3.Clone()
             fibers.Start(fn() void capture($owner2) {
-                const outcome = owner2.base.Ctx().ChooseOpen(i18n.Tr("Choose Certificate"), .None, .Some("*.[pP][fF12]*"))
+                const outcome = owner2.base.Ctx().ChooseOpen(i18n.TrIn("singularity-reader", "Choose Certificate"), .None, .Some("*.[pP][fF12]*"))
                 const f = outcome.Clone()
                 if f.IsNull() return
                 owner2.SetP12Path(f.GetPath())
                 owner2.CertRow().SetSubtitle(cells.OrEmpty(f.GetBasename()))
-                owner2.TokenRow().SetCurrentValue(i18n.Tr("None"))
+                owner2.TokenRow().SetCurrentValue(i18n.TrIn("singularity-reader", "None"))
             })
         })
         cert.AddRow(self.CertRow().AsWidget())
-        self.SetTokenRow(sinty.NewSelectionRow(i18n.Tr("Smart Card"), values.PlainTexts(cells.TextsOf([i18n.Tr("None")])), i18n.Tr("None")))
+        self.SetTokenRow(sinty.NewSelectionRow(i18n.TrIn("singularity-reader", "Smart Card"), values.PlainTexts(cells.TextsOf([i18n.TrIn("singularity-reader", "None")])), i18n.TrIn("singularity-reader", "None")))
         cert.AddRow(self.TokenRow().AsWidget())
-        self.SetPassword(sinty.NewPasswordRow(i18n.Tr("Password or PIN"), ""))
+        self.SetPassword(sinty.NewPasswordRow(i18n.TrIn("singularity-reader", "Password or PIN"), ""))
         cert.AddRow(self.Password().AsWidget())
-        self.SetReason(sinty.NewEntryRow(i18n.Tr("Reason"), ""))
+        self.SetReason(sinty.NewEntryRow(i18n.TrIn("singularity-reader", "Reason"), ""))
         cert.AddRow(self.Reason().AsWidget())
-        self.SetLocation(sinty.NewEntryRow(i18n.Tr("Place"), ""))
+        self.SetLocation(sinty.NewEntryRow(i18n.TrIn("singularity-reader", "Place"), ""))
         cert.AddRow(self.Location().AsWidget())
-        self.SetTsa(NewHintEntryRow(i18n.Tr("Timestamp Server"), i18n.Tr("Optional")))
+        self.SetTsa(NewHintEntryRow(i18n.TrIn("singularity-reader", "Timestamp Server"), i18n.TrIn("singularity-reader", "Optional")))
         self.Tsa().Entry.SetText(self.base.Ctx().App().Settings().GetString("timestamp-server"))
         cert.AddRow(self.Tsa().AsWidget())
-        self.SetFieldRow(sinty.NewSelectionRow(i18n.Tr("Signature Field"), values.PlainTexts(cells.TextsOf([i18n.Tr("New Field")])), i18n.Tr("New Field")))
+        self.SetFieldRow(sinty.NewSelectionRow(i18n.TrIn("singularity-reader", "Signature Field"), values.PlainTexts(cells.TextsOf([i18n.TrIn("singularity-reader", "New Field")])), i18n.TrIn("singularity-reader", "New Field")))
         cert.AddRow(self.FieldRow().AsWidget())
-        self.SetVisibleRow(sinty.NewSwitchRow(i18n.Tr("Visible Signature"), i18n.Tr("Drag where it appears on the page"), true))
+        self.SetVisibleRow(sinty.NewSwitchRow(i18n.TrIn("singularity-reader", "Visible Signature"), i18n.TrIn("singularity-reader", "Drag where it appears on the page"), true))
         cert.AddRow(self.VisibleRow().AsWidget())
-        self.SetCertifyRow(sinty.NewSwitchRow(i18n.Tr("Certify"), i18n.Tr("Allow only form filling and signing afterwards"), false))
+        self.SetCertifyRow(sinty.NewSwitchRow(i18n.TrIn("singularity-reader", "Certify"), i18n.TrIn("singularity-reader", "Allow only form filling and signing afterwards"), false))
         cert.AddRow(self.CertifyRow().AsWidget())
-        const sign = self.base.FooterButton(i18n.Tr("Sign…"), true)
+        const sign = self.base.FooterButton(i18n.TrIn("singularity-reader", "Sign…"), true)
         const owner4 = self.Clone()
         discard sign.OnClicked(fn() void capture($owner4) { discard owner4.StartSign() })
-        const others = self.base.AddGroup(i18n.Tr("Ask Others to Sign"), .Some(i18n.Tr("Each person opens the file in a PDF reader that signs with certificates, signs their own field and sends it back; the signatures are checked above.")))
-        const signers = NewHintEntryRow(i18n.Tr("Signers"), i18n.Tr("Names separated by commas"))
+        const others = self.base.AddGroup(i18n.TrIn("singularity-reader", "Ask Others to Sign"), .Some(i18n.TrIn("singularity-reader", "Each person opens the file in a PDF reader that signs with certificates, signs their own field and sends it back; the signatures are checked above.")))
+        const signers = NewHintEntryRow(i18n.TrIn("singularity-reader", "Signers"), i18n.TrIn("singularity-reader", "Names separated by commas"))
         others.AddRow(signers.AsWidget())
-        const row2 = sinty.NewActionRow(i18n.Tr("Prepare and Send…"), i18n.Tr("Adds a signature field for each person, then shares the file"))
+        const row2 = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Prepare and Send…"), i18n.TrIn("singularity-reader", "Adds a signature field for each person, then shares the file"))
         row2.SetIconName("mail-send-symbolic")
         const send = row2
         const owner6 = self.Clone()
@@ -183,15 +183,15 @@ struct SignPage implements cells.Handle<SignPage> {
             })
         })
         others.AddRow(send.AsWidget())
-        const trust = self.base.AddGroup(i18n.Tr("Trust"), .None)
-        const row3 = sinty.NewActionRow(i18n.Tr("Trust a Certificate Authority…"), i18n.Tr("Signatures from it will show as trusted"))
+        const trust = self.base.AddGroup(i18n.TrIn("singularity-reader", "Trust"), .None)
+        const row3 = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Trust a Certificate Authority…"), i18n.TrIn("singularity-reader", "Signatures from it will show as trusted"))
         row3.SetIconName("emblem-default-symbolic")
         const addTrust = row3
         const owner8 = self.Clone()
         discard addTrust.OnActivated(fn() void capture($owner8) {
             const owner7 = owner8.Clone()
             fibers.Start(fn() void capture($owner7) {
-                const outcome = owner7.base.Ctx().ChooseOpen(i18n.Tr("Choose a Certificate to Trust"), .None, .None)
+                const outcome = owner7.base.Ctx().ChooseOpen(i18n.TrIn("singularity-reader", "Choose a Certificate to Trust"), .None, .None)
                 const f = outcome.Clone()
                 if f.IsNull() return
                 var failure Option<values.Fault> = .None
@@ -201,27 +201,27 @@ struct SignPage implements cells.Handle<SignPage> {
                         break
                     }
                     discard done
-                    owner7.base.Ctx().Toast(i18n.Tr("Certificate trusted"))
+                    owner7.base.Ctx().Toast(i18n.TrIn("singularity-reader", "Certificate trusted"))
                     owner7.Refresh()
                     break
                 }
                 match failure {
                     Some(e): {
-                        owner7.base.Ctx().ErrorDialog(i18n.Tr("Couldn't add the certificate"), e.Message)
+                        owner7.base.Ctx().ErrorDialog(i18n.TrIn("singularity-reader", "Couldn't add the certificate"), e.Message)
                     }
                     None: {}
                 }
             })
         })
         trust.AddRow(addTrust.AsWidget())
-        const row4 = sinty.NewActionRow(i18n.Tr("Add a Document Timestamp"), i18n.Tr("Proves the file existed at this time, uses the timestamp server above"))
+        const row4 = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Add a Document Timestamp"), i18n.TrIn("singularity-reader", "Proves the file existed at this time, uses the timestamp server above"))
         row4.SetIconName("x-office-calendar-symbolic")
         const stamp = row4
         const owner10 = self.Clone()
         discard stamp.OnActivated(fn() void capture($owner10) {
             const url = cells.Strip(owner10.Tsa().Entry.GetText())
             if url == "" {
-                owner10.base.Ctx().Toast(i18n.Tr("Enter a timestamp server first"))
+                owner10.base.Ctx().Toast(i18n.TrIn("singularity-reader", "Enter a timestamp server first"))
                 return
             }
             const owner9 = owner10.Clone()
@@ -248,28 +248,28 @@ struct SignPage implements cells.Handle<SignPage> {
                 break
             }
             discard done
-            self.base.Ctx().Toast(i18n.Tr("Signed. Save the document to keep the signature."))
+            self.base.Ctx().Toast(i18n.TrIn("singularity-reader", "Signed. Save the document to keep the signature."))
             break
         }
         match failure {
             Some(e): {
-                self.base.Ctx().ErrorDialog(i18n.Tr("Couldn't sign the document"), e.Message)
+                self.base.Ctx().ErrorDialog(i18n.TrIn("singularity-reader", "Couldn't sign the document"), e.Message)
             }
             None: {}
         }
     }
 
     fn StartSign(self) void {
-        const token = self.TokenRow().CurrentValue() != i18n.Tr("None")
+        const token = self.TokenRow().CurrentValue() != i18n.TrIn("singularity-reader", "None")
         if !token && self.P12Path().IsNone() {
-            self.base.Ctx().Toast(i18n.Tr("Choose a certificate file or a smart card first"))
+            self.base.Ctx().Toast(i18n.TrIn("singularity-reader", "Choose a certificate file or a smart card first"))
             return
         }
         if self.base.Ctx().Document().Modified() && !self.base.Ctx().Document().File().QueryExists() {
-            self.base.Ctx().Toast(i18n.Tr("Save the document before signing"))
+            self.base.Ctx().Toast(i18n.TrIn("singularity-reader", "Save the document before signing"))
             return
         }
-        if !self.VisibleRow().GetActive() || self.FieldRow().CurrentValue() != i18n.Tr("New Field") {
+        if !self.VisibleRow().GetActive() || self.FieldRow().CurrentValue() != i18n.TrIn("singularity-reader", "New Field") {
             self.Sign(-1, poppler.NoRectangle())
             return
         }
@@ -277,7 +277,7 @@ struct SignPage implements cells.Handle<SignPage> {
             self.base.Ctx().View().DisconnectHandler(self.AreaHandler())
         }
         self.base.Ctx().View().SetTool(Tool.Area)
-        self.base.Ctx().Toast(i18n.Tr("Drag where the signature appears"))
+        self.base.Ctx().Toast(i18n.TrIn("singularity-reader", "Drag where the signature appears"))
         const owner = self.Clone()
         self.SetAreaHandler(self.base.Ctx().View().OnAreaPicked(fn(page i32, area poppler.Rectangle, widget sit.WidgetRef) void capture($owner) {
             owner.base.Ctx().View().DisconnectHandler(owner.AreaHandler())
@@ -290,7 +290,7 @@ struct SignPage implements cells.Handle<SignPage> {
     fn Sign(self, page i32, area poppler.Rectangle) void {
         const url = cells.Strip(self.Tsa().Entry.GetText())
         discard self.base.Ctx().App().Settings().SetString("timestamp-server", url)
-        const token = self.TokenRow().CurrentValue() != i18n.Tr("None")
+        const token = self.TokenRow().CurrentValue() != i18n.TrIn("singularity-reader", "None")
         const tokenUrl = values.NewTextVar("")
         for t in self.Tokens().Items() {
             if t.Label() == self.TokenRow().CurrentValue() {
@@ -307,7 +307,7 @@ struct SignPage implements cells.Handle<SignPage> {
             const engine = got.Clone()
             const req = pdfengine.NewSignatureRequest()
             req.SetSigner(owner.base.Ctx().Author())
-            if !strings.Equal(owner.FieldRow().CurrentValue(), i18n.Tr("New Field")) {
+            if !strings.Equal(owner.FieldRow().CurrentValue(), i18n.TrIn("singularity-reader", "New Field")) {
                 req.SetFieldName(owner.FieldRow().CurrentValue())
             }
             req.SetReason(owner.Reason().Entry.GetText())
@@ -333,12 +333,12 @@ struct SignPage implements cells.Handle<SignPage> {
 
     fn Enter(self) void {
         self.SetTokens(DigitalSignerListTokens())
-        var labels = cells.TextsOf([i18n.Tr("None")])
+        var labels = cells.TextsOf([i18n.TrIn("singularity-reader", "None")])
         for t in self.Tokens().Items() {
             labels.Add(t.Label())
         }
         self.TokenRow().SetItems(values.PlainTexts(labels))
-        var fields = cells.TextsOf([i18n.Tr("New Field")])
+        var fields = cells.TextsOf([i18n.TrIn("singularity-reader", "New Field")])
         const e = self.base.Ctx().Engine()
         if !e.IsNull() {
             for f in pdfengine.FormsList(e).Items() {
@@ -370,12 +370,13 @@ struct SignPage implements cells.Handle<SignPage> {
         if self.Verify().IsNone() return
         for w in self.SignatureRows().Items() {
             values.Must(self.Verify()).RemoveRow(w)
+            sit.ReleaseWidget(w)
         }
         self.SignatureRows().Clear()
         const e = self.base.Ctx().Engine()
         if e.IsNull() return
         const list = DigitalSignerVerify(e, self.RevocationRow().GetActive())
-        values.Must(self.Verify()).SetDescription(i18n.Tr("This document is not signed.") if list.Size() == 0 else "")
+        values.Must(self.Verify()).SetDescription(i18n.TrIn("singularity-reader", "This document is not signed.") if list.Size() == 0 else "")
         const group = self.Verify()
         for s in list.Items() {
             var icon Option<String> = .None
@@ -384,64 +385,64 @@ struct SignPage implements cells.Handle<SignPage> {
             match subject {
                 ValidTrusted: {
                     icon = .Some("security-high-symbolic")
-                    stateValue = .Some(i18n.Tr("Valid and trusted"))
+                    stateValue = .Some(i18n.TrIn("singularity-reader", "Valid and trusted"))
                 }
                 ValidUntrusted: {
                     icon = .Some("dialog-warning-symbolic")
-                    stateValue = .Some(i18n.Tr("Valid, but the signer is not in your trusted list"))
+                    stateValue = .Some(i18n.TrIn("singularity-reader", "Valid, but the signer is not in your trusted list"))
                 }
                 ModifiedAfter: {
                     icon = .Some("dialog-warning-symbolic")
-                    stateValue = .Some(i18n.Tr("Valid, comments or form data were added after signing")) if s.OnlyAnnotationsAfter() else .Some(i18n.Tr("Valid for an earlier version, the document was changed after signing"))
+                    stateValue = .Some(i18n.TrIn("singularity-reader", "Valid, comments or form data were added after signing")) if s.OnlyAnnotationsAfter() else .Some(i18n.TrIn("singularity-reader", "Valid for an earlier version, the document was changed after signing"))
                 }
                 Invalid: {
                     icon = .Some("dialog-error-symbolic")
-                    stateValue = .Some(i18n.Tr("Not valid, the signed content was altered"))
+                    stateValue = .Some(i18n.TrIn("singularity-reader", "Not valid, the signed content was altered"))
                 }
                 _: {
                     icon = .Some("dialog-question-symbolic")
-                    stateValue = .Some(s.Message()) if s.Message() != "" else .Some(i18n.Tr("Cannot be verified"))
+                    stateValue = .Some(s.Message()) if s.Message() != "" else .Some(i18n.TrIn("singularity-reader", "Cannot be verified"))
                 }
             }
-            const who = i18n.Tr("Document timestamp") if s.IsDocumentTimestamp() else (s.Signer() if s.Signer() != "" else s.SignerDn())
+            const who = i18n.TrIn("singularity-reader", "Document timestamp") if s.IsDocumentTimestamp() else (s.Signer() if s.Signer() != "" else s.SignerDn())
             const exp = sinty.NewExpanderRow(who, cells.OrEmpty(stateValue), cells.OrEmpty(icon))
             if !s.SigningTime().IsNull() {
-                exp.AddRow(sinty.NewActionRow(i18n.Tr("Signed"), s.SigningTime().ToLocal().Format("%x %X") + (", " + i18n.Tr("timestamped") if s.Timestamped() else "")).AsWidget())
+                exp.AddRow(sinty.NewActionRow(i18n.TrIn("singularity-reader", "Signed"), s.SigningTime().ToLocal().Format("%x %X") + (", " + i18n.TrIn("singularity-reader", "timestamped") if s.Timestamped() else "")).AsWidget())
             }
             if s.Issuer() != "" {
-                exp.AddRow(sinty.NewActionRow(i18n.Tr("Issued by"), s.Issuer()).AsWidget())
+                exp.AddRow(sinty.NewActionRow(i18n.TrIn("singularity-reader", "Issued by"), s.Issuer()).AsWidget())
             }
             if !s.ValidUntil().IsNull() {
-                exp.AddRow(sinty.NewActionRow(i18n.Tr("Certificate valid until"), s.ValidUntil().ToLocal().Format("%x")).AsWidget())
+                exp.AddRow(sinty.NewActionRow(i18n.TrIn("singularity-reader", "Certificate valid until"), s.ValidUntil().ToLocal().Format("%x")).AsWidget())
             }
             if s.Reason() != "" {
-                exp.AddRow(sinty.NewActionRow(i18n.Tr("Reason"), s.Reason()).AsWidget())
+                exp.AddRow(sinty.NewActionRow(i18n.TrIn("singularity-reader", "Reason"), s.Reason()).AsWidget())
             }
             if s.Location() != "" {
-                exp.AddRow(sinty.NewActionRow(i18n.Tr("Place"), s.Location()).AsWidget())
+                exp.AddRow(sinty.NewActionRow(i18n.TrIn("singularity-reader", "Place"), s.Location()).AsWidget())
             }
             if s.Certification() {
-                exp.AddRow(sinty.NewActionRow(i18n.Tr("Certification signature"), "").AsWidget())
+                exp.AddRow(sinty.NewActionRow(i18n.TrIn("singularity-reader", "Certification signature"), "").AsWidget())
             }
             var rev Option<String> = .None
             const subject2 = s.Revocation()
             match subject2 {
                 Good: {
-                    rev = .Some(i18n.Tr("Not revoked"))
+                    rev = .Some(i18n.TrIn("singularity-reader", "Not revoked"))
                 }
                 Revoked: {
-                    rev = .Some(i18n.Tr("Revoked"))
+                    rev = .Some(i18n.TrIn("singularity-reader", "Revoked"))
                 }
                 Unknown: {
-                    rev = .Some(i18n.Tr("Revocation could not be checked"))
+                    rev = .Some(i18n.TrIn("singularity-reader", "Revocation could not be checked"))
                 }
                 _: {
-                    rev = .Some(i18n.Tr("Revocation not checked"))
+                    rev = .Some(i18n.TrIn("singularity-reader", "Revocation not checked"))
                 }
             }
             exp.AddRow(sinty.NewActionRow(cells.OrEmpty(rev), "").AsWidget())
             if !s.CoversWholeFile() && s.RevisionEnd() > 0 {
-                const row = sinty.NewActionRow(i18n.Tr("Save the Signed Version…"), i18n.Tr("The file as it was when signed"))
+                const row = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Save the Signed Version…"), i18n.TrIn("singularity-reader", "The file as it was when signed"))
                 row.SetIconName("document-save-as-symbolic")
                 const revision = row
                 const end = s.RevisionEnd()
@@ -456,7 +457,7 @@ struct SignPage implements cells.Handle<SignPage> {
             }
             if s.Page() >= 0 {
                 const page = s.Page()
-                const row = sinty.NewActionRow(i18n.Tr("Show in Document"), "")
+                const row = sinty.NewActionRow(i18n.TrIn("singularity-reader", "Show in Document"), "")
                 row.SetIconName("find-location-symbolic")
                 const go = row
                 const owner = self.Clone()
@@ -478,10 +479,10 @@ struct SignPage implements cells.Handle<SignPage> {
             }
         }
         if people.Size() == 0 {
-            self.base.Ctx().Toast(i18n.Tr("Type at least one name"))
+            self.base.Ctx().Toast(i18n.TrIn("singularity-reader", "Type at least one name"))
             return
         }
-        const file = self.base.Ctx().ChooseSave(i18n.Tr("Save the Copy to Send"), i18n.Fill1(i18n.Tr("%s (to sign).pdf"), self.base.Ctx().BaseName()), .Some("application/pdf"), .None)
+        const file = self.base.Ctx().ChooseSave(i18n.TrIn("singularity-reader", "Save the Copy to Send"), i18n.Fill1(i18n.TrIn("singularity-reader", "%s (to sign).pdf"), self.base.Ctx().BaseName()), .Some("application/pdf"), .None)
         if file.IsNull() return
         var failure Option<values.Fault> = .None
         while true {
@@ -495,7 +496,7 @@ struct SignPage implements cells.Handle<SignPage> {
             var y = box.At(1) + 40.0
             for person in people.Items() {
                 const r = pdfengine.RectOf(box.At(2) - 260.0, y, box.At(2) - 40.0, y + 60.0)
-                const f = pdfengine.FormsCreateField(e, page, pdfengine.FieldType.Signature, "Signature " + person, r, cells.Texts(), i18n.Fill1(i18n.Tr("Signature of %s"), person), 0)
+                const f = pdfengine.FormsCreateField(e, page, pdfengine.FieldType.Signature, "Signature " + person, r, cells.Texts(), i18n.Fill1(i18n.TrIn("singularity-reader", "Signature of %s"), person), 0)
                 y = y + 76.0
                 if f.IsNull() continue
             }
@@ -517,14 +518,14 @@ struct SignPage implements cells.Handle<SignPage> {
         }
         match failure {
             Some(err): {
-                self.base.Ctx().ErrorDialog(i18n.Tr("Couldn't prepare the copy"), err.Message)
+                self.base.Ctx().ErrorDialog(i18n.TrIn("singularity-reader", "Couldn't prepare the copy"), err.Message)
             }
             None: {}
         }
     }
 
     fn SaveRevision(self, end i64) void {
-        const file = self.base.Ctx().ChooseSave(i18n.Tr("Save Signed Version"), i18n.Fill1(i18n.Tr("%s (signed version).pdf"), self.base.Ctx().BaseName()), .Some("application/pdf"), .None)
+        const file = self.base.Ctx().ChooseSave(i18n.TrIn("singularity-reader", "Save Signed Version"), i18n.Fill1(i18n.TrIn("singularity-reader", "%s (signed version).pdf"), self.base.Ctx().BaseName()), .Some("application/pdf"), .None)
         if file.IsNull() return
         var failure Option<values.Fault> = .None
         while true {
@@ -541,7 +542,7 @@ struct SignPage implements cells.Handle<SignPage> {
         }
         match failure {
             Some(e): {
-                self.base.Ctx().ErrorDialog(i18n.Tr("Couldn't save the version"), e.Message)
+                self.base.Ctx().ErrorDialog(i18n.TrIn("singularity-reader", "Couldn't save the version"), e.Message)
             }
             None: {}
         }
@@ -579,7 +580,7 @@ fn freshSignPage() SignPage {
 
 fn NewSignPage() SignPage {
     const made = freshSignPage()
-    const title = i18n.Tr("Digital Signature")
+    const title = i18n.TrIn("singularity-reader", "Digital Signature")
     const icon = "security-high-symbolic"
     made.base.base().SetOrientation(sit.Orientation.Vertical)
     made.base.base().SetSpacing(18)

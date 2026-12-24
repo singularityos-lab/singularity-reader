@@ -518,7 +518,7 @@ fn PageLayoutBuild(page poppler.Page, withImages bool) PageLayout {
     layout.SetWidth(size.Width)
     layout.SetHeight(size.Height)
     const found = page.Text()
-    const text = strings.Copy(found) if !false else ""
+    const text = strings.Copy(found)
     var rects = cells.NullList<poppler.Rectangle>()
     var known = false
     const boxes = page.GetTextLayout(&known)
@@ -580,9 +580,9 @@ fn PageLayoutBuild(page poppler.Page, withImages bool) PageLayout {
             word.SetSize(attr.FontSize if !attr.IsNull() else r.Y2 - r.Y1)
             if !attr.IsNull() {
                 const found2 = strings.Copy(attr.FontName)
-                word.SetBold(PageLayoutIsBold(strings.Copy(found2) if !false else ""))
+                word.SetBold(PageLayoutIsBold(strings.Copy(found2)))
                 const found3 = strings.Copy(attr.FontName)
-                word.SetItalic(PageLayoutIsItalic(strings.Copy(found3) if !false else ""))
+                word.SetItalic(PageLayoutIsItalic(strings.Copy(found3)))
                 word.SetColor(values.HexUpper(values.UlongOfI32(attr.Color.Red >> 8), 2) + values.HexUpper(values.UlongOfI32(attr.Color.Green >> 8), 2) + values.HexUpper(values.UlongOfI32(attr.Color.Blue >> 8), 2))
             }
         }

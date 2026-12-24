@@ -83,6 +83,7 @@ struct InspectorPanel implements cells.Handle<InspectorPanel> {
             child = self.Footer().GetFirstChild()
             if !(!child.IsNone()) break
             self.Footer().Remove(values.Must(child))
+            sit.ReleaseWidget(values.Must(child))
         }
         if !content.IsNone() {
             values.Must(content).SetHexpand(true)
