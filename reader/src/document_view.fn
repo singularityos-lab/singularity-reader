@@ -922,10 +922,38 @@ struct DocumentView implements cells.Handle<DocumentView> {
         self.EmitZoomChanged()
         const owner = self.Clone()
         discard sit.AddIdle(200, fn() bool capture($owner) {
-            owner.RestoreAnchor()
-            owner.QueueVisible()
+            owner.settleZoom(0)
             return false
         })
+    }
+
+    /// Restores the place on the page once every page has the size of the new zoom.
+    fn settleZoom(self, attempt i32) void {
+        if attempt < 20 && self.resizeStalePages() {
+            const owner = self.Clone()
+            discard sit.AddTimeout(0, 25, fn() bool capture($owner, attempt) {
+                owner.settleZoom(attempt + 1)
+                return false
+            })
+            return
+        }
+        self.RestoreAnchor()
+        self.QueueVisible()
+    }
+
+    /// Measures again the pages laid out at another zoom, which happens when the zoom changes during a layout.
+    fn resizeStalePages(self) bool {
+        if self.Document().IsNull() return false
+        var stale = false
+        for pw in self.Pages().Items() {
+            const width = pw.base.GetWidth()
+            if width <= 0 continue
+            const wanted = values.IntOfF64(numeric.Round(self.Document().Width(pw.Index()) * self.Zoom()))
+            if width >= wanted - 1 && width <= wanted + 1 continue
+            pw.base.QueueResize()
+            stale = true
+        }
+        stale
     }
 
     fn RememberAnchor(self) void {
@@ -990,6 +1018,15 @@ struct DocumentView implements cells.Handle<DocumentView> {
         if !(!found.IsNone()) {
             const owner = self.Clone()
             discard sit.AddTimeout(0, 30, fn() bool capture($owner) {
+                owner.ApplyPendingScroll()
+                return false
+            })
+            return
+        }
+        if self.PendingAttempts() < 40 && self.resizeStalePages() {
+            self.SetPendingAttempts(self.PendingAttempts() + 1)
+            const owner = self.Clone()
+            discard sit.AddTimeout(0, 25, fn() bool capture($owner) {
                 owner.ApplyPendingScroll()
                 return false
             })
