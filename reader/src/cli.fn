@@ -542,7 +542,9 @@ fn CliUsage() String { "Usage: singularity-pdf COMMAND [options] FILE...\n\nComm
 /// Runs the command line tool and returns its exit code.
 fn CliMain(args [String]) i32 {
     i18n.SetLocale("singularity-reader", i18n.ProgramLocaleDirectory())
-    NewCli().Run(cells.TextsOf(args))
+    var words = cells.TextsOf(["singularity-pdf"])
+    for word in args { words.Add(strings.Copy(word)) }
+    NewCli().Run(words)
 }
 
 fn changeName(kind pdfengine.ChangeKind) String {
