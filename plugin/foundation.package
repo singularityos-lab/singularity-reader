@@ -7,6 +7,6 @@ native_library c
 native_name pdf_thumbnails
 target linux
 source src
-dependency sit 1.0.0 path ../../libsinty-own/sit/foundation/sit
-dependency sinty 0.1.62 path ../../libsinty-own/repo/sinty
-dependency sinty.pdfpreview 0.1.0 path ../../libsinty-own/repo/pdfpreview
+dependency sit ^1.0.0 registry foundation
+dependency sinty ^0.2.0 registry foundation
+dependency sinty.pdfpreview ^0.1.0 registry foundation

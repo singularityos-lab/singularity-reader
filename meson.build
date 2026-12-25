@@ -198,6 +198,7 @@ else
   ]
   foreach program : programs
     if program[1] == ''
+      run_command('foundation', 'package', 'prepare', meson.current_source_dir(), check: true)
       custom_target(program[0],
         output: program[0],
         command: [foundationc, 'build', meson.current_source_dir() / program[0],
@@ -218,6 +219,7 @@ else
 
   foundation_thumbnails = get_option('foundation_thumbnails')
   if foundation_thumbnails == ''
+    run_command('foundation', 'package', 'prepare', meson.current_source_dir() / 'plugin', check: true)
     thumbnails_bundle = custom_target('pdf-thumbnails-bundle',
       output: 'pdf-thumbnails-bundle',
       command: [find_program('foundationc'), 'build-library', meson.current_source_dir() / 'plugin',
