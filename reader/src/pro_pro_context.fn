@@ -10,10 +10,11 @@ import sinty.platform
 import sinty.poppler
 import sinty.values
 import sit
+import std.shared
 import std.text as strings
 
 struct engineOpData {
-    run fn(pdfengine.Document) Result<bool, values.Fault>
+    run shared.Shared<fn(pdfengine.Document) Result<bool, values.Fault>>
 }
 
 struct EngineOp implements cells.Handle<EngineOp> {
@@ -27,14 +28,18 @@ struct EngineOp implements cells.Handle<EngineOp> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, engine pdfengine.Document) Result<bool, values.Fault> { cells.Read(self.cell, fn(data engineOpData) Result<bool, values.Fault> capture(engine) { runEngineOp(data.run, engine) }) }
+    fn Call(self, engine pdfengine.Document) Result<bool, values.Fault> {
+        const held = cells.Read(self.cell, fn(data engineOpData) shared.Shared<fn(pdfengine.Document) Result<bool, values.Fault>> { data.run.Clone() })
+        var given Option<Result<bool, values.Fault>> = .None
+        held.With(fn(run fn(pdfengine.Document) Result<bool, values.Fault>) void capture(engine, &given) { given = .Some(run(engine)) })
+        const answer = given else { panic("a call without an answer") }
+        answer
+    }
 }
 
 fn NoEngineOp() EngineOp { EngineOp { cell = cells.NullCell<engineOpData>() } }
 
-fn NewEngineOp($run fn(pdfengine.Document) Result<bool, values.Fault>) EngineOp { EngineOp { cell = cells.NewCell<engineOpData>(engineOpData { run = run }) } }
-
-fn runEngineOp(call fn(pdfengine.Document) Result<bool, values.Fault>, engine pdfengine.Document) Result<bool, values.Fault> { call(engine) }
+fn NewEngineOp($run fn(pdfengine.Document) Result<bool, values.Fault>) EngineOp { EngineOp { cell = cells.NewCell<engineOpData>(engineOpData { run = shared.New<fn(pdfengine.Document) Result<bool, values.Fault>>($run) }) } }
 
 struct pageMapData {
     made bool

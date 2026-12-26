@@ -7,6 +7,7 @@ import sinty.pdfengine
 import sinty.values
 import sit
 import std.format
+import std.shared
 import std.text as strings
 
 struct standardsPageData {
@@ -211,7 +212,7 @@ fn StandardsPageDefaultLanguage() String {
 }
 
 struct nodeOpData {
-    run fn(pdfengine.Document, pdfengine.TagNode) void
+    run shared.Shared<fn(pdfengine.Document, pdfengine.TagNode) void>
 }
 
 struct NodeOp implements cells.Handle<NodeOp> {
@@ -225,14 +226,15 @@ struct NodeOp implements cells.Handle<NodeOp> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, e pdfengine.Document, node pdfengine.TagNode) void { self.cell.With(fn(data nodeOpData) void capture(e, node) { runNodeOp(data.run, e, node) }) }
+    fn Call(self, e pdfengine.Document, node pdfengine.TagNode) void {
+        const held = cells.Read(self.cell, fn(data nodeOpData) shared.Shared<fn(pdfengine.Document, pdfengine.TagNode) void> { data.run.Clone() })
+        held.With(fn(run fn(pdfengine.Document, pdfengine.TagNode) void) void capture(e, node) { run(e, node) })
+    }
 }
 
 fn NoNodeOp() NodeOp { NodeOp { cell = cells.NullCell<nodeOpData>() } }
 
-fn NewNodeOp($run fn(pdfengine.Document, pdfengine.TagNode) void) NodeOp { NodeOp { cell = cells.NewCell<nodeOpData>(nodeOpData { run = run }) } }
-
-fn runNodeOp(call fn(pdfengine.Document, pdfengine.TagNode) void, e pdfengine.Document, node pdfengine.TagNode) void { call(e, node) }
+fn NewNodeOp($run fn(pdfengine.Document, pdfengine.TagNode) void) NodeOp { NodeOp { cell = cells.NewCell<nodeOpData>(nodeOpData { run = shared.New<fn(pdfengine.Document, pdfengine.TagNode) void>($run) }) } }
 
 struct accessibilityPageData {
     orderGroup Option<sinty.PreferencesGroup>

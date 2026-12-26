@@ -10,10 +10,11 @@ import sinty.poppler
 import sinty.values
 import sit
 import std.format
+import std.shared
 import std.text as strings
 
 struct handlerData {
-    run fn() void
+    run shared.Shared<fn() void>
 }
 
 struct Handler implements cells.Handle<Handler> {
@@ -27,14 +28,15 @@ struct Handler implements cells.Handle<Handler> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self) void { self.cell.With(fn(data handlerData) void { runHandler(data.run) }) }
+    fn Call(self) void {
+        const held = cells.Read(self.cell, fn(data handlerData) shared.Shared<fn() void> { data.run.Clone() })
+        held.With(fn(run fn() void) void { run() })
+    }
 }
 
 fn NoHandler() Handler { Handler { cell = cells.NullCell<handlerData>() } }
 
-fn NewHandler($run fn() void) Handler { Handler { cell = cells.NewCell<handlerData>(handlerData { run = run }) } }
-
-fn runHandler(call fn() void) void { call() }
+fn NewHandler($run fn() void) Handler { Handler { cell = cells.NewCell<handlerData>(handlerData { run = shared.New<fn() void>($run) }) } }
 
 struct commentPageData {
     shape pdfengine.ShapeKind

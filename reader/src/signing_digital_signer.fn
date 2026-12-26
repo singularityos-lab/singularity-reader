@@ -9,6 +9,7 @@ import sinty.platform
 import sinty.streams
 import sinty.values
 import std.format
+import std.shared
 import std.text as strings
 
 enum SignatureState {
@@ -78,7 +79,7 @@ fn RevocationStateOf(value i32) RevocationState {
 }
 
 struct timestampFetcherData {
-    run fn(values.Octets) Result<values.Octets, values.Fault>
+    run shared.Shared<fn(values.Octets) Result<values.Octets, values.Fault>>
 }
 
 struct TimestampFetcher implements cells.Handle<TimestampFetcher> {
@@ -92,14 +93,18 @@ struct TimestampFetcher implements cells.Handle<TimestampFetcher> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, request values.Octets) Result<values.Octets, values.Fault> { cells.Read(self.cell, fn(data timestampFetcherData) Result<values.Octets, values.Fault> capture(request) { runTimestampFetcher(data.run, request) }) }
+    fn Call(self, request values.Octets) Result<values.Octets, values.Fault> {
+        const held = cells.Read(self.cell, fn(data timestampFetcherData) shared.Shared<fn(values.Octets) Result<values.Octets, values.Fault>> { data.run.Clone() })
+        var given Option<Result<values.Octets, values.Fault>> = .None
+        held.With(fn(run fn(values.Octets) Result<values.Octets, values.Fault>) void capture(request, &given) { given = .Some(run(request)) })
+        const answer = given else { panic("a call without an answer") }
+        answer
+    }
 }
 
 fn NoTimestampFetcher() TimestampFetcher { TimestampFetcher { cell = cells.NullCell<timestampFetcherData>() } }
 
-fn NewTimestampFetcher($run fn(values.Octets) Result<values.Octets, values.Fault>) TimestampFetcher { TimestampFetcher { cell = cells.NewCell<timestampFetcherData>(timestampFetcherData { run = run }) } }
-
-fn runTimestampFetcher(call fn(values.Octets) Result<values.Octets, values.Fault>, request values.Octets) Result<values.Octets, values.Fault> { call(request) }
+fn NewTimestampFetcher($run fn(values.Octets) Result<values.Octets, values.Fault>) TimestampFetcher { TimestampFetcher { cell = cells.NewCell<timestampFetcherData>(timestampFetcherData { run = shared.New<fn(values.Octets) Result<values.Octets, values.Fault>>($run) }) } }
 
 struct tokenCertData {
     label String

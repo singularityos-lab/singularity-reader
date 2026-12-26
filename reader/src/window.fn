@@ -18,10 +18,11 @@ import sinty.services
 import sinty.values
 import sit
 import std.format
+import std.shared
 import std.text as strings
 
 struct actionHandlerData {
-    run fn() void
+    run shared.Shared<fn() void>
 }
 
 struct ActionHandler implements cells.Handle<ActionHandler> {
@@ -35,14 +36,15 @@ struct ActionHandler implements cells.Handle<ActionHandler> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self) void { self.cell.With(fn(data actionHandlerData) void { runActionHandler(data.run) }) }
+    fn Call(self) void {
+        const held = cells.Read(self.cell, fn(data actionHandlerData) shared.Shared<fn() void> { data.run.Clone() })
+        held.With(fn(run fn() void) void { run() })
+    }
 }
 
 fn NoActionHandler() ActionHandler { ActionHandler { cell = cells.NullCell<actionHandlerData>() } }
 
-fn NewActionHandler($run fn() void) ActionHandler { ActionHandler { cell = cells.NewCell<actionHandlerData>(actionHandlerData { run = run }) } }
-
-fn runActionHandler(call fn() void) void { call() }
+fn NewActionHandler($run fn() void) ActionHandler { ActionHandler { cell = cells.NewCell<actionHandlerData>(actionHandlerData { run = shared.New<fn() void>($run) }) } }
 
 struct ToolItem {
     Label String

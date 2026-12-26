@@ -9,11 +9,12 @@ import sinty.poppler
 import sinty.services
 import sinty.values
 import sit
+import std.shared as sharing
 import std.text as strings
 import texts
 
 struct producerData {
-    run fn() Result<values.Octets, values.Fault>
+    run sharing.Shared<fn() Result<values.Octets, values.Fault>>
 }
 
 struct Producer implements cells.Handle<Producer> {
@@ -27,14 +28,18 @@ struct Producer implements cells.Handle<Producer> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self) Result<values.Octets, values.Fault> { cells.Read(self.cell, fn(data producerData) Result<values.Octets, values.Fault> { runProducer(data.run) }) }
+    fn Call(self) Result<values.Octets, values.Fault> {
+        const held = cells.Read(self.cell, fn(data producerData) sharing.Shared<fn() Result<values.Octets, values.Fault>> { data.run.Clone() })
+        var given Option<Result<values.Octets, values.Fault>> = .None
+        held.With(fn(run fn() Result<values.Octets, values.Fault>) void capture(&given) { given = .Some(run()) })
+        const answer = given else { panic("a call without an answer") }
+        answer
+    }
 }
 
 fn NoProducer() Producer { Producer { cell = cells.NullCell<producerData>() } }
 
-fn NewProducer($run fn() Result<values.Octets, values.Fault>) Producer { Producer { cell = cells.NewCell<producerData>(producerData { run = run }) } }
-
-fn runProducer(call fn() Result<values.Octets, values.Fault>) Result<values.Octets, values.Fault> { call() }
+fn NewProducer($run fn() Result<values.Octets, values.Fault>) Producer { Producer { cell = cells.NewCell<producerData>(producerData { run = sharing.New<fn() Result<values.Octets, values.Fault>>($run) }) } }
 
 struct signPageData {
     verify Option<sinty.PreferencesGroup>

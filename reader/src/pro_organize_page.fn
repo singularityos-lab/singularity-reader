@@ -11,6 +11,7 @@ import sinty.poppler
 import sinty.values
 import sit
 import std.format
+import std.shared
 import std.text as strings
 
 struct pageGridMoved {
@@ -242,7 +243,7 @@ fn NewPageGrid() PageGrid {
 }
 
 struct organizePageHandlerData {
-    run fn() void
+    run shared.Shared<fn() void>
 }
 
 struct OrganizePageHandler implements cells.Handle<OrganizePageHandler> {
@@ -256,14 +257,15 @@ struct OrganizePageHandler implements cells.Handle<OrganizePageHandler> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self) void { self.cell.With(fn(data organizePageHandlerData) void { runOrganizePageHandler(data.run) }) }
+    fn Call(self) void {
+        const held = cells.Read(self.cell, fn(data organizePageHandlerData) shared.Shared<fn() void> { data.run.Clone() })
+        held.With(fn(run fn() void) void { run() })
+    }
 }
 
 fn NoOrganizePageHandler() OrganizePageHandler { OrganizePageHandler { cell = cells.NullCell<organizePageHandlerData>() } }
 
-fn NewOrganizePageHandler($run fn() void) OrganizePageHandler { OrganizePageHandler { cell = cells.NewCell<organizePageHandlerData>(organizePageHandlerData { run = run }) } }
-
-fn runOrganizePageHandler(call fn() void) void { call() }
+fn NewOrganizePageHandler($run fn() void) OrganizePageHandler { OrganizePageHandler { cell = cells.NewCell<organizePageHandlerData>(organizePageHandlerData { run = shared.New<fn() void>($run) }) } }
 
 struct organizePageData {
     selectedGroup Option<sinty.PreferencesGroup>
