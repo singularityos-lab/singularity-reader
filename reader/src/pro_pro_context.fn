@@ -140,7 +140,7 @@ fn PageMapToView(engine pdfengine.Document, page i32, r pdfengine.Rect) poppler.
 }
 
 struct proContextData {
-    window ReaderWindow
+    window weakReaderWindow
     app ReaderApp
     viewValue DocumentView
     busy bool
@@ -157,9 +157,9 @@ struct ProContext implements cells.Handle<ProContext> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Window(self) ReaderWindow { cells.Read(self.cell, fn(data proContextData) ReaderWindow { data.window.Clone() }) }
+    fn Window(self) ReaderWindow { cells.Read(self.cell, fn(data proContextData) ReaderWindow { data.window.Get() }) }
 
-    fn SetWindow(self, value ReaderWindow) void { self.cell.Edit(fn(&data proContextData) void capture(value) { data.window = value.Clone() }) }
+    fn SetWindow(self, value ReaderWindow) void { self.cell.Edit(fn(&data proContextData) void capture(value) { data.window = value.Weak() }) }
 
     fn App(self) ReaderApp { cells.Read(self.cell, fn(data proContextData) ReaderApp { data.app.Clone() }) }
 
@@ -354,7 +354,7 @@ fn NoProContext() ProContext { ProContext { cell = cells.NullCell<proContextData
 fn proContextFields() proContextData {
 
     proContextData {
-        window = NoReaderWindow()
+        window = NoReaderWindow().Weak()
         app = NoReaderApp()
         viewValue = NoDocumentView()
         busy = false

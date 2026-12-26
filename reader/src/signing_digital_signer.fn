@@ -391,7 +391,7 @@ fn DigitalSignerHttpPost(url String, body values.Octets, contentType String) Res
         return .Err(values.NewFault("GLib.IOError.INVALID_DATA", "The server answer is not valid"))
     }
     const headers = leadingText(all.Slice(0, sep))
-    const statusLine = cells.Split(headers, "\r\n", 0).At(0)
+    const statusLine = cells.Substring(headers, 0, cells.IndexOf(headers, "\r\n", 0))
     const parts = cells.Split(statusLine, " ", 0)
     if parts.Size() < 2 || !strings.StartsWith(parts.At(1), "2") {
         return .Err(values.NewFault("GLib.IOError.FAILED", "The server answered " + statusLine))
@@ -409,7 +409,7 @@ fn DigitalSignerDechunk(data values.Octets) values.Octets {
     while pos < data.Size() {
         const lineEnd = pdfengine.LexerFind(data, "\r\n", pos, -1)
         if lineEnd < 0 break
-        const sizeHex = cells.Strip(cells.Split(leadingText(data.Slice(pos, lineEnd)), ";", 0).At(0))
+        const sizeHex = cells.Strip(cells.Split(leadingText(data.Slice(pos, lineEnd)) + ";", ";", 2).At(0))
         var size i64 = 0
         discard values.TryLongIn(sizeHex, 16, &size)
         if size <= 0 break

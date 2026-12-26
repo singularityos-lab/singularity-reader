@@ -205,7 +205,7 @@ fn NewStandardsPage() StandardsPage {
 fn StandardsPageDefaultLanguage() String {
     for name in values.LanguageNames().Items() {
         if name == "C" || name == "POSIX" continue
-        const l = values.Replaced(cells.Split(cells.Split(name, ".", 0).At(0), "@", 0).At(0), "_", "-")
+        const l = values.Replaced(cells.Split(cells.Substring(name, 0, cells.IndexOf(name, ".", 0)) + "@", "@", 2).At(0), "_", "-")
         if l != "" return l
     }
     return "en"
