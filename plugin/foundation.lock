@@ -21,7 +21,7 @@ package sinty.iride 0.1.0 sha256:7aba9b49f49afe30cc9bd9a90ac1a45025cb9e1d145fc31
 package sinty.iride.native 0.1.0 sha256:0e31e722639b18e6440a7de27a08fb1cd1ec88b3b88a131d65fdf62bf191543c registry foundation
 package sinty.json 0.1.5 sha256:d4ce1658f885ce70cbc8f8f3b8d3c7695f168b854100b661e1f8f4e571f96e7d registry foundation
 package sinty.numeric 0.1.5 sha256:172252473022b74fd465d2b8d336f9778e6fdc8753fbf9cc762331174973836c registry foundation
-package sinty.pdf 0.2.2 sha256:9e9699525dee39697e258e64cc72b7fea285f09473b6aa4aedf7f0cf8991edd2 registry foundation
+package sinty.pdf 0.2.3 sha256:0a875033cdcf0083e787efd5287cdccc7cd3cb518900fdfa80cb5c40b978c6aa registry foundation
 package sinty.pdfengine 0.1.1 sha256:99f68f11fb8efc00465653af2037c816f0869f0ffd9643b0b892793f188493c4 registry foundation
 package sinty.pdfpreview 0.1.0 sha256:9a592cf4037fbda2976613a6ee2802037200c28980aa124912e9de34fd63ebc0 registry foundation
 package sinty.platform 0.1.0 sha256:4c700fea37907233d213b131f069d59757de8cb5e29d17c29b2da2ffa7560882 registry foundation
