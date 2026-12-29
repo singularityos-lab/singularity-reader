@@ -341,7 +341,7 @@ fn TextExportOdt(pages cells.List<PageLayout>) Result<values.Octets, values.Faul
     discard done2
     const done3 = zip.AddText("styles.xml", stylesXml, true) else fault { return .Err(fault) }
     discard done3
-    const done4 = zip.AddText("meta.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-meta xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\" office:version=\"1.3\"><office:meta><meta:generator>Singularity Reader</meta:generator></office:meta></office:document-meta>", true) else fault { return .Err(fault) }
+    const done4 = zip.AddText("meta.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-meta xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\" office:version=\"1.3\"><office:meta><meta:generator>Sinty Reader</meta:generator></office:meta></office:document-meta>", true) else fault { return .Err(fault) }
     discard done4
     const done5 = zip.AddText("META-INF/manifest.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"1.3\"><manifest:file-entry manifest:full-path=\"/\" manifest:version=\"1.3\" manifest:media-type=\"application/vnd.oasis.opendocument.text\"/><manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/><manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/><manifest:file-entry manifest:full-path=\"meta.xml\" manifest:media-type=\"text/xml\"/>" + manifest.Text() + "</manifest:manifest>", true) else fault { return .Err(fault) }
     discard done5
