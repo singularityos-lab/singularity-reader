@@ -1291,7 +1291,7 @@ msgid "Layers"
 msgstr "Livelli"
 
 msgid "Line"
-msgstr "Riga"
+msgstr "Linea"
 
 msgid "Line Width"
 msgstr "Spessore della linea"
