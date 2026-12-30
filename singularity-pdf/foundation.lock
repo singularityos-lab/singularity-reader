@@ -29,7 +29,7 @@ package sinty.jsondoc 0.1.1 sha256:6a5f0f27b4ec46775e291540dba2f4f794b95a98a1a7b
 package sinty.keychain 0.2.0 sha256:0158b72ef50a4d7f5c42fc8e6c39b0d7c5cb4cde753fd5aeb1047b9af7217c2c registry foundation
 package sinty.numeric 0.1.5 sha256:172252473022b74fd465d2b8d336f9778e6fdc8753fbf9cc762331174973836c registry foundation
 package sinty.pdf 0.2.4 sha256:e27844f7c2ca9e8f81cd705edf685f91c63826a4fd9d3e68ae272ee475525406 registry foundation
-package sinty.pdfengine 0.1.2 sha256:4fc62f7609715a85570dc1c0bc7c8df8ab239cbdf8fc78b1df7f0c9bb62b1bb4 registry foundation
+package sinty.pdfengine 0.1.3 sha256:206bcd20b62b102e805e002a262d21f0c93cd7365dd644c802f1ce156ecaaec5 registry foundation
 package sinty.pdfpreview 0.1.0 sha256:9a592cf4037fbda2976613a6ee2802037200c28980aa124912e9de34fd63ebc0 registry foundation
 package sinty.platform 0.1.0 sha256:4c700fea37907233d213b131f069d59757de8cb5e29d17c29b2da2ffa7560882 registry foundation
 package sinty.poppler 0.1.0 sha256:369efd91ff41c0e0ff77e4bd41012487f034d63ff35f074cf6d191a0daae10f0 registry foundation
