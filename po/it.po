@@ -1,0 +1,2626 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: singularity-reader\n"
+"Language: it\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#, c-format
+msgid "%d Problem"
+msgid_plural "%d Problems"
+msgstr[0] "%d problema"
+msgstr[1] "%d problemi"
+
+#, c-format
+msgid "%d accessibility problem found, see Standards and Preflight"
+msgid_plural "%d accessibility problems found, see Standards and Preflight"
+msgstr[0] "%d problema di accessibilità trovato, vedi Standard e verifica preliminare"
+msgstr[1] "%d problemi di accessibilità trovati, vedi Standard e verifica preliminare"
+
+#, c-format
+msgid "%d area marked"
+msgid_plural "%d areas marked"
+msgstr[0] "%d area segnata"
+msgstr[1] "%d aree segnate"
+
+#, c-format
+msgid "%d by %d pixels, %d dpi"
+msgstr "%d per %d pixel, %d dpi"
+
+#, c-format
+msgid "%d comment"
+msgid_plural "%d comments"
+msgstr[0] "%d commento"
+msgstr[1] "%d commenti"
+
+#, c-format
+msgid "%d comment imported"
+msgid_plural "%d comments imported"
+msgstr[0] "%d commento importato"
+msgstr[1] "%d commenti importati"
+
+#, c-format
+msgid "%d comment merged"
+msgid_plural "%d comments merged"
+msgstr[0] "%d commento unito"
+msgstr[1] "%d commenti uniti"
+
+#, c-format
+msgid "%d field created"
+msgid_plural "%d fields created"
+msgstr[0] "%d campo creato"
+msgstr[1] "%d campi creati"
+
+#, c-format
+msgid "%d field found"
+msgid_plural "%d fields found"
+msgstr[0] "%d campo trovato"
+msgstr[1] "%d campi trovati"
+
+#, c-format
+msgid "%d hidden item removed"
+msgid_plural "%d hidden items removed"
+msgstr[0] "%d elemento nascosto rimosso"
+msgstr[1] "%d elementi nascosti rimossi"
+
+#, c-format
+msgid "%d image extracted"
+msgid_plural "%d images extracted"
+msgstr[0] "%d immagine estratta"
+msgstr[1] "%d immagini estratte"
+
+#, c-format
+msgid "%d item imported"
+msgid_plural "%d items imported"
+msgstr[0] "%d elemento importato"
+msgstr[1] "%d elementi importati"
+
+#, c-format
+msgid "%d match marked"
+msgid_plural "%d matches marked"
+msgstr[0] "%d corrispondenza segnata"
+msgstr[1] "%d corrispondenze segnate"
+
+#, c-format
+msgid "%d of %d files processed.\n"
+msgstr "%d file elaborati su %d.\n"
+
+#, c-format
+msgid "%d page deleted"
+msgid_plural "%d pages deleted"
+msgstr[0] "%d pagina eliminata"
+msgstr[1] "%d pagine eliminate"
+
+#, c-format
+msgid "%d page improved"
+msgid_plural "%d pages improved"
+msgstr[0] "%d pagina migliorata"
+msgstr[1] "%d pagine migliorate"
+
+#, c-format
+msgid "%d page selected"
+msgid_plural "%d pages selected"
+msgstr[0] "%d pagina selezionata"
+msgstr[1] "%d pagine selezionate"
+
+#, c-format
+msgid "%d word recognized"
+msgid_plural "%d words recognized"
+msgstr[0] "%d parola riconosciuta"
+msgstr[1] "%d parole riconosciute"
+
+#, c-format
+msgid "%d words added, %d words removed, %d passages changed, %d pages added, %d pages removed, %d areas look different."
+msgstr "%d parole aggiunte, %d parole rimosse, %d passaggi cambiati, %d pagine aggiunte, %d pagine rimosse, %d aree diverse."
+
+#, c-format
+msgid "%s (annotated).pdf"
+msgstr "%s (annotato).pdf"
+
+#, c-format
+msgid "%s (decrypted).pdf"
+msgstr "%s (decifrato).pdf"
+
+#, c-format
+msgid "%s (encrypted).pdf"
+msgstr "%s (cifrato).pdf"
+
+#, c-format
+msgid "%s (pages).pdf"
+msgstr "%s (pagine).pdf"
+
+#, c-format
+msgid "%s (signed version).pdf"
+msgstr "%s (versione firmata).pdf"
+
+#, c-format
+msgid "%s (to sign).pdf"
+msgstr "%s (da firmare).pdf"
+
+#, c-format
+msgid "%s (web).pdf"
+msgstr "%s (web).pdf"
+
+#, c-format
+msgid "%s before, %s after. %d images resampled, %d duplicates merged, %d streams compressed."
+msgstr "%s prima, %s dopo. %d immagini ricampionate, %d duplicati uniti, %d flussi compressi."
+
+#, c-format
+msgid "%s, page %d"
+msgstr "%s, pagina %d"
+
+#, c-format
+msgid "%s: %d PDF/A problems left\n"
+msgstr "%s: restano %d problemi PDF/A\n"
+
+msgid "0 means no limit"
+msgstr "0 significa nessun limite"
+
+msgid "A document needs at least one page."
+msgstr "Un documento deve avere almeno una pagina."
+
+msgid "A word or phrase, then press Enter"
+msgstr "Una parola o una frase, poi premi Invio"
+
+msgid "Accessibility"
+msgstr "Accessibilità"
+
+msgid "Actual Size"
+msgstr "Dimensioni reali"
+
+msgid "Add"
+msgstr "Aggiungi"
+
+msgid "Add Accessibility Tags"
+msgstr "Aggiungi tag di accessibilità"
+
+msgid "Add Bookmark"
+msgstr "Aggiungi segnalibro"
+
+msgid "Add Bookmark for the Current Page"
+msgstr "Aggiungi segnalibro per la pagina attuale"
+
+msgid "Add Field"
+msgstr "Aggiungi campo"
+
+msgid "Add Header and Footer"
+msgstr "Aggiungi intestazione e piè di pagina"
+
+msgid "Add Image"
+msgstr "Aggiungi immagine"
+
+msgid "Add Image…"
+msgstr "Aggiungi immagine…"
+
+msgid "Add Link"
+msgstr "Aggiungi link"
+
+msgid "Add Recipient Certificate…"
+msgstr "Aggiungi certificato del destinatario…"
+
+msgid "Add Tags Automatically"
+msgstr "Aggiungi tag automaticamente"
+
+msgid "Add Text"
+msgstr "Aggiungi testo"
+
+msgid "Add Watermark"
+msgstr "Aggiungi filigrana"
+
+msgid "Add a Document Timestamp"
+msgstr "Aggiungi una marca temporale al documento"
+
+msgid "Add at least one certificate"
+msgstr "Aggiungi almeno un certificato"
+
+msgid "Add fields to fill in"
+msgstr "Aggiungi campi da compilare"
+
+msgid "Added"
+msgstr "Aggiunto"
+
+msgid "Adds a signature field for each person, then shares the file"
+msgstr "Aggiunge un campo firma per ogni persona, poi condivide il file"
+
+msgid "Adds redaction marks others can check"
+msgstr "Aggiunge segni di oscuramento che altri possono controllare"
+
+msgid "All Pages"
+msgstr "Tutte le pagine"
+
+msgid "All Tools"
+msgstr "Tutti gli strumenti"
+
+msgid "Allow Comments"
+msgstr "Consenti i commenti"
+
+msgid "Allow Copying Text and Images"
+msgstr "Consenti di copiare testo e immagini"
+
+msgid "Allow Editing"
+msgstr "Consenti le modifiche"
+
+msgid "Allow Filling Forms"
+msgstr "Consenti di compilare i moduli"
+
+msgid "Allow High Quality Printing"
+msgstr "Consenti la stampa ad alta qualità"
+
+msgid "Allow Organizing Pages"
+msgstr "Consenti di organizzare le pagine"
+
+msgid "Allow Printing"
+msgstr "Consenti la stampa"
+
+msgid "Allow Screen Readers"
+msgstr "Consenti i lettori dello schermo"
+
+msgid "Allow only form filling and signing afterwards"
+msgstr "Dopo consenti solo di compilare i moduli e firmare"
+
+msgid "Also Compare Appearance"
+msgstr "Confronta anche l'aspetto"
+
+msgid "Annotation"
+msgstr "Annotazione"
+
+msgid "Any"
+msgstr "Qualsiasi"
+
+msgid "Applied to every file, in this order."
+msgstr "Applicati a ogni file, in quest'ordine."
+
+msgid "Apply"
+msgstr "Applica"
+
+msgid "Apply Changes"
+msgstr "Applica modifiche"
+
+msgid "Apply Redactions"
+msgstr "Applica oscuramento"
+
+msgid "Apply Saved Marks"
+msgstr "Applica segni salvati"
+
+msgid "Approved"
+msgstr "Approvato"
+
+msgid "Area"
+msgstr "Area"
+
+msgid "Arrow"
+msgstr "Freccia"
+
+msgid "Ask Others to Sign"
+msgstr "Chiedi ad altri di firmare"
+
+msgid "Asks the certificate authority whether the certificate was revoked"
+msgstr "Chiede all'autorità di certificazione se il certificato è stato revocato"
+
+msgid "Attach File to Document…"
+msgstr "Allega file al documento…"
+
+msgid "Attach File to a Spot on the Page…"
+msgstr "Allega file in un punto della pagina…"
+
+msgid "Attached Files"
+msgstr "File allegati"
+
+msgid "Attachment removed"
+msgstr "Allegato rimosso"
+
+msgid "Attachment saved"
+msgstr "Allegato salvato"
+
+msgid "Attachments"
+msgstr "Allegati"
+
+msgid "Author"
+msgstr "Autore"
+
+msgid "Automatic Detection"
+msgstr "Rilevamento automatico"
+
+msgid "Automatic, from your system language"
+msgstr "Automatico, dalla lingua del sistema"
+
+msgid "Back to Pages"
+msgstr "Torna alle pagine"
+
+msgid "Balanced"
+msgstr "Bilanciato"
+
+msgid "Batch Actions"
+msgstr "Azioni in serie"
+
+msgid "Bates Numbering"
+msgstr "Numerazione Bates"
+
+msgid "Behind the Page Content"
+msgstr "Dietro il contenuto della pagina"
+
+msgid "Blank Page After Selection"
+msgstr "Pagina vuota dopo la selezione"
+
+msgid "Blank page inserted"
+msgstr "Pagina vuota inserita"
+
+msgid "Bookmarks"
+msgstr "Segnalibri"
+
+msgid "Bookmarks and Links"
+msgstr "Segnalibri e link"
+
+msgid "Bookmarks in This Document"
+msgstr "Segnalibri di questo documento"
+
+msgid "Bookmarks saved"
+msgstr "Segnalibri salvati"
+
+msgid "Button"
+msgstr "Pulsante"
+
+#, c-format
+msgid "By %s"
+msgstr "Di %s"
+
+msgid "CONFIDENTIAL"
+msgstr "RISERVATO"
+
+msgid "Calculation"
+msgstr "Calcolo"
+
+msgid "Can't check the signature"
+msgstr "Impossibile controllare la firma"
+
+#, c-format
+msgid "Can't open \"%s\": %s"
+msgstr "Impossibile aprire \"%s\": %s"
+
+msgid "Cancel"
+msgstr "Annulla"
+
+msgid "Cannot Open Document"
+msgstr "Impossibile aprire il documento"
+
+msgid "Cannot be verified"
+msgstr "Impossibile verificare"
+
+msgid "Card Numbers"
+msgstr "Numeri di carta"
+
+msgid "Certificate File…"
+msgstr "File del certificato…"
+
+msgid "Certificate Required"
+msgstr "Certificato richiesto"
+
+msgid "Certificate password"
+msgstr "Password del certificato"
+
+msgid "Certificate trusted"
+msgstr "Certificato considerato attendibile"
+
+msgid "Certificate valid until"
+msgstr "Certificato valido fino al"
+
+msgid "Certificates"
+msgstr "Certificati"
+
+msgid "Certification signature"
+msgstr "Firma di certificazione"
+
+msgid "Certify"
+msgstr "Certifica"
+
+msgid "Changed"
+msgstr "Modificato"
+
+msgid "Changes"
+msgstr "Modifiche"
+
+msgid "Check"
+msgstr "Controlla"
+
+msgid "Check Accessibility"
+msgstr "Controlla accessibilità"
+
+msgid "Check Against"
+msgstr "Verifica rispetto a"
+
+msgid "Check Box"
+msgstr "Casella di controllo"
+
+msgid "Check Revocation Online"
+msgstr "Controlla la revoca online"
+
+#, c-format
+msgid "Check failed, still present: %s"
+msgstr "Controllo non superato, ancora presente: %s"
+
+msgid "Check passed: nothing readable is left under the marked areas."
+msgstr "Controllo superato: sotto le aree segnate non resta nulla di leggibile."
+
+msgid "Choose Certificate"
+msgstr "Scegli certificato"
+
+msgid "Choose Certificate…"
+msgstr "Scegli certificato…"
+
+msgid "Choose File to Attach"
+msgstr "Scegli il file da allegare"
+
+msgid "Choose Files to Combine"
+msgstr "Scegli i file da unire"
+
+msgid "Choose File…"
+msgstr "Scegli file…"
+
+msgid "Choose Images"
+msgstr "Scegli immagini"
+
+msgid "Choose Watermark Image"
+msgstr "Scegli immagine per la filigrana"
+
+msgid "Choose a Certificate"
+msgstr "Scegli un certificato"
+
+msgid "Choose a Certificate to Trust"
+msgstr "Scegli un certificato da considerare attendibile"
+
+msgid "Choose a Document"
+msgstr "Scegli un documento"
+
+msgid "Choose a Folder for the Images"
+msgstr "Scegli una cartella per le immagini"
+
+msgid "Choose a Folder for the Parts"
+msgstr "Scegli una cartella per le parti"
+
+msgid "Choose a PDF from disk,\nor drop one on this window."
+msgstr "Scegli un PDF dal disco,\no trascinane uno in questa finestra."
+
+msgid "Choose a Text File"
+msgstr "Scegli un file di testo"
+
+msgid "Choose a certificate file or a smart card first"
+msgstr "Scegli prima un file di certificato o una smart card"
+
+msgid "Choose a folder"
+msgstr "Scegli una cartella"
+
+msgid "Choose a picture, then drag its place"
+msgstr "Scegli un'immagine, poi trascina per posizionarla"
+
+msgid "Choose both folders first"
+msgstr "Scegli prima entrambe le cartelle"
+
+msgid "Choose the Older Version"
+msgstr "Scegli la versione precedente"
+
+msgid "Choose the Reviewer's Copy"
+msgstr "Scegli la copia del revisore"
+
+msgid "Choose the file, then click on the page"
+msgstr "Scegli il file, poi fai clic sulla pagina"
+
+msgid "Clean Background"
+msgstr "Pulisci sfondo"
+
+msgid "Cleanup"
+msgstr "Pulizia"
+
+msgid "Clear"
+msgstr "Cancella"
+
+msgid "Clear Marks"
+msgstr "Cancella segni"
+
+msgid "Click a paragraph to change it"
+msgstr "Fai clic su un paragrafo per cambiarlo"
+
+msgid "Click an image on the page"
+msgstr "Fai clic su un'immagine della pagina"
+
+msgid "Click each corner, double-click to end"
+msgstr "Fai clic su ogni angolo, doppio clic per finire"
+
+msgid "Click each point, double-click to end"
+msgstr "Fai clic su ogni punto, doppio clic per finire"
+
+msgid "Click on the page to place this signature"
+msgstr "Fai clic sulla pagina per mettere questa firma"
+
+msgid "Click two points"
+msgstr "Fai clic su due punti"
+
+msgid "Click where the new text starts"
+msgstr "Fai clic dove inizia il nuovo testo"
+
+msgid "Close"
+msgstr "Chiudi"
+
+msgid "Close Document"
+msgstr "Chiudi documento"
+
+msgid "Close Tools"
+msgstr "Chiudi strumenti"
+
+msgid "Close Window"
+msgstr "Chiudi finestra"
+
+msgid "Cloud"
+msgstr "Cloud"
+
+msgid "Color"
+msgstr "Colore"
+
+#, c-format
+msgid "Color for %s"
+msgstr "Colore per %s"
+
+msgid "Combine Files into New Document…"
+msgstr "Unisci file in un nuovo documento…"
+
+msgid "Combine Several Files…"
+msgstr "Unisci più file…"
+
+msgid "Combined.pdf"
+msgstr "Unito.pdf"
+
+msgid "Comment"
+msgstr "Commento"
+
+msgid "Comment deleted"
+msgstr "Commento eliminato"
+
+msgid "Comments"
+msgstr "Commenti"
+
+msgid "Comments exported"
+msgstr "Commenti esportati"
+
+msgid "Compare Files"
+msgstr "Confronta file"
+
+msgid "Compares this document with an older version: changed words are highlighted here, removed words are listed below."
+msgstr "Confronta questo documento con una versione precedente: le parole cambiate sono evidenziate qui, quelle rimosse sono elencate sotto."
+
+msgid "Compress Document Structure"
+msgstr "Comprimi la struttura del documento"
+
+msgid "Confidential"
+msgstr "Riservato"
+
+msgid "Convert"
+msgstr "Converti"
+
+msgid "Convert to PDF/A-2b"
+msgstr "Converti in PDF/A-2b"
+
+#, c-format
+msgid "Converted: the document now meets %s."
+msgstr "Convertito: ora il documento rispetta %s."
+
+msgid "Copy"
+msgstr "Copia"
+
+msgid "Copy XFA Values into the Fields"
+msgstr "Copia i valori XFA nei campi"
+
+msgid "Couldn't add the certificate"
+msgstr "Impossibile aggiungere il certificato"
+
+msgid "Couldn't convert the document"
+msgstr "Impossibile convertire il documento"
+
+msgid "Couldn't create the PDF"
+msgstr "Impossibile creare il PDF"
+
+msgid "Couldn't encrypt the document"
+msgstr "Impossibile cifrare il documento"
+
+msgid "Couldn't export the comments"
+msgstr "Impossibile esportare i commenti"
+
+msgid "Couldn't export the document"
+msgstr "Impossibile esportare il documento"
+
+msgid "Couldn't export the form data"
+msgstr "Impossibile esportare i dati del modulo"
+
+msgid "Couldn't extract the images"
+msgstr "Impossibile estrarre le immagini"
+
+msgid "Couldn't extract the pages"
+msgstr "Impossibile estrarre le pagine"
+
+msgid "Couldn't open the attachment"
+msgstr "Impossibile aprire l'allegato"
+
+msgid "Couldn't open the document"
+msgstr "Impossibile aprire il documento"
+
+msgid "Couldn't prepare the copy"
+msgstr "Impossibile preparare la copia"
+
+msgid "Couldn't read the document"
+msgstr "Impossibile leggere il documento"
+
+msgid "Couldn't read the file"
+msgstr "Impossibile leggere il file"
+
+msgid "Couldn't read the folder"
+msgstr "Impossibile leggere la cartella"
+
+msgid "Couldn't remove the protection"
+msgstr "Impossibile rimuovere la protezione"
+
+msgid "Couldn't save the attachment"
+msgstr "Impossibile salvare l'allegato"
+
+msgid "Couldn't save the document"
+msgstr "Impossibile salvare il documento"
+
+msgid "Couldn't save the version"
+msgstr "Impossibile salvare la versione"
+
+msgid "Couldn't sign the document"
+msgstr "Impossibile firmare il documento"
+
+#, c-format
+msgid "Couldn't use the certificate %s"
+msgstr "Impossibile usare il certificato %s"
+
+msgid "Couldn't write the document."
+msgstr "Impossibile scrivere il documento."
+
+msgid "Couldn't write the file"
+msgstr "Impossibile scrivere il file"
+
+msgid "Counts what each item would remove"
+msgstr "Conta ciò che ogni voce rimuoverebbe"
+
+msgid "Create"
+msgstr "Crea"
+
+#, c-format
+msgid "Create %d Detected Field"
+msgid_plural "Create %d Detected Fields"
+msgstr[0] "Crea %d campo rilevato"
+msgstr[1] "Crea %d campi rilevati"
+
+msgid "Create PDF"
+msgstr "Crea PDF"
+
+msgid "Create PDF from Scans"
+msgstr "Crea PDF da scansioni"
+
+msgid "Create a signature, then click where it goes."
+msgstr "Crea una firma, poi fai clic dove va messa."
+
+msgid "Create from Headings"
+msgstr "Crea dai titoli"
+
+msgid "Crop Margin (pt)"
+msgstr "Margine di ritaglio (pt)"
+
+msgid "Crop Selected Pages"
+msgstr "Ritaglia pagine selezionate"
+
+msgid "Crop and Page Size"
+msgstr "Ritaglio e formato pagina"
+
+msgid "Crop by Drawing on the Page"
+msgstr "Ritaglia disegnando sulla pagina"
+
+msgid "Currency"
+msgstr "Valute"
+
+msgid "Current Page"
+msgstr "Pagina corrente"
+
+msgid "Current Protection"
+msgstr "Protezione attuale"
+
+msgid "Custom"
+msgstr "Personalizzato"
+
+msgid "Custom Stamp"
+msgstr "Timbro personalizzato"
+
+msgid "DRAFT"
+msgstr "BOZZA"
+
+msgid "Dark"
+msgstr "Scuro"
+
+msgid "Date"
+msgstr "Data"
+
+#, c-format
+msgid "Date: %s"
+msgstr "Data: %s"
+
+msgid "Dates"
+msgstr "Date"
+
+#, c-format
+msgid "Default color for %s"
+msgstr "Colore predefinito per %s"
+
+msgid "Delete"
+msgstr "Elimina"
+
+msgid "Delete Bookmark"
+msgstr "Elimina segnalibro"
+
+msgid "Delete Comment"
+msgstr "Elimina commento"
+
+msgid "Delete Field"
+msgstr "Elimina campo"
+
+msgid "Delete Image"
+msgstr "Elimina immagine"
+
+msgid "Delete Signature"
+msgstr "Elimina firma"
+
+msgid "Description of the Figure"
+msgstr "Descrizione della figura"
+
+msgid "Detect Fields on All Pages"
+msgstr "Rileva i campi in tutte le pagine"
+
+msgid "Detect Fields on This Page"
+msgstr "Rileva i campi in questa pagina"
+
+msgid "Digital Signature"
+msgstr "Firma digitale"
+
+#, c-format
+msgid "Digitally signed by %s"
+msgstr "Firmato digitalmente da %s"
+
+msgid "Digits"
+msgstr "Cifre"
+
+msgid "Dimmed"
+msgstr "Attenuato"
+
+msgid "Discard"
+msgstr "Scarta"
+
+msgid "Distance"
+msgstr "Distanza"
+
+msgid "Document"
+msgstr "Documento"
+
+msgid "Document optimized"
+msgstr "Documento ottimizzato"
+
+msgid "Document protected"
+msgstr "Documento protetto"
+
+msgid "Document timestamp"
+msgstr "Marca temporale del documento"
+
+msgid "Done"
+msgstr "Fatto"
+
+msgid "Draft"
+msgstr "Bozza"
+
+msgid "Drag on the page to draw. For polygons and clouds click each corner, then double-click to finish."
+msgstr "Trascina sulla pagina per disegnare. Per poligoni e nuvole fai clic su ogni angolo, poi doppio clic per finire."
+
+msgid "Drag on the page where the image goes"
+msgstr "Trascina sulla pagina dove va l'immagine"
+
+msgid "Drag on the page where the stamp goes"
+msgstr "Trascina sulla pagina dove va il timbro"
+
+msgid "Drag over the text or picture to link"
+msgstr "Trascina sul testo o sull'immagine da collegare"
+
+msgid "Drag over what must disappear"
+msgstr "Trascina su ciò che deve sparire"
+
+msgid "Drag pages to reorder them. Select pages to rotate, delete, duplicate or extract them; without a selection the current page is used."
+msgstr "Trascina le pagine per riordinarle. Seleziona pagine per ruotarle, eliminarle, duplicarle o estrarle; senza selezione si usa la pagina attuale."
+
+msgid "Drag the new position of the image"
+msgstr "Trascina la nuova posizione dell'immagine"
+
+msgid "Drag the new position on the page"
+msgstr "Trascina la nuova posizione sulla pagina"
+
+msgid "Drag to move it, drag a corner to resize it."
+msgstr "Trascina per spostarla, trascina un angolo per ridimensionarla."
+
+msgid "Drag where it appears on the page"
+msgstr "Trascina dove deve apparire sulla pagina"
+
+msgid "Drag where the signature appears"
+msgstr "Trascina dove appare la firma"
+
+msgid "Draw"
+msgstr "Disegna"
+
+msgid "Draw a Link Area"
+msgstr "Disegna l'area di un link"
+
+msgid "Draw or import, then click on the page"
+msgstr "Disegna o importa, poi fai clic sulla pagina"
+
+msgid "Drawing"
+msgstr "Disegno"
+
+msgid "Drop-Down List"
+msgstr "Elenco a discesa"
+
+msgid "Duplicate"
+msgstr "Duplica"
+
+msgid "Each person opens the file in a PDF reader that signs with certificates, signs their own field and sends it back; the signatures are checked above."
+msgstr "Ogni persona apre il file in un lettore PDF che firma con certificati, firma il proprio campo e lo rimanda; le firme si controllano qui sopra."
+
+msgid "Edit"
+msgstr "Modifica"
+
+msgid "Edit PDF"
+msgstr "Modifica PDF"
+
+msgid "Edit Text"
+msgstr "Modifica testo"
+
+msgid "Edit and Organize"
+msgstr "Modifica e organizza"
+
+msgid "Edited paragraphs reflow inside their own box. When the embedded font lacks a character a similar installed font is used, and you are told which one. For long rewrites, export to Write."
+msgstr "I paragrafi modificati si ridispongono nel loro riquadro. Se al font incorporato manca un carattere si usa un font installato simile, e ti viene detto quale. Per riscritture lunghe, esporta in Write."
+
+msgid "Ellipse"
+msgstr "Ellisse"
+
+msgid "Email Addresses"
+msgstr "Indirizzi email"
+
+msgid "Encrypt and Save As…"
+msgstr "Cifra e salva con nome…"
+
+msgid "Encrypt for Certificates"
+msgstr "Cifra per certificati"
+
+#, c-format
+msgid "Encrypted for %d certificate"
+msgid_plural "Encrypted for %d certificates"
+msgstr[0] "Cifrato per %d certificato"
+msgstr[1] "Cifrato per %d certificati"
+
+msgid "Encryption uses AES with 256-bit keys. Permissions are honored by well-behaved readers only; the open password is what really keeps content private."
+msgstr "La cifratura usa AES con chiavi a 256 bit. I permessi sono rispettati solo dai lettori corretti; è la password di apertura a tenere davvero privato il contenuto."
+
+msgid "Encrypt…"
+msgstr "Cifra…"
+
+msgid "Enter a timestamp server first"
+msgstr "Inserisci prima un server di marcatura temporale"
+
+msgid "Enter the password that protects the permissions of this document."
+msgstr "Inserisci la password che protegge i permessi di questo documento."
+
+msgid "Everyone"
+msgstr "Tutti"
+
+msgid "Examine Document"
+msgstr "Esamina documento"
+
+msgid "Excel Workbook"
+msgstr "Cartella di lavoro Excel"
+
+msgid "Exchange Comments"
+msgstr "Scambia commenti"
+
+msgid "Export Comments as FDF"
+msgstr "Esporta commenti in FDF"
+
+msgid "Export Comments as XFDF"
+msgstr "Esporta commenti in XFDF"
+
+msgid "Export Data as CSV…"
+msgstr "Esporta dati in CSV…"
+
+msgid "Export Data as FDF…"
+msgstr "Esporta dati in FDF…"
+
+msgid "Export Data as XFDF…"
+msgstr "Esporta dati in XFDF…"
+
+msgid "Export Form Data"
+msgstr "Esporta dati del modulo"
+
+msgid "Export To"
+msgstr "Esporta in"
+
+msgid "Export and Create"
+msgstr "Esporta e crea"
+
+#, c-format
+msgid "Export as %s"
+msgstr "Esporta come %s"
+
+msgid "Export as FDF…"
+msgstr "Esporta in FDF…"
+
+msgid "Export as XFDF…"
+msgstr "Esporta in XFDF…"
+
+#, c-format
+msgid "Exported to %s"
+msgstr "Esportato in %s"
+
+msgid "Extract Images…"
+msgstr "Estrai immagini…"
+
+msgid "Extract Pages"
+msgstr "Estrai pagine"
+
+msgid "Extract to New File…"
+msgstr "Estrai in un nuovo file…"
+
+msgid "Fast Web View"
+msgstr "Visualizzazione web rapida"
+
+msgid "Field"
+msgstr "Campo"
+
+msgid "Field added"
+msgstr "Campo aggiunto"
+
+msgid "Field deleted"
+msgstr "Campo eliminato"
+
+msgid "Field updated"
+msgstr "Campo aggiornato"
+
+msgid "Fields"
+msgstr "Campi"
+
+msgid "Figure without description"
+msgstr "Figura senza descrizione"
+
+msgid "File"
+msgstr "File"
+
+msgid "File attached"
+msgstr "File allegato"
+
+msgid "Fill Closed Shapes"
+msgstr "Riempi le forme chiuse"
+
+msgid "Fill and Sign"
+msgstr "Compila e firma"
+
+msgid "Fills the <<bates>> placeholder."
+msgstr "Riempie il segnaposto <<bates>>."
+
+msgid "Final"
+msgstr "Definitivo"
+
+msgid "Find"
+msgstr "Trova"
+
+msgid "Find (Ctrl+F)"
+msgstr "Trova (Ctrl+F)"
+
+msgid "Find Next"
+msgstr "Trova successivo"
+
+msgid "Find Personal Data"
+msgstr "Trova dati personali"
+
+msgid "Find Previous"
+msgstr "Trova precedente"
+
+msgid "Find Text"
+msgstr "Trova testo"
+
+msgid "Find in Document"
+msgstr "Trova nel documento"
+
+msgid "Finds headings, paragraphs and figures and sets the reading order"
+msgstr "Trova titoli, paragrafi e figure e imposta l'ordine di lettura"
+
+msgid "Finds lines and boxes meant to be filled"
+msgstr "Trova righe e riquadri da compilare"
+
+msgid "First Page"
+msgstr "Prima pagina"
+
+msgid "First Page Number"
+msgstr "Numero della prima pagina"
+
+msgid "Fit Page"
+msgstr "Adatta alla pagina"
+
+msgid "Fit Width"
+msgstr "Adatta alla larghezza"
+
+msgid "Flatten Signatures and Form"
+msgstr "Integra firme e modulo nella pagina"
+
+msgid "Flattened"
+msgstr "Integrato nella pagina"
+
+msgid "Folder for the Results"
+msgstr "Cartella per i risultati"
+
+msgid "Folder with PDF Files"
+msgstr "Cartella con file PDF"
+
+msgid "Folders"
+msgstr "Cartelle"
+
+msgid "Font for New Text"
+msgstr "Font del nuovo testo"
+
+#, c-format
+msgid "Font used: %s"
+msgstr "Font usato: %s"
+
+msgid "Footer Center"
+msgstr "Piè di pagina al centro"
+
+msgid "Footer Left"
+msgstr "Piè di pagina a sinistra"
+
+msgid "Footer Right"
+msgstr "Piè di pagina a destra"
+
+msgid "For Comment"
+msgstr "Per commenti"
+
+msgid "For example 1,3-4, empty for all"
+msgstr "Per esempio 1,3-4, vuoto per tutte"
+
+msgid "For example 1-3, empty for all"
+msgstr "Per esempio 1-3, vuoto per tutte"
+
+msgid "For example 2-5, empty for all"
+msgstr "Per esempio 2-5, vuoto per tutte"
+
+msgid "For example Qty * Price"
+msgstr "Per esempio Qty * Price"
+
+msgid "For example it-IT"
+msgstr "Per esempio it-IT"
+
+msgid "For pictures and slides"
+msgstr "Per immagini e diapositive"
+
+msgid "Form Data"
+msgstr "Dati del modulo"
+
+msgid "Form data exported"
+msgstr "Dati del modulo esportati"
+
+msgid "Form reset"
+msgstr "Modulo azzerato"
+
+msgid "Format"
+msgstr "Formato"
+
+msgid "Forms and Signatures"
+msgstr "Moduli e firme"
+
+msgid "From Images or Photos…"
+msgstr "Da immagini o foto…"
+
+msgid "From Images…"
+msgstr "Da immagini…"
+
+msgid "From a Text File…"
+msgstr "Da un file di testo…"
+
+msgid "From an Office Document…"
+msgstr "Da un documento Office…"
+
+msgid "From the Scanner…"
+msgstr "Dallo scanner…"
+
+msgid "Go"
+msgstr "Vai"
+
+#, c-format
+msgid "Go to %s, Page %d"
+msgstr "Vai da %s, pagina %d"
+
+msgid "Go to Page"
+msgstr "Vai alla pagina"
+
+msgid "Go to Page…"
+msgstr "Vai alla pagina…"
+
+msgid "Header Center"
+msgstr "Intestazione al centro"
+
+msgid "Header Left"
+msgstr "Intestazione a sinistra"
+
+msgid "Header Right"
+msgstr "Intestazione a destra"
+
+msgid "Header and Footer"
+msgstr "Intestazione e piè di pagina"
+
+msgid "Header and footer added"
+msgstr "Intestazione e piè di pagina aggiunti"
+
+msgid "Headers and Watermarks"
+msgstr "Intestazioni e filigrane"
+
+msgid "Hidden Information"
+msgstr "Informazioni nascoste"
+
+msgid "Hidden Layers"
+msgstr "Livelli nascosti"
+
+msgid "Hidden Text"
+msgstr "Testo nascosto"
+
+msgid "High Quality"
+msgstr "Alta qualità"
+
+msgid "Highlight"
+msgstr "Evidenzia"
+
+msgid "Highlight and Comment"
+msgstr "Evidenzia e commenta"
+
+msgid "Highlighter Pen"
+msgstr "Evidenziatore"
+
+msgid "Highlights"
+msgstr "Evidenziazioni"
+
+msgid "IBAN Codes"
+msgstr "Codici IBAN"
+
+msgid "Image"
+msgstr "Immagine"
+
+msgid "Image Resolution (dpi)"
+msgstr "Risoluzione delle immagini (dpi)"
+
+msgid "Image added"
+msgstr "Immagine aggiunta"
+
+msgid "Image deleted"
+msgstr "Immagine eliminata"
+
+msgid "Image moved"
+msgstr "Immagine spostata"
+
+msgid "Image replaced"
+msgstr "Immagine sostituita"
+
+msgid "Images"
+msgstr "Immagini"
+
+msgid "Images.pdf"
+msgstr "Immagini.pdf"
+
+msgid "Import Comments"
+msgstr "Importa commenti"
+
+msgid "Import Comments…"
+msgstr "Importa commenti…"
+
+msgid "Import Data…"
+msgstr "Importa dati…"
+
+msgid "Import Form Data"
+msgstr "Importa dati del modulo"
+
+msgid "Import Image"
+msgstr "Importa immagine"
+
+msgid "Import Signature"
+msgstr "Importa firma"
+
+msgid "Improve Scanned Pages"
+msgstr "Migliora pagine scansionate"
+
+msgid "Improve Scans"
+msgstr "Migliora scansioni"
+
+msgid "In Reality"
+msgstr "Nella realtà"
+
+msgid "In the app that opened, choose Print, then Save as PDF"
+msgstr "Nell'app che si è aperta scegli Stampa, poi Salva come PDF"
+
+msgid "Insert"
+msgstr "Inserisci"
+
+msgid "Insert Pages from File"
+msgstr "Inserisci pagine da file"
+
+msgid "Invite More People…"
+msgstr "Invita altre persone…"
+
+msgid "Issued by"
+msgstr "Emesso da"
+
+msgid "Italian Tax Codes"
+msgstr "Codici fiscali italiani"
+
+msgid "JPEG Images"
+msgstr "Immagini JPEG"
+
+msgid "Keep Measurements as Comments"
+msgstr "Conserva le misure come commenti"
+
+msgid "Keep font"
+msgstr "Mantieni font"
+
+msgid "Kind"
+msgstr "Tipo"
+
+msgid "Language"
+msgstr "Lingua"
+
+msgid "Languages"
+msgstr "Lingue"
+
+msgid "Larger Text"
+msgstr "Testo più grande"
+
+msgid "Last Measurement"
+msgstr "Ultima misura"
+
+msgid "Last Page"
+msgstr "Ultima pagina"
+
+msgid "Layers"
+msgstr "Livelli"
+
+msgid "Line"
+msgstr "Riga"
+
+msgid "Line Width"
+msgstr "Spessore della linea"
+
+msgid "Link To"
+msgstr "Collega a"
+
+msgid "Link added"
+msgstr "Link aggiunto"
+
+msgid "Link removed"
+msgstr "Link rimosso"
+
+msgid "Link updated"
+msgstr "Link aggiornato"
+
+msgid "Links in This Document"
+msgstr "Link di questo documento"
+
+msgid "Links to Other Files and Sites"
+msgstr "Link ad altri file e siti"
+
+msgid "List Box"
+msgstr "Casella di riepilogo"
+
+#, c-format
+msgid "Location: %s"
+msgstr "Posizione: %s"
+
+msgid "Make Child of Previous"
+msgstr "Metti sotto il precedente"
+
+msgid "Mark Areas"
+msgstr "Segna aree"
+
+msgid "Mark at least one area first"
+msgstr "Segna prima almeno un'area"
+
+msgid "Mark for Redaction"
+msgstr "Segna da oscurare"
+
+msgid "Marked Areas"
+msgstr "Aree segnate"
+
+msgid "Marks"
+msgstr "Segni"
+
+msgid "Marks areas that look different, like moved pictures"
+msgstr "Segna le aree che appaiono diverse, come immagini spostate"
+
+msgid "Marks every match in the document."
+msgstr "Segna ogni corrispondenza nel documento."
+
+msgid "Maximum Characters"
+msgstr "Numero massimo di caratteri"
+
+msgid "Maximum File Size (MB)"
+msgstr "Dimensione massima del file (MB)"
+
+msgid "Measure"
+msgstr "Misura"
+
+msgid "Measurement added"
+msgstr "Misura aggiunta"
+
+msgid "Merge Comments from a Reviewer's Copy…"
+msgstr "Unisci i commenti dalla copia di un revisore…"
+
+msgid "Merge Duplicate Images and Fonts"
+msgstr "Unisci immagini e font duplicati"
+
+msgid "Metadata"
+msgstr "Metadati"
+
+#, c-format
+msgid "Metadata entries: %d. Scripts: %d. Attachments: %d. Comments: %d. Hidden layers: %d. Hidden text runs: %d. External links: %d. Private data: %d. Bookmarks: %d."
+msgstr "Voci di metadati: %d. Script: %d. Allegati: %d. Commenti: %d. Livelli nascosti: %d. Testi nascosti: %d. Link esterni: %d. Dati privati: %d. Segnalibri: %d."
+
+msgid "Move Down"
+msgstr "Sposta in basso"
+
+msgid "Move Up"
+msgstr "Sposta in alto"
+
+msgid "Move or Resize"
+msgstr "Sposta o ridimensiona"
+
+msgid "Multiple Lines"
+msgstr "Più righe"
+
+msgid "Name"
+msgstr "Nome"
+
+msgid "Names separated by commas"
+msgstr "Nomi separati da virgole"
+
+msgid "Needs PDF 1.5 or later to open"
+msgstr "Per aprirlo serve PDF 1.5 o successivo"
+
+msgid "Needs the permissions password when one is set"
+msgstr "Richiede la password dei permessi, se impostata"
+
+msgid "New Field"
+msgstr "Nuovo campo"
+
+msgid "New Note"
+msgstr "Nuova nota"
+
+msgid "New Signature"
+msgstr "Nuova firma"
+
+msgid "New Text"
+msgstr "Nuovo testo"
+
+msgid "Next (F3)"
+msgstr "Successivo (F3)"
+
+msgid "Next Page"
+msgstr "Pagina successiva"
+
+msgid "Nextcloud, Google Drive, OneDrive and others set up in Settings"
+msgstr "Nextcloud, Google Drive, OneDrive e altri configurati in Impostazioni"
+
+msgid "Night"
+msgstr "Notte"
+
+msgid "No Layers"
+msgstr "Nessun livello"
+
+msgid "No Notes"
+msgstr "Nessuna nota"
+
+msgid "No Outline"
+msgstr "Nessuna struttura"
+
+msgid "No accessibility problems found"
+msgstr "Nessun problema di accessibilità trovato"
+
+msgid "No annotations."
+msgstr "Nessuna annotazione."
+
+msgid "No certificate was chosen"
+msgstr "Nessun certificato scelto"
+
+msgid "No comments match the filter."
+msgstr "Nessun commento corrisponde al filtro."
+
+msgid "No files are attached."
+msgstr "Nessun file allegato."
+
+msgid "No fillable areas were found"
+msgstr "Nessuna area da compilare trovata"
+
+msgid "No image here"
+msgstr "Nessuna immagine qui"
+
+msgid "No password set"
+msgstr "Nessuna password impostata"
+
+msgid "No recent documents."
+msgstr "Nessun documento recente."
+
+msgid "No results"
+msgstr "Nessun risultato"
+
+msgid "No scanned pages found"
+msgstr "Nessuna pagina scansionata trovata"
+
+msgid "No speech synthesizer is installed, for example speech-dispatcher or espeak-ng."
+msgstr "Nessun sintetizzatore vocale installato, per esempio speech-dispatcher o espeak-ng."
+
+msgid "No target"
+msgstr "Nessuna destinazione"
+
+msgid "No text here"
+msgstr "Nessun testo qui"
+
+msgid "None"
+msgstr "Nessuno"
+
+msgid "Normal"
+msgstr "Normale"
+
+msgid "Not Approved"
+msgstr "Non approvato"
+
+msgid "Not revoked"
+msgstr "Non revocato"
+
+#, c-format
+msgid "Not saved to %s: %s"
+msgstr "Non salvato in %s: %s"
+
+msgid "Not valid, the signed content was altered"
+msgstr "Non valida, il contenuto firmato è stato alterato"
+
+msgid "Note"
+msgstr "Nota"
+
+msgid "Notes"
+msgstr "Note"
+
+msgid "Nothing is marked yet."
+msgstr "Non c'è ancora nulla di segnato."
+
+msgid "Number"
+msgstr "Numero"
+
+msgid "Number Pages"
+msgstr "Numera pagine"
+
+msgid "Office exports rebuild paragraphs, headings, simple tables and pictures. Complex layouts are approximated; for faithful copies export pages as images."
+msgstr "L'esportazione per Office ricostruisce paragrafi, titoli, tabelle semplici e immagini. Le impaginazioni complesse sono approssimate; per copie fedeli esporta le pagine come immagini."
+
+msgid "Older Version"
+msgstr "Versione precedente"
+
+msgid "On Paper"
+msgstr "Sulla carta"
+
+#, c-format
+msgid "On page %d"
+msgstr "A pagina %d"
+
+msgid "One column that adapts to the window, easier on small screens"
+msgstr "Una colonna che si adatta alla finestra, più comoda sugli schermi piccoli"
+
+msgid "Online Account"
+msgstr "Account online"
+
+msgid "Only pages made of one scanned image"
+msgstr "Solo pagine fatte di un'unica immagine scansionata"
+
+msgid "Only the people whose certificates you add can open the file. Add your own certificate too, or you will not be able to open it again."
+msgstr "Solo le persone di cui aggiungi i certificati possono aprire il file. Aggiungi anche il tuo, o non potrai più aprirlo."
+
+msgid "Opacity (%)"
+msgstr "Opacità (%)"
+
+msgid "Open"
+msgstr "Apri"
+
+msgid "Open (Ctrl+O)"
+msgstr "Apri (Ctrl+O)"
+
+msgid "Open Document"
+msgstr "Apri documento"
+
+msgid "Open from Online Account…"
+msgstr "Apri da un account online…"
+
+msgid "OpenDocument Presentation"
+msgstr "Presentazione OpenDocument"
+
+msgid "OpenDocument Spreadsheet"
+msgstr "Foglio di calcolo OpenDocument"
+
+msgid "OpenDocument Text"
+msgstr "Testo OpenDocument"
+
+msgid "Opens Scanner; open the saved PDF here to recognize its text"
+msgstr "Apre Scanner; apri qui il PDF salvato per riconoscerne il testo"
+
+msgid "Opens it in its app, then use Print and Save as PDF"
+msgstr "Lo apre nella sua app, poi usa Stampa e Salva come PDF"
+
+msgid "Opens the print dialog, choose Save as PDF"
+msgstr "Apre la finestra di stampa, scegli Salva come PDF"
+
+msgid "Open…"
+msgstr "Apri…"
+
+msgid "Optimize"
+msgstr "Ottimizza"
+
+msgid "Option 1"
+msgstr "Opzione 1"
+
+msgid "Option 2"
+msgstr "Opzione 2"
+
+msgid "Option 3"
+msgstr "Opzione 3"
+
+msgid "Optional"
+msgstr "Facoltativo"
+
+msgid "Options"
+msgstr "Opzioni"
+
+msgid "Organize Pages"
+msgstr "Organizza pagine"
+
+msgid "Other Fields"
+msgstr "Altri campi"
+
+msgid "Outline"
+msgstr "Struttura"
+
+msgid "PDF Documents"
+msgstr "Documenti PDF"
+
+msgid "PDF Files From…"
+msgstr "File PDF da…"
+
+msgid "PDF/A is for long-term archiving, PDF/X for commercial printing, PDF/UA for accessibility. Converting embeds fonts, adds color profiles and metadata, and removes what the standard forbids."
+msgstr "PDF/A serve per l'archiviazione a lungo termine, PDF/X per la stampa professionale, PDF/UA per l'accessibilità. La conversione incorpora i font, aggiunge profili colore e metadati e rimuove ciò che lo standard vieta."
+
+msgid "PEM, CRT or CER file of each person who may open it"
+msgstr "File PEM, CRT o CER di ogni persona che può aprirlo"
+
+msgid "PKCS#12, .p12 or .pfx"
+msgstr "PKCS#12, .p12 o .pfx"
+
+msgid "PNG Images"
+msgstr "Immagini PNG"
+
+msgid "Page"
+msgstr "Pagina"
+
+#, c-format
+msgid "Page %d"
+msgstr "Pagina %d"
+
+#, c-format
+msgid "Page %d of %d"
+msgstr "Pagina %d di %d"
+
+msgid "Page Colors"
+msgstr "Colori della pagina"
+
+msgid "Page added"
+msgstr "Pagina aggiunta"
+
+msgid "Page cropped"
+msgstr "Pagina ritagliata"
+
+msgid "Page duplicated"
+msgstr "Pagina duplicata"
+
+msgid "Page removed"
+msgstr "Pagina rimossa"
+
+msgid "Pages"
+msgstr "Pagine"
+
+msgid "Pages and Outline (F9)"
+msgstr "Pagine e struttura (F9)"
+
+msgid "Pages cannot be deleted"
+msgstr "Impossibile eliminare le pagine"
+
+msgid "Pages cropped"
+msgstr "Pagine ritagliate"
+
+msgid "Pages extracted"
+msgstr "Pagine estratte"
+
+msgid "Pages from File…"
+msgstr "Pagine da file…"
+
+msgid "Pages inserted"
+msgstr "Pagine inserite"
+
+msgid "Pages per File"
+msgstr "Pagine per file"
+
+msgid "Pages resized"
+msgstr "Pagine ridimensionate"
+
+msgid "Pages rotated"
+msgstr "Pagine ruotate"
+
+msgid "Paper Unit"
+msgstr "Unità sulla carta"
+
+msgid "Password"
+msgstr "Password"
+
+msgid "Password Required"
+msgstr "Password richiesta"
+
+msgid "Password or PIN"
+msgstr "Password o PIN"
+
+msgid "Password to Change Permissions"
+msgstr "Password per cambiare i permessi"
+
+msgid "Password to Open"
+msgstr "Password di apertura"
+
+msgid "Pen"
+msgstr "Penna"
+
+msgid "People Reading"
+msgstr "Persone che leggono"
+
+msgid "Percent"
+msgstr "Percentuale"
+
+msgid "Perimeter"
+msgstr "Perimetro"
+
+msgid "Permissions"
+msgstr "Autorizzazioni"
+
+msgid "Permissions Password"
+msgstr "Password dei permessi"
+
+msgid "Phone Numbers"
+msgstr "Numeri di telefono"
+
+msgid "Photo Quality"
+msgstr "Qualità delle foto"
+
+msgid "Pick a field type, then drag on the page where it goes."
+msgstr "Scegli un tipo di campo, poi trascina sulla pagina dove va messo."
+
+msgid "Pick a stamp, then drag on the page where it goes."
+msgstr "Scegli un timbro, poi trascina sulla pagina dove va messo."
+
+msgid "Picks the key sentences on this computer, nothing is sent anywhere."
+msgstr "Sceglie le frasi principali su questo computer, senza inviare nulla."
+
+msgid "Place"
+msgstr "Luogo"
+
+msgid "Place a Hand-Drawn Signature"
+msgstr "Inserisci una firma a mano"
+
+msgid "Placeholders: <<page>>, <<pages>>, <<date>>, <<time>>, <<file>> and <<bates>>."
+msgstr "Segnaposto: <<page>>, <<pages>>, <<date>>, <<time>>, <<file>> e <<bates>>."
+
+msgid "Plain Text"
+msgstr "Testo semplice"
+
+msgid "Point to the Current Page"
+msgstr "Punta alla pagina attuale"
+
+msgid "Polygon"
+msgstr "Poligono"
+
+msgid "PowerPoint Presentation"
+msgstr "Presentazione PowerPoint"
+
+msgid "Prefix"
+msgstr "Prefisso"
+
+msgid "Prepare Form"
+msgstr "Prepara modulo"
+
+msgid "Prepare and Send…"
+msgstr "Prepara e invia…"
+
+msgid "Previous (Shift+F3)"
+msgstr "Precedente (Maiusc+F3)"
+
+msgid "Previous Page"
+msgstr "Pagina precedente"
+
+msgid "Print"
+msgstr "Stampa"
+
+msgid "Print…"
+msgstr "Stampa…"
+
+msgid "Private Application Data"
+msgstr "Dati privati delle applicazioni"
+
+msgid "Progress"
+msgstr "Avanzamento"
+
+msgid "Protect"
+msgstr "Proteggi"
+
+msgid "Protect Document"
+msgstr "Proteggi documento"
+
+msgid "Protect with Password"
+msgstr "Proteggi con password"
+
+msgid "Protection removed"
+msgstr "Protezione rimossa"
+
+msgid "Proves the file existed at this time, uses the timestamp server above"
+msgstr "Prova che il file esisteva in questo momento, usa il server di marcatura qui sopra"
+
+msgid "Quit"
+msgstr "Esci"
+
+msgid "Radio Button"
+msgstr "Pulsante di opzione"
+
+msgid "Radio Buttons"
+msgstr "Pulsanti di opzione"
+
+msgid "Read Aloud"
+msgstr "Leggi ad alta voce"
+
+msgid "Read Only"
+msgstr "Sola lettura"
+
+msgid "Read This Page"
+msgstr "Leggi questa pagina"
+
+msgid "Read Together to View…"
+msgstr "Leggi insieme in sola visione…"
+
+msgid "Read Together…"
+msgstr "Leggi insieme…"
+
+msgid "Read and Review"
+msgstr "Leggi e rivedi"
+
+msgid "Read from This Page to the End"
+msgstr "Leggi da questa pagina alla fine"
+
+msgid "Read the Selection"
+msgstr "Leggi la selezione"
+
+msgid "Read, annotate and sign PDF documents"
+msgstr "Leggi, annota e firma documenti PDF"
+
+msgid "Reader"
+msgstr "Lettore"
+
+#, c-format
+msgid "Reader closed before your last changes to \"%s\" were saved. Restore them?"
+msgstr "Lettore si è chiuso prima che le ultime modifiche a \"%s\" fossero salvate. Ripristinarle?"
+
+msgid "Reading Mode"
+msgstr "Modalità lettura"
+
+msgid "Reading Order"
+msgstr "Ordine di lettura"
+
+msgid "Reading Together"
+msgstr "Lettura insieme"
+
+msgid "Reading order changed"
+msgstr "Ordine di lettura cambiato"
+
+msgid "Real Unit"
+msgstr "Unità reale"
+
+msgid "Reason"
+msgstr "Motivo"
+
+#, c-format
+msgid "Reason: %s"
+msgstr "Motivo: %s"
+
+msgid "Received"
+msgstr "Ricevuto"
+
+msgid "Recent"
+msgstr "Recenti"
+
+msgid "Recognize Text"
+msgstr "Riconosci testo"
+
+msgid "Recover Unsaved Changes?"
+msgstr "Recuperare le modifiche non salvate?"
+
+msgid "Rectangle"
+msgstr "Rettangolo"
+
+msgid "Redact"
+msgstr "Oscura"
+
+msgid "Redaction marks added"
+msgstr "Segni di oscuramento aggiunti"
+
+#, c-format
+msgid "Redaction on page %d could not be verified"
+msgstr "Impossibile verificare l'oscuramento a pagina %d"
+
+msgid "Redactions applied and verified"
+msgstr "Oscuramento applicato e verificato"
+
+msgid "Redactions applied, but the check found leftovers"
+msgstr "Oscuramento applicato, ma il controllo ha trovato dei residui"
+
+msgid "Redacts the marks already stored in the file"
+msgstr "Oscura i segni già presenti nel file"
+
+msgid "Reduce Image Resolution"
+msgstr "Riduci la risoluzione delle immagini"
+
+msgid "Remove"
+msgstr "Rimuovi"
+
+msgid "Remove Dark Borders"
+msgstr "Rimuovi bordi scuri"
+
+msgid "Remove Embedded Thumbnails"
+msgstr "Rimuovi miniature incorporate"
+
+msgid "Remove Headers and Footers"
+msgstr "Rimuovi intestazioni e piè di pagina"
+
+msgid "Remove Hidden Information"
+msgstr "Rimuovi informazioni nascoste"
+
+msgid "Remove Link"
+msgstr "Rimuovi link"
+
+msgid "Remove Metadata and Private Data"
+msgstr "Rimuovi metadati e dati privati"
+
+msgid "Remove Passwords and Restrictions"
+msgstr "Rimuovi password e restrizioni"
+
+msgid "Remove Watermarks"
+msgstr "Rimuovi filigrane"
+
+msgid "Remove the Selected Items"
+msgstr "Rimuovi gli elementi selezionati"
+
+msgid "Removed"
+msgstr "Rimossa"
+
+#, c-format
+msgid "Removed %d characters, %d images, %d drawings and %d annotations; %d images were blacked out in place."
+msgstr "Rimossi %d caratteri, %d immagini, %d disegni e %d annotazioni; %d immagini sono state annerite sul posto."
+
+msgid "Removed from every side"
+msgstr "Tolto da ogni lato"
+
+msgid "Removes text, images and drawings under the marked areas and verifies the result. Irreversible after saving."
+msgstr "Rimuove testo, immagini e disegni sotto le aree segnate e verifica il risultato. Irreversibile dopo il salvataggio."
+
+msgid "Removes what the page does not show but the file still contains."
+msgstr "Rimuove ciò che la pagina non mostra ma il file contiene ancora."
+
+msgid "Repeat Password"
+msgstr "Ripeti password"
+
+msgid "Replace Image"
+msgstr "Sostituisci immagine"
+
+msgid "Replace…"
+msgstr "Sostituisci…"
+
+msgid "Reply"
+msgstr "Rispondi"
+
+msgid "Reply added"
+msgstr "Risposta aggiunta"
+
+#, c-format
+msgid "Reply from %s"
+msgstr "Risposta di %s"
+
+msgid "Required"
+msgstr "Obbligatorio"
+
+msgid "Reset All Fields"
+msgstr "Azzera tutti i campi"
+
+msgid "Resize Selected Pages"
+msgstr "Ridimensiona pagine selezionate"
+
+msgid "Resize To"
+msgstr "Ridimensiona a"
+
+msgid "Restore"
+msgstr "Ripristina"
+
+msgid "Result"
+msgstr "Risultato"
+
+msgid "Review"
+msgstr "Revisione"
+
+msgid "Revocation could not be checked"
+msgstr "Impossibile controllare la revoca"
+
+msgid "Revocation not checked"
+msgstr "Revoca non controllata"
+
+msgid "Revoked"
+msgstr "Revocato"
+
+msgid "Rotate Left"
+msgstr "Ruota a sinistra"
+
+msgid "Rotate Right"
+msgstr "Ruota a destra"
+
+msgid "Rotation (degrees)"
+msgstr "Rotazione (gradi)"
+
+msgid "Run"
+msgstr "Esegui"
+
+msgid "Save"
+msgstr "Salva"
+
+msgid "Save (Ctrl+S)"
+msgstr "Salva (Ctrl+S)"
+
+msgid "Save As"
+msgstr "Salva con nome"
+
+msgid "Save As…"
+msgstr "Salva come…"
+
+msgid "Save Attachment"
+msgstr "Salva allegato"
+
+msgid "Save Changes?"
+msgstr "Salvare le modifiche?"
+
+msgid "Save Combined Document"
+msgstr "Salva documento unito"
+
+msgid "Save Document"
+msgstr "Salva documento"
+
+msgid "Save Encrypted Copy"
+msgstr "Salva copia cifrata"
+
+msgid "Save Marks for Later Review"
+msgstr "Salva i segni per una revisione successiva"
+
+msgid "Save PDF"
+msgstr "Salva PDF"
+
+msgid "Save Results To…"
+msgstr "Salva i risultati in…"
+
+msgid "Save Signed Version"
+msgstr "Salva versione firmata"
+
+msgid "Save for Fast Web View"
+msgstr "Salva per visualizzazione web rapida"
+
+msgid "Save for Fast Web View…"
+msgstr "Salva per visualizzazione web rapida…"
+
+msgid "Save the Copy to Send"
+msgstr "Salva la copia da inviare"
+
+msgid "Save the Signed Version…"
+msgstr "Salva la versione firmata…"
+
+msgid "Save the document before signing"
+msgstr "Salva il documento prima di firmare"
+
+msgid "Save to Online Account…"
+msgstr "Salva in un account online…"
+
+msgid "Saved for fast web view"
+msgstr "Salvato per la visualizzazione web rapida"
+
+#, c-format
+msgid "Saved to %s"
+msgstr "Salvato in %s"
+
+msgid "Scale"
+msgstr "Scala"
+
+msgid "Scale Content to Fit"
+msgstr "Adatta il contenuto"
+
+msgid "Scan and Convert"
+msgstr "Scansiona e converti"
+
+msgid "Scan.pdf"
+msgstr "Scansione.pdf"
+
+msgid "Scanner could not be opened"
+msgstr "Impossibile aprire Scanner"
+
+msgid "Scanner is not installed"
+msgstr "Scanner non è installato"
+
+msgid "Screen readers follow this order. Move items to fix it, change what each item is, and describe every figure."
+msgstr "I lettori dello schermo seguono quest'ordine. Sposta gli elementi per correggerlo, cambia il tipo di ciascuno e descrivi ogni figura."
+
+msgid "Scripts and Actions"
+msgstr "Script e azioni"
+
+msgid "Select Image"
+msgstr "Seleziona immagine"
+
+msgid "Select Text"
+msgstr "Seleziona testo"
+
+msgid "Selected Image"
+msgstr "Immagine selezionata"
+
+msgid "Selected Pages"
+msgstr "Pagine selezionate"
+
+msgid "Send for Review to an Online Account…"
+msgstr "Invia in revisione a un account online…"
+
+msgid "Separated by commas"
+msgstr "Separate da virgole"
+
+msgid "Sepia"
+msgstr "Seppia"
+
+msgid "Set a password to open the document, a password for permissions, or both."
+msgstr "Imposta una password per aprire il documento, una per i permessi, o entrambe."
+
+msgid "Settings"
+msgstr "Impostazioni"
+
+msgid "Shape added"
+msgstr "Forma aggiunta"
+
+msgid "Share"
+msgstr "Condividi"
+
+msgid "Shared Review"
+msgstr "Revisione condivisa"
+
+msgid "Share…"
+msgstr "Condividi…"
+
+msgid "Show Sidebar"
+msgstr "Mostra barra laterale"
+
+msgid "Show as Flowing Text"
+msgstr "Mostra come testo scorrevole"
+
+msgid "Show in Document"
+msgstr "Mostra nel documento"
+
+msgid "Sign"
+msgstr "Firma"
+
+msgid "Sign with a Certificate"
+msgstr "Firma con un certificato"
+
+msgid "Sign with the mouse, a touchpad or a pen, or import a picture of your signature."
+msgstr "Firma con il mouse, il touchpad o una penna, oppure importa un'immagine della tua firma."
+
+msgid "Signature"
+msgstr "Firma"
+
+msgid "Signature Field"
+msgstr "Campo firma"
+
+msgid "Signature field, use Digital Signature"
+msgstr "Campo firma, usa Firma digitale"
+
+#, c-format
+msgid "Signature of %s"
+msgstr "Firma di %s"
+
+msgid "Signature or Stamp"
+msgstr "Firma o timbro"
+
+msgid "Signatures"
+msgstr "Firme"
+
+msgid "Signatures from it will show as trusted"
+msgstr "Le sue firme appariranno come attendibili"
+
+msgid "Signatures in This Document"
+msgstr "Firme di questo documento"
+
+msgid "Signed"
+msgstr "Firmato"
+
+msgid "Signed. Save the document to keep the signature."
+msgstr "Firmato. Salva il documento per conservare la firma."
+
+msgid "Signers"
+msgstr "Firmatari"
+
+msgid "Sign…"
+msgstr "Firma…"
+
+msgid "Size"
+msgstr "Dimensione"
+
+msgid "Skip Pages That Already Have Text"
+msgstr "Salta le pagine che hanno già testo"
+
+msgid "Smaller Text"
+msgstr "Testo più piccolo"
+
+msgid "Smallest File"
+msgstr "File più piccolo"
+
+msgid "Smart Card"
+msgstr "Smart card"
+
+msgid "Split"
+msgstr "Dividi"
+
+msgid "Split by File Size…"
+msgstr "Dividi per dimensione del file…"
+
+msgid "Split by Page Count…"
+msgstr "Dividi per numero di pagine…"
+
+msgid "Split by Top-Level Bookmarks…"
+msgstr "Dividi per segnalibri di primo livello…"
+
+#, c-format
+msgid "Split into %d file"
+msgid_plural "Split into %d files"
+msgstr[0] "Diviso in %d file"
+msgstr[1] "Diviso in %d file"
+
+msgid "Squiggly"
+msgstr "Ondulato"
+
+msgid "Stamp added"
+msgstr "Timbro aggiunto"
+
+msgid "Stamps"
+msgstr "Timbri"
+
+msgid "Standard"
+msgstr "Standard"
+
+msgid "Standards"
+msgstr "Standard"
+
+msgid "Standards and Preflight"
+msgstr "Standard e verifica preliminare"
+
+msgid "Start At"
+msgstr "Inizia da"
+
+msgid "Status"
+msgstr "Stato"
+
+msgid "Status changed"
+msgstr "Stato modificato"
+
+msgid "Steps"
+msgstr "Passaggi"
+
+msgid "Stop"
+msgstr "Ferma"
+
+msgid "Stop Reading"
+msgstr "Interrompi la lettura"
+
+msgid "Stop Reading Together"
+msgstr "Smetti di leggere insieme"
+
+msgid "Straighten"
+msgstr "Raddrizza"
+
+msgid "Strikeout"
+msgstr "Barrato"
+
+msgid "Suffix"
+msgstr "Suffisso"
+
+msgid "Summarize the Document"
+msgstr "Riassumi il documento"
+
+msgid "Summary"
+msgstr "Riassunto"
+
+msgid "TIFF Images"
+msgstr "Immagini TIFF"
+
+msgid "Tag updated"
+msgstr "Tag aggiornato"
+
+msgid "Tags added"
+msgstr "Tag aggiunti"
+
+msgid "Target"
+msgstr "Destinazione"
+
+msgid "Text"
+msgstr "Testo"
+
+msgid "Text Box"
+msgstr "Casella di testo"
+
+msgid "Text Boxes"
+msgstr "Caselle di testo"
+
+msgid "Text Field"
+msgstr "Campo di testo"
+
+msgid "Text Recognition"
+msgstr "Riconoscimento del testo"
+
+msgid "Text Size"
+msgstr "Dimensione del testo"
+
+msgid "Text added"
+msgstr "Testo aggiunto"
+
+msgid "Text deleted"
+msgstr "Testo eliminato"
+
+msgid "Text on the Black Boxes"
+msgstr "Testo sui riquadri neri"
+
+msgid "Text recognition failed"
+msgstr "Riconoscimento del testo non riuscito"
+
+msgid "Text updated"
+msgstr "Testo aggiornato"
+
+msgid "The document could not be optimized"
+msgstr "Impossibile ottimizzare il documento"
+
+msgid "The document could not be protected"
+msgstr "Impossibile proteggere il documento"
+
+msgid "The document could not be split"
+msgstr "Impossibile dividere il documento"
+
+msgid "The document has no tags yet."
+msgstr "Il documento non ha ancora tag."
+
+msgid "The document has not changed, but the signer's certificate is not trusted"
+msgstr "Il documento non è cambiato, ma il certificato del firmatario non è attendibile"
+
+msgid "The document is not protected"
+msgstr "Il documento non è protetto"
+
+#, c-format
+msgid "The document meets %s."
+msgstr "Il documento rispetta %s."
+
+msgid "The document meets PDF/UA-1."
+msgstr "Il documento rispetta PDF/UA-1."
+
+msgid "The documents are identical."
+msgstr "I documenti sono identici."
+
+msgid "The file as it was when signed"
+msgstr "Il file com'era al momento della firma"
+
+msgid "The files could not be combined"
+msgstr "Impossibile unire i file"
+
+msgid "The files could not be compared"
+msgstr "Impossibile confrontare i file"
+
+#, c-format
+msgid "The format %s is not supported"
+msgstr "Il formato %s non è supportato"
+
+msgid "The operation could not be completed"
+msgstr "Impossibile completare l'operazione"
+
+#, c-format
+msgid "The original font lacked some characters, so %s was used."
+msgstr "Al font originale mancavano alcuni caratteri, quindi è stato usato %s."
+
+msgid "The password is not the permissions password"
+msgstr "La password non è quella dei permessi"
+
+msgid "The password was not correct. Try again."
+msgstr "La password non era corretta. Riprova."
+
+msgid "The passwords do not match"
+msgstr "Le password non coincidono"
+
+#, c-format
+msgid "The recognized text is placed invisibly under the page, so it can be searched, selected and read aloud. Recognition runs on this computer with %s."
+msgstr "Il testo riconosciuto viene messo invisibile sotto la pagina, così si può cercare, selezionare e leggere ad alta voce. Il riconoscimento avviene su questo computer con %s."
+
+msgid "The search is not valid"
+msgstr "La ricerca non è valida"
+
+msgid "The shared document has an invalid name"
+msgstr "Il documento condiviso ha un nome non valido"
+
+#, c-format
+msgid "The signature could not be saved: %s"
+msgstr "Impossibile salvare la firma: %s"
+
+msgid "The signature is incomplete"
+msgstr "La firma è incompleta"
+
+msgid "The signature is not valid: the signed content was changed"
+msgstr "La firma non è valida: il contenuto firmato è stato cambiato"
+
+msgid "The signature is valid and the signer is trusted"
+msgstr "La firma è valida e il firmatario è attendibile"
+
+msgid "The signed byte range is not valid"
+msgstr "L'intervallo di byte firmato non è valido"
+
+msgid "The signed version is intact, but the document was changed after signing"
+msgstr "La versione firmata è integra, ma il documento è stato cambiato dopo la firma"
+
+msgid "The signed version is intact; comments or form fields were added later"
+msgstr "La versione firmata è integra; commenti o campi modulo sono stati aggiunti dopo"
+
+msgid "The text cannot be read aloud"
+msgstr "Impossibile leggere il testo ad alta voce"
+
+msgid "There are no pages to export"
+msgstr "Non ci sono pagine da esportare"
+
+msgid "There is no text to read here"
+msgstr "Qui non c'è testo da leggere"
+
+msgid "There is not enough text to summarize."
+msgstr "Non c'è abbastanza testo da riassumere."
+
+msgid "This certificate cannot open the document"
+msgstr "Questo certificato non può aprire il documento"
+
+msgid "This document has no bookmarks or table of contents."
+msgstr "Questo documento non ha segnalibri né indice."
+
+msgid "This document has no bookmarks."
+msgstr "Questo documento non ha segnalibri."
+
+msgid "This document has no form fields."
+msgstr "Questo documento non ha campi modulo."
+
+msgid "This document has no links."
+msgstr "Questo documento non ha link."
+
+msgid "This document has no optional layers."
+msgstr "Questo documento non ha livelli opzionali."
+
+msgid "This document is a portfolio: its files are listed below and can be saved, but the portfolio layout is shown as a plain list."
+msgstr "Questo documento è un portfolio: i suoi file sono elencati qui sotto e si possono salvare, ma l'impaginazione del portfolio appare come un semplice elenco."
+
+#, c-format
+msgid "This document is encrypted with %s."
+msgstr "Questo documento è cifrato con %s."
+
+msgid "This document is not protected."
+msgstr "Questo documento non è protetto."
+
+msgid "This document is not signed."
+msgstr "Questo documento non è firmato."
+
+#, c-format
+msgid "This form also contains XFA data (%d values). Its static form fields are shown below; dynamic XFA layouts are not supported."
+msgstr "Questo modulo contiene anche dati XFA (%d valori). I suoi campi statici sono mostrati sotto; i moduli XFA dinamici non sono supportati."
+
+#, c-format
+msgid "This system cannot write %s images"
+msgstr "Questo sistema non può scrivere immagini %s"
+
+msgid "This text is inside a reusable graphic and cannot be edited here"
+msgstr "Questo testo è dentro un elemento grafico riutilizzabile e non si può modificare qui"
+
+msgid "Timestamp Server"
+msgstr "Server di marcatura temporale"
+
+msgid "Title"
+msgstr "Titolo"
+
+msgid "Today"
+msgstr "Oggi"
+
+msgid "Tool"
+msgstr "Strumento"
+
+#, c-format
+msgid "Tool: %s"
+msgstr "Strumento: %s"
+
+msgid "Tools"
+msgstr "Strumenti"
+
+msgid "Tooltip"
+msgstr "Suggerimento"
+
+msgid "Trust"
+msgstr "Autorizza"
+
+msgid "Trust a Certificate Authority…"
+msgstr "Considera attendibile un'autorità di certificazione…"
+
+msgid "Turn stamps and fields into page content"
+msgstr "Trasforma timbri e campi in contenuto della pagina"
+
+msgid "Type a title, then press Enter"
+msgstr "Scrivi un titolo, poi premi Invio"
+
+msgid "Type at least one name"
+msgstr "Scrivi almeno un nome"
+
+msgid "Type the same password twice."
+msgstr "Scrivi due volte la stessa password."
+
+msgid "Type the text, then press Enter"
+msgstr "Scrivi il testo, poi premi Invio"
+
+msgid "Type where the link goes first"
+msgstr "Scrivi prima dove porta il link"
+
+msgid "Underline"
+msgstr "Sottolineato"
+
+msgid "Undo"
+msgstr "Annulla"
+
+msgid "Unknown author"
+msgstr "Autore sconosciuto"
+
+msgid "Unlock"
+msgstr "Sblocca"
+
+#, c-format
+msgid "Unsaved annotations to \"%s\" will be lost."
+msgstr "Le annotazioni non salvate a \"%s\" andranno perse."
+
+msgid "Use an Image Instead…"
+msgstr "Usa invece un'immagine…"
+
+msgid "Use it as a background"
+msgstr "Usala come sfondo"
+
+msgid "Uses the large text of every page"
+msgstr "Usa il testo grande di ogni pagina"
+
+msgid "Valid and trusted"
+msgstr "Valida e attendibile"
+
+msgid "Valid for an earlier version, the document was changed after signing"
+msgstr "Valida per una versione precedente, il documento è stato cambiato dopo la firma"
+
+msgid "Valid, but the signer is not in your trusted list"
+msgstr "Valida, ma il firmatario non è nel tuo elenco di attendibili"
+
+msgid "Valid, comments or form data were added after signing"
+msgstr "Valida, dopo la firma sono stati aggiunti commenti o dati del modulo"
+
+msgid "View"
+msgstr "Visualizza"
+
+msgid "Visible Signature"
+msgstr "Firma visibile"
+
+msgid "Waiting for People"
+msgstr "In attesa di persone"
+
+msgid "Watermark"
+msgstr "Filigrana"
+
+msgid "Watermark Text"
+msgstr "Testo della filigrana"
+
+msgid "Watermark added"
+msgstr "Filigrana aggiunta"
+
+msgid "Web Page"
+msgstr "Pagina web"
+
+msgid "Web address, page number or file"
+msgstr "Indirizzo web, numero di pagina o file"
+
+#, c-format
+msgid "With %s"
+msgstr "Con %s"
+
+#, c-format
+msgid "With %s and %d More"
+msgstr "Con %s e altri %d"
+
+msgid "Word Document"
+msgstr "Documento Word"
+
+msgid "Writes the file so its first page shows before the rest has downloaded."
+msgstr "Scrive il file in modo che la prima pagina appaia prima che il resto sia scaricato."
+
+msgid "XFA"
+msgstr "XFA"
+
+msgid "XFA values applied"
+msgstr "Valori XFA applicati"
+
+msgid "Yesterday"
+msgstr "Ieri"
+
+msgid "Zoom"
+msgstr "Zoom"
+
+#, c-format
+msgid "Zoom %d%%"
+msgstr "Zoom %d%%"
+
+msgid "Zoom In"
+msgstr "Ingrandisci"
+
+msgid "Zoom Out"
+msgstr "Riduci"
+
+#, c-format
+msgid "\"%s\" became \"%s\""
+msgstr "\"%s\" è diventato \"%s\""
+
+#, c-format
+msgid "\"%s\" is encrypted for specific people. Choose your certificate file to open it."
+msgstr "\"%s\" è cifrato per persone specifiche. Scegli il file del tuo certificato per aprirlo."
+
+#, c-format
+msgid "\"%s\" is protected with a password."
+msgstr "\"%s\" è protetto da una password."
+
+#, c-format
+msgid "\"%s\" is read-only here. Choose where to save your copy."
+msgstr "\"%s\" qui è di sola lettura. Scegli dove salvare la tua copia."
+
+msgid "all"
+msgstr "tutte"
+
+msgid "fixed by converting"
+msgstr "si corregge convertendo"
+
+#, c-format
+msgid "of %d"
+msgstr "di %d"
+
+#, c-format
+msgid "page %d"
+msgstr "pagina %d"
+
+#, c-format
+msgid "straightened up to %.1f degrees"
+msgstr "raddrizzate fino a %.1f gradi"
+
+msgid "timestamped"
+msgstr "con marca temporale"

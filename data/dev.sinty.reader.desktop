@@ -1,6 +1,10 @@
 [Desktop Entry]
 Name=Reader
+Name[es]=Lector
+Name[it]=Lettore
 Comment=Read, annotate and sign PDF documents
+Comment[es]=Lee, anota y firma documentos PDF
+Comment[it]=Leggi, annota e firma documenti PDF
 Exec=singularity-reader %U
 Icon=dev.sinty.reader
 Terminal=false
@@ -8,5 +12,7 @@ Type=Application
 Categories=Office;Viewer;
 MimeType=application/pdf;application/x-pdf;
 Keywords=pdf;document;viewer;annotate;sign;highlight;
+Keywords[es]=pdf;documento;visor;anotar;firmar;resaltar;
+Keywords[it]=pdf;documento;visualizzatore;annotare;firmare;evidenziare;
 StartupWMClass=dev.sinty.reader
 X-Singularity-Dock-Recent=true
